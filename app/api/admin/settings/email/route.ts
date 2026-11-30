@@ -14,8 +14,16 @@ export async function GET() {
       where: { key: "email_settings" },
     })
 
-    const emailSettings = settings?.value
-      ? { ...DEFAULT_EMAIL_SETTINGS, ...(settings.value as unknown as EmailSettings) }
+    const saved = settings?.value as unknown as Partial<EmailSettings> | undefined
+    const emailSettings: EmailSettings = saved
+      ? {
+          ...DEFAULT_EMAIL_SETTINGS,
+          ...saved,
+          templates: {
+            ...DEFAULT_EMAIL_SETTINGS.templates,
+            ...(saved.templates || {}),
+          },
+        }
       : DEFAULT_EMAIL_SETTINGS
 
     return NextResponse.json(emailSettings)

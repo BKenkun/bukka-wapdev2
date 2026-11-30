@@ -9,6 +9,7 @@ interface VideoAvailableProps {
   performerNames?: string | null
   categoryName?: string | null
   thumbnailUrl?: string | null
+  isNewsletter?: boolean
 }
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://bukkakery.com"
@@ -20,6 +21,7 @@ export function VideoAvailableTemplate({
   performerNames,
   categoryName,
   thumbnailUrl,
+  isNewsletter = false,
 }: VideoAvailableProps) {
   const videoUrl = `${APP_URL}/videos/${videoSlug}`
   const greeting = subscriberName?.trim() ? `Hi ${subscriberName.trim()},` : "Hi there,"
@@ -50,7 +52,16 @@ export function VideoAvailableTemplate({
 
       <EmailInfoBox variant="success">
         <Text style={infoText}>
-          You asked us to notify you when <strong>{videoTitle}</strong> dropped. Jump straight into the full scene now.
+          {isNewsletter ? (
+            <>
+              A brand-new release has just landed on BUKKAKERY. Stream{" "}
+              <strong>{videoTitle}</strong> now and join the discussion in the forum.
+            </>
+          ) : (
+            <>
+              You asked us to notify you when <strong>{videoTitle}</strong> dropped. Jump straight into the full scene now.
+            </>
+          )}
         </Text>
       </EmailInfoBox>
 

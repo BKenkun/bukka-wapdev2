@@ -136,12 +136,12 @@ export default function AdminBlogPage() {
         throw new Error("Error al eliminar")
       }
 
-      toast.success("Artículo eliminado")
+      toast.success("Noticia eliminada")
       setPosts(posts.filter((p) => p.id !== postToDelete.id))
       setDeleteDialogOpen(false)
       setPostToDelete(null)
     } catch (error) {
-      toast.error("Error al eliminar el artículo")
+      toast.error("Error al eliminar la noticia")
     } finally {
       setIsDeleting(false)
     }
@@ -171,17 +171,17 @@ export default function AdminBlogPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Blog</h1>
+          <h1 className="text-2xl font-bold text-foreground">News</h1>
           <p className="text-muted-foreground">
-            {posts.length} artículos en total
+            {posts.length} publicaciones en total
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <BlogCategoriesManager />
+          <BlogCategoriesManager onChanged={fetchData} />
           <Button asChild>
-            <Link href="/admin/blog/new">
+            <Link href="/admin/news/new">
               <IconPlus className="mr-2 size-4" />
-              Nuevo Artículo
+              Nueva Noticia
             </Link>
           </Button>
         </div>
@@ -192,7 +192,7 @@ export default function AdminBlogPage() {
         <div className="relative flex-1 min-w-[200px] max-w-sm">
           <IconSearch className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
           <Input
-            placeholder="Buscar artículos..."
+            placeholder="Buscar noticias..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-9"
@@ -246,18 +246,18 @@ export default function AdminBlogPage() {
               <IconArticle className="size-8 text-muted-foreground" />
             </div>
             <h3 className="text-lg font-semibold text-foreground mb-2">
-              No hay artículos
+              No hay noticias
             </h3>
             <p className="text-sm text-muted-foreground text-center max-w-md mb-4">
               {search || statusFilter || typeFilter || categoryFilter
-                ? "No se encontraron artículos con los filtros aplicados."
-                : "Crea tu primer artículo para empezar."}
+                ? "No se encontraron noticias con los filtros aplicados."
+                : "Crea tu primera noticia para empezar."}
             </p>
             {!search && !statusFilter && !typeFilter && !categoryFilter && (
               <Button asChild>
-                <Link href="/admin/blog/new">
+                <Link href="/admin/news/new">
                   <IconPlus className="mr-2 size-4" />
-                  Crear Primer Artículo
+                  Crear Primera Noticia
                 </Link>
               </Button>
             )}
@@ -303,13 +303,13 @@ export default function AdminBlogPage() {
                   <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
                     {post.status === "PUBLISHED" && (
                       <Button size="sm" variant="secondary" asChild>
-                        <Link href={`/blog/${post.slug}`} target="_blank">
+                        <Link href={`/news/${post.slug}`} target="_blank">
                           <IconEye className="size-4" />
                         </Link>
                       </Button>
                     )}
                     <Button size="sm" variant="secondary" asChild>
-                      <Link href={`/admin/blog/${post.id}`}>
+                      <Link href={`/admin/news/${post.id}`}>
                         <IconEdit className="size-4" />
                       </Link>
                     </Button>
@@ -369,9 +369,9 @@ export default function AdminBlogPage() {
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent className="text-foreground">
           <AlertDialogHeader>
-            <AlertDialogTitle>¿Eliminar artículo?</AlertDialogTitle>
+            <AlertDialogTitle>¿Eliminar noticia?</AlertDialogTitle>
             <AlertDialogDescription>
-              Esta acción no se puede deshacer. El artículo &quot;{postToDelete?.title}&quot; será eliminado permanentemente.
+              Esta acción no se puede deshacer. La noticia &quot;{postToDelete?.title}&quot; será eliminada permanentemente.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

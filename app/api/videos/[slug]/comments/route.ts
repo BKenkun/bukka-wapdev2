@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
+import { ensureDbSchemaSynced } from "@/lib/db-schema-sync"
+import {
+  COMMUNITY_AUTHOR_SELECT,
+  serializeCommunityAuthor,
+} from "@/lib/community-author"
 
 interface RouteParams {
   params: Promise<{ slug: string }>
@@ -9,10 +14,11 @@ interface RouteParams {
 // GET - List comments for a video
 export async function GET(request: NextRequest, { params }: RouteParams) {
   try {
+    await ensureDbSchemaSynced()
     const { slug } = await params
     const { searchParams } = new URL(request.url)
-    const page = parseInt(searchParams.get("page") || "1")
-    const limit = parseInt(searchParams.get("limit") || "20")
+    const page = Math.max(1, parseInt(searchParams.get("page") || "1") || 1)
+    const limit = Math.min(50, Math.max(1, parseInt(searchParams.get("limit") || "20") || 20))
     const sort = searchParams.get("sort") || "recent" // recent | popular
 
     const video = await prisma.video.findUnique({
@@ -24,39 +30,22 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: "Video not found" }, { status: 404 })
     }
 
-    const orderBy = sort === "popular"
-      ? { likeCount: "desc" as const }
-      : { createdAt: "desc" as const }
+    const orderBy =
+      sort === "popular"
+        ? { likeCount: "desc" as const }
+        : { createdAt: "desc" as const }
 
     const [comments, total] = await Promise.all([
       prisma.comment.findMany({
         where: {
           videoId: video.id,
-          parentId: null, // Only top-level comments
+          parentId: null,
         },
         include: {
-          user: {
-            select: {
-              id: true,
-              name: true,
-              image: true,
-              SubscriptionPlan: {
-                select: {
-                  slug: true,
-                  name: true,
-                },
-              },
-            },
-          },
+          user: { select: COMMUNITY_AUTHOR_SELECT },
           other_Comment: {
             include: {
-              user: {
-                select: {
-                  id: true,
-                  name: true,
-                  image: true,
-                },
-              },
+              user: { select: COMMUNITY_AUTHOR_SELECT },
             },
             orderBy: { createdAt: "asc" },
           },
@@ -70,28 +59,19 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       }),
     ])
 
-    // Transform comments for response
+    const now = new Date()
     const transformedComments = comments.map((comment) => ({
       id: comment.id,
       content: comment.content,
       likeCount: comment.likeCount,
       createdAt: comment.createdAt.toISOString(),
-      author: {
-        id: comment.user.id,
-        name: comment.user.name || "Usuario",
-        image: comment.user.image,
-        plan: comment.user.SubscriptionPlan,
-      },
+      author: serializeCommunityAuthor(comment.user, now),
       replies: comment.other_Comment.map((reply) => ({
         id: reply.id,
         content: reply.content,
         likeCount: reply.likeCount,
         createdAt: reply.createdAt.toISOString(),
-        author: {
-          id: reply.user.id,
-          name: reply.user.name || "Usuario",
-          image: reply.user.image,
-        },
+        author: serializeCommunityAuthor(reply.user, now),
       })),
     }))
 
@@ -116,6 +96,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 // POST - Create a new comment
 export async function POST(request: NextRequest, { params }: RouteParams) {
   try {
+    await ensureDbSchemaSynced()
     const session = await auth()
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
@@ -148,7 +129,6 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: "Video not found" }, { status: 404 })
     }
 
-    // If parentId is provided, verify it exists and belongs to this video
     if (parentId) {
       const parentComment = await prisma.comment.findFirst({
         where: {
@@ -173,19 +153,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         parentId: parentId || null,
       },
       include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            image: true,
-            SubscriptionPlan: {
-              select: {
-                slug: true,
-                name: true,
-              },
-            },
-          },
-        },
+        user: { select: COMMUNITY_AUTHOR_SELECT },
       },
     })
 
@@ -195,12 +163,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         content: comment.content,
         likeCount: comment.likeCount,
         createdAt: comment.createdAt.toISOString(),
-        author: {
-          id: comment.user.id,
-          name: comment.user.name || "Usuario",
-          image: comment.user.image,
-          plan: comment.user.SubscriptionPlan,
-        },
+        author: serializeCommunityAuthor(comment.user),
         replies: [],
       },
     })

@@ -33,9 +33,14 @@ export { CastingCampaignClosedTemplate } from "./casting/campaign-closed"
 
 // Performer templates
 export { PerformerAvailableTemplate } from "./performers/available"
+export { CreatorPortalInviteTemplate } from "./performers/creator-portal-invite"
+export { CreatorPayoutUpdateTemplate } from "./performers/creator-payout-update"
 
 // Video templates
 export { VideoAvailableTemplate } from "./videos/available"
+
+// Product templates
+export { ProductAvailableTemplate } from "./products/available"
 
 // Base components
 export { BaseEmail, EmailButton, EmailHeading, EmailText, EmailInfoBox } from "./base"

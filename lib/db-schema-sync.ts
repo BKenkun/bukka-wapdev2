@@ -1,0 +1,180 @@
+import { prisma } from "@/lib/prisma"
+
+const globalForSchemaSync = globalThis as unknown as {
+  __dbSchemaSyncPromise?: Promise<void> | null
+}
+
+/**
+ * Idempotently ensures recent schema additions exist in the target PostgreSQL database.
+ * Runs once per Node.js server process via instrumentation.ts (and on-demand fallback).
+ */
+const SCHEMA_SYNC_STATEMENTS: string[] = [
+  // Enums
+  `DO $$ BEGIN
+    CREATE TYPE "ReferralConversionStatus" AS ENUM ('CONFIRMED', 'REFUNDED');
+  EXCEPTION
+    WHEN duplicate_object THEN NULL;
+  END $$;`,
+
+  `DO $$ BEGIN
+    CREATE TYPE "ReferralPayoutStatus" AS ENUM ('REQUESTED', 'APPROVED', 'PAID', 'REJECTED');
+  EXCEPTION
+    WHEN duplicate_object THEN NULL;
+  END $$;`,
+
+  // Performer creator portal columns
+  `ALTER TABLE "Performer" ADD COLUMN IF NOT EXISTS "portalEmail" TEXT`,
+  `ALTER TABLE "Performer" ADD COLUMN IF NOT EXISTS "portalPassword" TEXT`,
+  `ALTER TABLE "Performer" ADD COLUMN IF NOT EXISTS "portalActive" BOOLEAN NOT NULL DEFAULT true`,
+  `ALTER TABLE "Performer" ADD COLUMN IF NOT EXISTS "portalPayoutMethod" TEXT`,
+  `ALTER TABLE "Performer" ADD COLUMN IF NOT EXISTS "portalPayoutDetails" TEXT`,
+  `ALTER TABLE "Performer" ADD COLUMN IF NOT EXISTS "portalInviteToken" TEXT`,
+  `ALTER TABLE "Performer" ADD COLUMN IF NOT EXISTS "portalInviteExpiresAt" TIMESTAMP(3)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "Performer_portalEmail_key" ON "Performer"("portalEmail")`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "Performer_portalInviteToken_key" ON "Performer"("portalInviteToken")`,
+
+  // User referral, virtual profile & community badge columns
+  `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "activeReferralCodeId" TEXT`,
+  `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "isVirtualProfile" BOOLEAN NOT NULL DEFAULT false`,
+  `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "communityRole" TEXT`,
+  `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "tenureBonusMonths" INTEGER NOT NULL DEFAULT 0`,
+  `CREATE INDEX IF NOT EXISTS "User_activeReferralCodeId_idx" ON "User"("activeReferralCodeId")`,
+  `CREATE INDEX IF NOT EXISTS "User_isVirtualProfile_idx" ON "User"("isVirtualProfile")`,
+
+  // ReferralCode commission columns
+  `ALTER TABLE "ReferralCode" ADD COLUMN IF NOT EXISTS "commissionPercent" DECIMAL(5,2) NOT NULL DEFAULT 0`,
+  `ALTER TABLE "ReferralCode" ADD COLUMN IF NOT EXISTS "continueRecurringOnDisable" BOOLEAN NOT NULL DEFAULT true`,
+
+  // ReferralConversion commission & status columns
+  `ALTER TABLE "ReferralConversion" ADD COLUMN IF NOT EXISTS "status" "ReferralConversionStatus" NOT NULL DEFAULT 'CONFIRMED'`,
+  `ALTER TABLE "ReferralConversion" ADD COLUMN IF NOT EXISTS "isRenewal" BOOLEAN NOT NULL DEFAULT false`,
+  `ALTER TABLE "ReferralConversion" ADD COLUMN IF NOT EXISTS "commissionPercent" DECIMAL(5,2) NOT NULL DEFAULT 0`,
+  `ALTER TABLE "ReferralConversion" ADD COLUMN IF NOT EXISTS "commissionAmount" DECIMAL(10,2) NOT NULL DEFAULT 0`,
+  `ALTER TABLE "ReferralConversion" ADD COLUMN IF NOT EXISTS "refundedAt" TIMESTAMP(3)`,
+  `CREATE INDEX IF NOT EXISTS "ReferralConversion_status_idx" ON "ReferralConversion"("status")`,
+
+  // ReferralPayout table
+  `CREATE TABLE IF NOT EXISTS "ReferralPayout" (
+    "id" TEXT NOT NULL,
+    "performerId" TEXT,
+    "referralCodeId" TEXT,
+    "ownerName" TEXT NOT NULL,
+    "amount" DECIMAL(10,2) NOT NULL,
+    "status" "ReferralPayoutStatus" NOT NULL DEFAULT 'REQUESTED',
+    "paymentMethod" TEXT,
+    "paymentDetails" TEXT,
+    "reference" TEXT,
+    "rejectionReason" TEXT,
+    "adminNotes" TEXT,
+    "requestedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "approvedAt" TIMESTAMP(3),
+    "paidAt" TIMESTAMP(3),
+    "rejectedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "ReferralPayout_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "ReferralPayout_performerId_idx" ON "ReferralPayout"("performerId")`,
+  `CREATE INDEX IF NOT EXISTS "ReferralPayout_referralCodeId_idx" ON "ReferralPayout"("referralCodeId")`,
+  `CREATE INDEX IF NOT EXISTS "ReferralPayout_status_idx" ON "ReferralPayout"("status")`,
+  `CREATE INDEX IF NOT EXISTS "ReferralPayout_requestedAt_idx" ON "ReferralPayout"("requestedAt")`,
+  `DO $$ BEGIN
+    ALTER TABLE "ReferralPayout" ADD CONSTRAINT "ReferralPayout_performerId_fkey"
+      FOREIGN KEY ("performerId") REFERENCES "Performer"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+  EXCEPTION
+    WHEN duplicate_object THEN NULL;
+  END $$;`,
+  `DO $$ BEGIN
+    ALTER TABLE "ReferralPayout" ADD CONSTRAINT "ReferralPayout_referralCodeId_fkey"
+      FOREIGN KEY ("referralCodeId") REFERENCES "ReferralCode"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+  EXCEPTION
+    WHEN duplicate_object THEN NULL;
+  END $$;`,
+
+  // PhotoComment table
+  `CREATE TABLE IF NOT EXISTS "PhotoComment" (
+    "id" TEXT NOT NULL,
+    "photoId" TEXT NOT NULL,
+    "authorId" TEXT NOT NULL,
+    "content" TEXT NOT NULL,
+    "likeCount" INTEGER NOT NULL DEFAULT 0,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "PhotoComment_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "PhotoComment_photoId_idx" ON "PhotoComment"("photoId")`,
+  `CREATE INDEX IF NOT EXISTS "PhotoComment_authorId_idx" ON "PhotoComment"("authorId")`,
+  `DO $$ BEGIN
+    ALTER TABLE "PhotoComment" ADD CONSTRAINT "PhotoComment_photoId_fkey"
+      FOREIGN KEY ("photoId") REFERENCES "PerformerPhoto"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+  EXCEPTION
+    WHEN duplicate_object THEN NULL;
+  END $$;`,
+  `DO $$ BEGIN
+    ALTER TABLE "PhotoComment" ADD CONSTRAINT "PhotoComment_authorId_fkey"
+      FOREIGN KEY ("authorId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+  EXCEPTION
+    WHEN duplicate_object THEN NULL;
+  END $$;`,
+]
+
+async function isSchemaAlreadySynced(): Promise<boolean> {
+  try {
+    const rows = await prisma.$queryRawUnsafe<Array<{ ok: boolean }>>(`
+      SELECT (
+        EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'User' AND column_name = 'tenureBonusMonths'
+        )
+        AND EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'User' AND column_name = 'communityRole'
+        )
+        AND EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'Performer' AND column_name = 'portalInviteExpiresAt'
+        )
+        AND EXISTS (
+          SELECT 1 FROM information_schema.tables
+          WHERE table_schema = 'public' AND table_name = 'PhotoComment'
+        )
+        AND EXISTS (
+          SELECT 1 FROM information_schema.tables
+          WHERE table_schema = 'public' AND table_name = 'ReferralPayout'
+        )
+      ) AS ok
+    `)
+    return Boolean(rows?.[0]?.ok)
+  } catch {
+    return false
+  }
+}
+
+async function runSchemaSync(): Promise<void> {
+  if (!process.env.DATABASE_URL) {
+    return
+  }
+
+  if (await isSchemaAlreadySynced()) {
+    return
+  }
+
+  for (const sql of SCHEMA_SYNC_STATEMENTS) {
+    await prisma.$executeRawUnsafe(sql)
+  }
+}
+
+export function ensureDbSchemaSynced(): Promise<void> {
+  if (!process.env.DATABASE_URL) {
+    return Promise.resolve()
+  }
+
+  if (!globalForSchemaSync.__dbSchemaSyncPromise) {
+    globalForSchemaSync.__dbSchemaSyncPromise = runSchemaSync().catch((error) => {
+      console.error("[db-schema-sync] Failed to sync schema:", error)
+      globalForSchemaSync.__dbSchemaSyncPromise = null
+    })
+  }
+
+  return globalForSchemaSync.__dbSchemaSyncPromise
+}

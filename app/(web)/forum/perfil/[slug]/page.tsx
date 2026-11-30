@@ -1,14 +1,21 @@
 import Link from "next/link"
-import Image from "next/image"
 import { notFound } from "next/navigation"
+import { ArrowLeft, ExternalLink, MessageSquare } from "lucide-react"
 import { prisma } from "@/lib/prisma"
+import { ensureDbSchemaSynced } from "@/lib/db-schema-sync"
+import {
+  COMMUNITY_AUTHOR_SELECT,
+  serializeCommunityAuthor,
+} from "@/lib/community-author"
+import { SectionHeader } from "@/components/section-header"
+import { UserBadgeStrip } from "@/components/user-badge-strip"
 import { ProfileTabs } from "./profile-tabs"
+import { stripForumHtmlToText } from "@/lib/forum-rich-text"
 
 interface ForumProfilePageProps {
   params: Promise<{ slug: string }>
 }
 
-// Helper to format time ago
 function formatTimeAgo(date: Date): string {
   const now = new Date()
   const diffInSeconds = Math.floor((now.getTime() - date.getTime()) / 1000)
@@ -27,25 +34,23 @@ export async function generateMetadata({ params }: ForumProfilePageProps) {
     select: { name: true },
   })
 
-  if (!user) return { title: "User not found" }
+  if (!user) return { title: "Member not found" }
 
   return {
-    title: `${user.name || "User"} - Forum Profile`,
+    title: `${user.name || "Member"} - Forum Profile`,
   }
 }
 
 export default async function ForumProfilePage({ params }: ForumProfilePageProps) {
+  await ensureDbSchemaSynced()
   const { slug } = await params
 
-  // Fetch user with their forum activity
   const user = await prisma.user.findUnique({
     where: { id: slug },
     select: {
-      id: true,
-      name: true,
-      image: true,
-      SubscriptionPlan: { select: { name: true } },
+      ...COMMUNITY_AUTHOR_SELECT,
       createdAt: true,
+      bio: true,
       ForumPost: {
         orderBy: { createdAt: "desc" },
         take: 10,
@@ -70,12 +75,6 @@ export default async function ForumProfilePage({ params }: ForumProfilePageProps
           },
         },
       },
-      _count: {
-        select: {
-          ForumPost: true,
-          ForumReply: true,
-        },
-      },
     },
   })
 
@@ -83,183 +82,296 @@ export default async function ForumProfilePage({ params }: ForumProfilePageProps
     notFound()
   }
 
-  // Calculate stats
+  const authorData = serializeCommunityAuthor(user)
   const totalLikes = user.ForumPost.reduce((acc, post) => acc + post.likeCount, 0)
-  const memberSince = user.createdAt
-
-  // Get tier badge info
-  const tierBadges: Record<string, { label: string; textColor: string; bgColor: string }> = {
-    VISITOR: { label: "Visitor", textColor: "#6B7280", bgColor: "#E5E7EB" },
-    FREE: { label: "Free", textColor: "#16A34A", bgColor: "#DCFCE7" },
-    SILVER: { label: "Silver", textColor: "#6B7280", bgColor: "#E5E7EB" },
-    GOLD: { label: "Gold", textColor: "#854D0E", bgColor: "#FEF9C3" },
-    PLATINUM: { label: "Platinum", textColor: "#7C3AED", bgColor: "#EDE9FE" },
-    DIAMOND: { label: "Diamond", textColor: "#1E40AF", bgColor: "#DBEAFE" },
-  }
-
-  const tierName = user.SubscriptionPlan?.name.toUpperCase() || "FREE"
-  const tierBadge = tierBadges[tierName] || tierBadges.FREE
-
-  // Calculate reputation (simple formula)
-  const reputation = Math.min(100, Math.round(
-    (user._count.ForumPost * 5 + user._count.ForumReply * 2 + totalLikes * 3) / 10
-  ))
+  const reputation = Math.min(
+    100,
+    Math.round((user._count.ForumPost * 5 + user._count.ForumReply * 2 + totalLikes * 3) / 10)
+  )
 
   return (
-    <div className="flex-1 flex flex-col font-sans bg-black text-white">
-      <div className="px-4 md:px-8 pt-8">
-        <h1 className="font-montserrat text-white text-[30px] font-bold leading-[36px]">Forum</h1>
-      </div>
+    <div
+      className="flex-1 flex flex-col font-sans"
+      style={{ backgroundColor: "var(--global-bg)", color: "var(--text-primary)" }}
+    >
+      <div className="w-full max-w-[1400px] mx-auto px-4 md:px-8 pt-6 md:pt-8 pb-16">
+        <div className="mb-6 md:mb-8">
+          <SectionHeader title="MEMBER PROFILE" />
+        </div>
 
-      <div className="flex flex-1 px-4 md:px-8 py-12 gap-8">
-        {/* Sidebar - Profile Card Only */}
-        <div className="w-[320px] flex-shrink-0">
-          <div className="border border-[#E5E7EB] overflow-hidden">
-            {/* Gradient Header */}
+        <div className="mb-5">
+          <Link
+            href="/forum"
+            className="inline-flex items-center gap-2 hover:opacity-75 transition-opacity font-montserrat text-[13px] font-medium"
+            style={{ color: "var(--text-muted)" }}
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Back to Forum
+          </Link>
+        </div>
+
+        <div className="flex flex-col lg:flex-row gap-8">
+          {/* Sidebar - Profile Card */}
+          <aside className="w-full lg:w-[300px] flex-shrink-0">
             <div
-              className="h-[100px] relative"
-              style={{ background: "linear-gradient(90deg, #00B1DE 0%, #8B5CF6 100%)" }}
+              className="p-6 flex flex-col items-center text-center"
+              style={{
+                backgroundColor: "var(--surface-bg)",
+                border: "1px solid var(--border-color)",
+              }}
             >
-              {/* Profile Image - positioned to overlap */}
-              <div className="absolute left-1/2 -translate-x-1/2 bottom-0 translate-y-1/2">
-                <div className="w-[100px] h-[100px] rounded-full overflow-hidden border-4 border-white bg-gray-600 relative">
-                  {user.image ? (
-                    <Image
-                      src={user.image}
-                      alt={user.name || ""}
-                      fill
-                      className="object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center text-white text-3xl font-bold">
-                      {(user.name || "U").charAt(0).toUpperCase()}
-                    </div>
-                  )}
+              {/* Name & Community Badges — avatar-free identity */}
+              <h1
+                className="font-montserrat text-[22px] font-bold leading-snug mb-3 break-words w-full"
+                style={{
+                  color: authorData.isPerformer
+                    ? "var(--brand-color)"
+                    : "var(--text-primary)",
+                }}
+              >
+                {authorData.name}
+              </h1>
+
+              {(authorData.badges.primary || authorData.badges.custom) && (
+                <div className="flex flex-wrap items-center justify-center gap-2 mb-4">
+                  <UserBadgeStrip
+                    badges={authorData.badges}
+                    size="md"
+                    performerSlug={authorData.performerSlug}
+                  />
                 </div>
+              )}
+
+              <div
+                className="inline-flex items-center gap-1.5 font-montserrat text-[13px] font-medium tabular-nums mb-2"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+                <span>{authorData.totalComments} community comments</span>
               </div>
-            </div>
 
-            {/* Profile Content */}
-            <div className="pt-[60px] px-6 pb-6 flex flex-col items-center">
-              {/* Username */}
-              <h2 className="font-montserrat text-white text-[20px] font-bold leading-[28px] text-center mb-2">
-                {user.name || "User"}
-              </h2>
-
-              {/* Badges */}
-              <div className="flex items-center gap-2 mb-3">
-                <span
-                  className="font-montserrat text-[12px] font-medium px-3 py-1"
-                  style={{ color: tierBadge.textColor, backgroundColor: tierBadge.bgColor }}
+              {user.bio && (
+                <p
+                  className="font-montserrat text-[13px] leading-[20px] mb-3"
+                  style={{ color: "var(--text-secondary)" }}
                 >
-                  {tierBadge.label}
-                </span>
-              </div>
+                  {user.bio}
+                </p>
+              )}
 
               {/* Member since */}
-              <p className="font-montserrat text-white/60 text-[14px] font-normal leading-[23px] text-center mb-4">
-                Member since {new Date(memberSince).toLocaleDateString("en-US", {
+              <p
+                className="font-montserrat text-[12px] mb-6"
+                style={{ color: "var(--text-muted)" }}
+              >
+                Member since{" "}
+                {new Date(user.createdAt).toLocaleDateString("en-US", {
                   year: "numeric",
                   month: "long",
                 })}
               </p>
 
-              {/* Stats */}
-              <div className="flex items-center justify-center gap-6 mb-6 w-full">
-                <div className="text-center">
-                  <span className="font-montserrat text-white text-[20px] font-bold leading-normal block">
+              {/* Compact Summary Stats */}
+              <div
+                className="grid grid-cols-3 gap-2 w-full py-4 mb-6 tabular-nums"
+                style={{
+                  borderTop: "1px solid var(--border-color)",
+                  borderBottom: "1px solid var(--border-color)",
+                }}
+              >
+                <div>
+                  <span
+                    className="font-montserrat text-[18px] font-bold block"
+                    style={{ color: "var(--text-primary)" }}
+                  >
                     {totalLikes}
                   </span>
-                  <span className="font-montserrat text-white text-[12px] font-normal">Likes</span>
+                  <span
+                    className="font-montserrat text-[11px] uppercase tracking-[0.08em]"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    Likes
+                  </span>
                 </div>
-                <div className="text-center">
-                  <span className="font-montserrat text-white text-[20px] font-bold leading-normal block">
+                <div>
+                  <span
+                    className="font-montserrat text-[18px] font-bold block"
+                    style={{ color: "var(--text-primary)" }}
+                  >
                     {user._count.ForumPost}
                   </span>
-                  <span className="font-montserrat text-white text-[12px] font-normal">Topics</span>
+                  <span
+                    className="font-montserrat text-[11px] uppercase tracking-[0.08em]"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    Topics
+                  </span>
                 </div>
-                <div className="text-center">
-                  <span className="font-montserrat text-white text-[20px] font-bold leading-normal block">
+                <div>
+                  <span
+                    className="font-montserrat text-[18px] font-bold block"
+                    style={{ color: "var(--brand-color)" }}
+                  >
                     {reputation}%
                   </span>
-                  <span className="font-montserrat text-white text-[12px] font-normal">Reputation</span>
+                  <span
+                    className="font-montserrat text-[11px] uppercase tracking-[0.08em]"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    Rep
+                  </span>
                 </div>
               </div>
 
-              {/* Back to Forum Button */}
-              <Link href="/forum" className="w-full">
-                <button className="w-full font-montserrat text-white text-[16px] font-normal text-center bg-[#00B1DE] flex items-center justify-center gap-2 py-[10px]">
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
+              <div className="w-full flex flex-col gap-2.5">
+                {user.isPerformer && user.Performer?.slug && (
+                  <Link
+                    href={`/performers/${user.Performer.slug}`}
+                    className="w-full btn-primary inline-flex items-center justify-center gap-2 text-[13px]"
                   >
-                    <path d="M19 12H5M12 19l-7-7 7-7" />
-                  </svg>
+                    <span>View Actress Profile</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </Link>
+                )}
+                <Link
+                  href="/forum"
+                  className="w-full btn-secondary inline-flex items-center justify-center gap-2 text-[13px]"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
                   Back to Forum
-                </button>
-              </Link>
-            </div>
-          </div>
-        </div>
-
-        {/* Main Content */}
-        <div className="flex-1 flex flex-col gap-6">
-          {/* Activity Section */}
-          <div className="p-6" style={{ background: "rgba(107, 114, 128, 0.38)" }}>
-            <h2 className="font-montserrat text-white text-[18px] font-semibold leading-normal mb-6">
-              Stats
-            </h2>
-            <div className="grid grid-cols-4 gap-4">
-              <div className="text-center p-4 bg-black/20">
-                <span className="font-montserrat text-[#FA4860] text-[24px] font-bold block">
-                  {user._count.ForumPost}
-                </span>
-                <span className="font-montserrat text-white text-[14px]">Topics Created</span>
-              </div>
-              <div className="text-center p-4 bg-black/20">
-                <span className="font-montserrat text-[#00B1DE] text-[24px] font-bold block">
-                  {user._count.ForumReply}
-                </span>
-                <span className="font-montserrat text-white text-[14px]">Replies</span>
-              </div>
-              <div className="text-center p-4 bg-black/20">
-                <span className="font-montserrat text-[#16A34A] text-[24px] font-bold block">
-                  {totalLikes}
-                </span>
-                <span className="font-montserrat text-white text-[14px]">Likes Received</span>
-              </div>
-              <div className="text-center p-4 bg-black/20">
-                <span className="font-montserrat text-[#8B5CF6] text-[24px] font-bold block">
-                  {reputation}%
-                </span>
-                <span className="font-montserrat text-white text-[14px]">Reputation</span>
+                </Link>
               </div>
             </div>
-          </div>
+          </aside>
 
-          {/* Tabs and Content */}
-          <ProfileTabs
-            posts={user.ForumPost.map((post) => ({
-              id: post.id,
-              title: post.title,
-              description: post.content.length > 150 ? post.content.substring(0, 150) + "..." : post.content,
-              likes: post.likeCount,
-              responses: post.replyCount,
-              timeAgo: formatTimeAgo(post.createdAt),
-            }))}
-            replies={user.ForumReply.map((reply) => ({
-              id: reply.id,
-              postId: reply.ForumPost.id,
-              postTitle: reply.ForumPost.title,
-              content: reply.content.length > 150 ? reply.content.substring(0, 150) + "..." : reply.content,
-              timeAgo: formatTimeAgo(reply.createdAt),
-            }))}
-          />
+          {/* Main Content */}
+          <main className="flex-1 flex flex-col gap-6 min-w-0">
+            {/* Activity Overview */}
+            <div
+              className="p-5 md:p-6"
+              style={{
+                backgroundColor: "var(--surface-bg)",
+                border: "1px solid var(--border-color)",
+              }}
+            >
+              <h2
+                className="font-montserrat text-[11px] font-bold uppercase tracking-[0.14em] mb-4"
+                style={{ color: "var(--text-muted)" }}
+              >
+                Forum Activity
+              </h2>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums">
+                <div
+                  className="p-4"
+                  style={{
+                    backgroundColor: "var(--global-bg)",
+                    border: "1px solid var(--border-color)",
+                  }}
+                >
+                  <span
+                    className="font-montserrat text-[22px] font-bold block"
+                    style={{ color: "var(--text-primary)" }}
+                  >
+                    {user._count.ForumPost}
+                  </span>
+                  <span
+                    className="font-montserrat text-[12px]"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    Topics Created
+                  </span>
+                </div>
+                <div
+                  className="p-4"
+                  style={{
+                    backgroundColor: "var(--global-bg)",
+                    border: "1px solid var(--border-color)",
+                  }}
+                >
+                  <span
+                    className="font-montserrat text-[22px] font-bold block"
+                    style={{ color: "var(--text-primary)" }}
+                  >
+                    {user._count.ForumReply}
+                  </span>
+                  <span
+                    className="font-montserrat text-[12px]"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    Replies
+                  </span>
+                </div>
+                <div
+                  className="p-4"
+                  style={{
+                    backgroundColor: "var(--global-bg)",
+                    border: "1px solid var(--border-color)",
+                  }}
+                >
+                  <span
+                    className="font-montserrat text-[22px] font-bold block"
+                    style={{ color: "var(--brand-color)" }}
+                  >
+                    {totalLikes}
+                  </span>
+                  <span
+                    className="font-montserrat text-[12px]"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    Likes Received
+                  </span>
+                </div>
+                <div
+                  className="p-4"
+                  style={{
+                    backgroundColor: "var(--global-bg)",
+                    border: "1px solid var(--border-color)",
+                  }}
+                >
+                  <span
+                    className="font-montserrat text-[22px] font-bold block"
+                    style={{ color: "var(--text-primary)" }}
+                  >
+                    {reputation}%
+                  </span>
+                  <span
+                    className="font-montserrat text-[12px]"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    Reputation
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Tabs and Recent Activity */}
+            <ProfileTabs
+              posts={user.ForumPost.map((post) => {
+                const plainPreview = stripForumHtmlToText(post.content)
+                return {
+                  id: post.id,
+                  title: post.title,
+                  description:
+                    plainPreview.length > 150
+                      ? plainPreview.substring(0, 150) + "..."
+                      : plainPreview,
+                  likes: post.likeCount,
+                  responses: post.replyCount,
+                  timeAgo: formatTimeAgo(post.createdAt),
+                }
+              })}
+              replies={user.ForumReply.map((reply) => ({
+                id: reply.id,
+                postId: reply.ForumPost.id,
+                postTitle: reply.ForumPost.title,
+                content:
+                  reply.content.length > 150
+                    ? reply.content.substring(0, 150) + "..."
+                    : reply.content,
+                timeAgo: formatTimeAgo(reply.createdAt),
+              }))}
+            />
+          </main>
         </div>
       </div>
     </div>

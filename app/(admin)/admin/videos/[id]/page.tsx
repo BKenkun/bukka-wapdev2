@@ -58,6 +58,10 @@ export default async function EditVideoPage({ params }: Props) {
             },
           },
         },
+        gallery: {
+          orderBy: { order: "asc" },
+          select: { id: true, url: true, order: true },
+        },
         _count: {
           select: {
             comments: true,
@@ -69,7 +73,16 @@ export default async function EditVideoPage({ params }: Props) {
     }),
     prisma.performer.findMany({
       orderBy: { name: "asc" },
-      select: { id: true, name: true, slug: true },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        galleryImages: true,
+        PerformerPhoto: {
+          orderBy: { order: "asc" },
+          select: { id: true, imageUrl: true, caption: true },
+        },
+      },
     }),
     prisma.videoCategory.findMany({
       orderBy: { name: "asc" },

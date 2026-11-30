@@ -21,6 +21,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { PeriodFilterBar } from "@/components/referrals/period-filter-bar"
+import { ReferralAnalyticsCharts } from "@/components/referrals/referral-analytics-charts"
+import {
+  formatEuro,
+  type ConversionRow,
+  type DatePresetValue,
+  type SeriesPoint,
+} from "@/components/referrals/types"
 import { toast } from "sonner"
 import {
   IconArrowLeft,
@@ -28,6 +36,7 @@ import {
   IconCopy,
   IconShoppingBag,
   IconReceipt,
+  IconChartBar,
 } from "@tabler/icons-react"
 
 interface ReferralCode {
@@ -44,6 +53,7 @@ interface ReferralCode {
   ownerName: string
   discountPercent: number
   commissionPercent: number
+  continueRecurringOnDisable: boolean
   label: string | null
   isActive: boolean
   maxUses: number | null
@@ -55,29 +65,6 @@ interface ReferralCode {
   createdAt: string
 }
 
-interface Conversion {
-  id: string
-  type: "SHOP_PURCHASE" | "SUBSCRIPTION"
-  amount: number
-  discountAmount: number
-  commissionAmount: number
-  createdAt: string
-  user: { id: string; name: string | null; email: string } | null
-  order: {
-    id: string
-    orderNumber: string
-    total: number
-    paymentStatus: string
-    createdAt: string
-  } | null
-  subscriptionHistory: {
-    id: string
-    amount: number
-    createdAt: string
-    plan: { id: string; name: string; slug: string } | null
-  } | null
-}
-
 interface ConversionsResponse {
   code: {
     id: string
@@ -85,23 +72,31 @@ interface ConversionsResponse {
     totalClicks: number
     totalRevenue: number
     usedCount: number
+    commissionPercent: number
+    continueRecurringOnDisable: boolean
+  }
+  range: {
+    preset: DatePresetValue
+    from: string | null
+    to: string
+    label: string
   }
   summary: {
     conversions: number
     shopCount: number
     subscriptionCount: number
+    newSubCount: number
+    renewalCount: number
+    refundedCount: number
     totalRevenue: number
+    clicksInRange: number
+    conversionRate: number
     commissionCurrentMonth: number
     commissionPreviousMonth: number
     commissionTotal: number
   }
-  monthlyHistory: {
-    month: string
-    revenue: number
-    commission: number
-    conversions: number
-  }[]
-  conversions: Conversion[]
+  series: SeriesPoint[]
+  conversions: ConversionRow[]
 }
 
 export default function ReferralDetailPage() {
@@ -113,9 +108,15 @@ export default function ReferralDetailPage() {
   const [data, setData] = React.useState<ConversionsResponse | null>(null)
   const [loading, setLoading] = React.useState(true)
   const [saving, setSaving] = React.useState(false)
+
+  const [preset, setPreset] = React.useState<DatePresetValue>("30d")
+  const [from, setFrom] = React.useState("")
+  const [to, setTo] = React.useState("")
+
   const [form, setForm] = React.useState({
     discountPercent: "0",
     commissionPercent: "0",
+    continueRecurringOnDisable: true,
     partnerName: "",
     label: "",
     isActive: true,
@@ -124,23 +125,26 @@ export default function ReferralDetailPage() {
     endDate: "",
   })
 
-  React.useEffect(() => {
-    fetchAll()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id])
-
-  async function fetchAll() {
+  const fetchAll = React.useCallback(async () => {
+    if (preset === "custom" && !from) return
     setLoading(true)
     try {
+      const qs = new URLSearchParams({ preset })
+      if (preset === "custom" && from) qs.set("from", from)
+      if (preset === "custom" && to) qs.set("to", to)
+
       const [c, conv] = await Promise.all([
         fetch(`/api/admin/referral-codes/${id}`).then((r) => r.json()),
-        fetch(`/api/admin/referral-codes/${id}/conversions`).then((r) => r.json()),
+        fetch(`/api/admin/referral-codes/${id}/conversions?${qs.toString()}`).then(
+          (r) => r.json()
+        ),
       ])
       if (c?.code) {
         setCode(c.code)
         setForm({
           discountPercent: String(c.code.discountPercent ?? 0),
           commissionPercent: String(c.code.commissionPercent ?? 0),
+          continueRecurringOnDisable: Boolean(c.code.continueRecurringOnDisable ?? true),
           partnerName: c.code.partnerName ?? "",
           label: c.code.label ?? "",
           isActive: c.code.isActive,
@@ -155,7 +159,11 @@ export default function ReferralDetailPage() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [id, preset, from, to])
+
+  React.useEffect(() => {
+    fetchAll()
+  }, [fetchAll])
 
   async function handleSave() {
     setSaving(true)
@@ -166,6 +174,7 @@ export default function ReferralDetailPage() {
         body: JSON.stringify({
           discountPercent: Number(form.discountPercent) || 0,
           commissionPercent: Number(form.commissionPercent) || 0,
+          continueRecurringOnDisable: form.continueRecurringOnDisable,
           partnerName:
             code?.ownerType === "partner"
               ? form.partnerName.trim() || null
@@ -196,7 +205,7 @@ export default function ReferralDetailPage() {
       .catch(() => toast.error("No se pudo copiar"))
   }
 
-  if (loading) {
+  if (loading && !code) {
     return (
       <div className="flex items-center justify-center p-12">
         <IconLoader2 className="size-8 animate-spin" />
@@ -214,7 +223,7 @@ export default function ReferralDetailPage() {
 
   return (
     <div className="flex flex-col gap-6 px-4 lg:px-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Button
             variant="ghost"
@@ -224,15 +233,15 @@ export default function ReferralDetailPage() {
             <IconArrowLeft className="size-4" />
           </Button>
           <div>
-            <h1 className="text-2xl font-bold text-foreground">
+            <h1 className="text-2xl font-bold text-foreground font-mono">
               {code.code}
             </h1>
             <p className="text-muted-foreground text-sm">
               {code.ownerType === "performer" ? "Modelo: " : "Tercero: "}
-              {code.ownerType === "performer" ? (
+              {code.ownerType === "performer" && code.performer ? (
                 <Link
-                  href={`/admin/actrices`}
-                  className="hover:underline text-foreground"
+                  href={`/admin/referidos/actrices/${code.performer.id}`}
+                  className="hover:underline text-foreground font-medium"
                 >
                   {code.ownerName}
                 </Link>
@@ -242,31 +251,55 @@ export default function ReferralDetailPage() {
             </p>
           </div>
         </div>
-        <Button variant="outline" onClick={copyLink}>
-          <IconCopy className="mr-2 size-4" />
-          Copiar enlace ?ref=
-        </Button>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {code.performer && (
+            <Button variant="outline" asChild>
+              <Link href={`/admin/referidos/actrices/${code.performer.id}`}>
+                <IconChartBar className="mr-2 size-4" />
+                Dashboard 1 a 1 ({code.performer.name})
+              </Link>
+            </Button>
+          )}
+          <Button variant="outline" onClick={copyLink}>
+            <IconCopy className="mr-2 size-4" />
+            Copiar enlace ?ref=
+          </Button>
+        </div>
       </div>
+
+      {/* Period Filters */}
+      <PeriodFilterBar
+        preset={preset}
+        onPresetChange={setPreset}
+        from={from}
+        to={to}
+        onFromChange={setFrom}
+        onToChange={setTo}
+      />
 
       {/* Métricas */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <MetricCard label="Conversiones" value={data?.summary.conversions ?? 0} />
+        <MetricCard label="Conversiones (periodo)" value={data?.summary.conversions ?? 0} />
         <MetricCard
-          label="Pedidos"
+          label="Pedidos tienda"
           value={data?.summary.shopCount ?? 0}
           icon={<IconShoppingBag className="size-5" />}
         />
         <MetricCard
-          label="Suscripciones"
-          value={data?.summary.subscriptionCount ?? 0}
+          label="Subs (Nuevas + Renov.)"
+          value={`${data?.summary.newSubCount ?? 0} + ${data?.summary.renewalCount ?? 0}`}
           icon={<IconReceipt className="size-5" />}
         />
         <MetricCard
-          label="Ingresos atribuidos"
-          value={`${(data?.summary.totalRevenue ?? 0).toFixed(2)} €`}
+          label="Ingresos (periodo)"
+          value={formatEuro(data?.summary.totalRevenue ?? 0)}
         />
-        <MetricCard label="Clicks (?ref=)" value={code.totalClicks} />
-        <MetricCard label="Usos confirmados" value={code.usedCount} />
+        <MetricCard
+          label="Clicks (?ref= periodo)"
+          value={data?.summary.clicksInRange ?? code.totalClicks}
+        />
+        <MetricCard label="Usos confirmados (total)" value={code.usedCount} />
         <MetricCard
           label="Límite"
           value={code.maxUses ? `${code.usedCount}/${code.maxUses}` : "∞"}
@@ -283,7 +316,7 @@ export default function ReferralDetailPage() {
         />
       </div>
 
-      {/* Comisiones a pagar al creador/partner */}
+      {/* Comisiones */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <MetricCard
           label="% Comisión"
@@ -291,17 +324,24 @@ export default function ReferralDetailPage() {
         />
         <MetricCard
           label="Comisión mes actual"
-          value={`${(data?.summary.commissionCurrentMonth ?? 0).toFixed(2)} €`}
+          value={formatEuro(data?.summary.commissionCurrentMonth ?? 0)}
         />
         <MetricCard
           label="Comisión mes anterior"
-          value={`${(data?.summary.commissionPreviousMonth ?? 0).toFixed(2)} €`}
+          value={formatEuro(data?.summary.commissionPreviousMonth ?? 0)}
         />
         <MetricCard
-          label="Comisión acumulada"
-          value={`${(data?.summary.commissionTotal ?? 0).toFixed(2)} €`}
+          label="Comisión (periodo)"
+          value={formatEuro(data?.summary.commissionTotal ?? 0)}
         />
       </div>
+
+      {data && (
+        <ReferralAnalyticsCharts
+          series={data.series}
+          rangeLabel={data.range.label}
+        />
+      )}
 
       {/* Edit form */}
       <Card>
@@ -348,9 +388,6 @@ export default function ReferralDetailPage() {
                   setForm({ ...form, commissionPercent: e.target.value })
                 }
               />
-              <p className="text-xs text-muted-foreground mt-1">
-                % sobre los ingresos generados que se paga al creador/partner
-              </p>
             </div>
             <div>
               <label className="text-sm font-medium">Etiqueta visible</label>
@@ -386,12 +423,32 @@ export default function ReferralDetailPage() {
                 onChange={(e) => setForm({ ...form, endDate: e.target.value })}
               />
             </div>
+
+            <div className="md:col-span-2 rounded-md border p-3 bg-muted/30 flex items-center justify-between gap-4">
+              <div>
+                <p className="text-sm font-medium">
+                  Mantener comisiones en renovaciones al pausar o caducar
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Si está activado, los usuarios ya suscritos con este código
+                  seguirán generando comisión en sus renovaciones aunque pauses o
+                  caduque esta promoción.
+                </p>
+              </div>
+              <Switch
+                checked={form.continueRecurringOnDisable}
+                onCheckedChange={(v) =>
+                  setForm({ ...form, continueRecurringOnDisable: v })
+                }
+              />
+            </div>
+
             <div className="flex items-center gap-2">
               <Switch
                 checked={form.isActive}
                 onCheckedChange={(v) => setForm({ ...form, isActive: v })}
               />
-              <label className="text-sm font-medium">Activo</label>
+              <label className="text-sm font-medium">Código activo</label>
             </div>
           </div>
           <div className="flex justify-end">
@@ -403,57 +460,10 @@ export default function ReferralDetailPage() {
         </CardContent>
       </Card>
 
-      {/* Histórico mensual de ingresos y comisiones */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Histórico mensual</CardTitle>
-        </CardHeader>
-        <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Mes</TableHead>
-                <TableHead className="text-right">Conversiones</TableHead>
-                <TableHead className="text-right">Ingresos</TableHead>
-                <TableHead className="text-right">Comisión</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {!data?.monthlyHistory?.length ? (
-                <TableRow>
-                  <TableCell
-                    colSpan={4}
-                    className="text-center py-8 text-muted-foreground"
-                  >
-                    Sin datos todavía
-                  </TableCell>
-                </TableRow>
-              ) : (
-                data.monthlyHistory.map((m) => (
-                  <TableRow key={m.month}>
-                    <TableCell className="font-medium">
-                      {new Date(`${m.month}-01T00:00:00`).toLocaleDateString("es-ES", {
-                        month: "long",
-                        year: "numeric",
-                      })}
-                    </TableCell>
-                    <TableCell className="text-right">{m.conversions}</TableCell>
-                    <TableCell className="text-right">{m.revenue.toFixed(2)} €</TableCell>
-                    <TableCell className="text-right font-semibold">
-                      {m.commission.toFixed(2)} €
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
-
       {/* Conversiones */}
       <Card>
         <CardHeader>
-          <CardTitle>Últimas conversiones</CardTitle>
+          <CardTitle>Conversiones del periodo</CardTitle>
         </CardHeader>
         <CardContent className="p-0">
           <Table>
@@ -475,58 +485,62 @@ export default function ReferralDetailPage() {
                     colSpan={7}
                     className="text-center py-8 text-muted-foreground"
                   >
-                    Sin conversiones todavía
+                    Sin conversiones en este periodo
                   </TableCell>
                 </TableRow>
               ) : (
-                data.conversions.map((c) => (
-                  <TableRow key={c.id}>
-                    <TableCell className="text-sm">
-                      {new Date(c.createdAt).toLocaleString("es-ES")}
-                    </TableCell>
-                    <TableCell>
-                      {c.type === "SHOP_PURCHASE" ? (
-                        <Badge variant="outline">Tienda</Badge>
-                      ) : (
-                        <Badge variant="default">Suscripción</Badge>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-sm">
-                      {c.user
-                        ? c.user.name || c.user.email
-                        : c.order
-                          ? "Invitado"
+                data.conversions.map((c) => {
+                  const refunded = c.status === "REFUNDED"
+                  return (
+                    <TableRow
+                      key={c.id}
+                      className={refunded ? "opacity-60" : undefined}
+                    >
+                      <TableCell className="text-xs tabular-nums">
+                        {new Date(c.createdAt).toLocaleString("es-ES")}
+                      </TableCell>
+                      <TableCell>
+                        {refunded ? (
+                          <Badge variant="destructive">Reembolsado</Badge>
+                        ) : c.type === "SHOP_PURCHASE" ? (
+                          <Badge variant="outline">Tienda</Badge>
+                        ) : c.isRenewal ? (
+                          <Badge variant="secondary">Renovación</Badge>
+                        ) : (
+                          <Badge variant="default">Nueva sub</Badge>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-sm">{c.customerLabel}</TableCell>
+                      <TableCell className="text-sm">
+                        {c.orderId ? (
+                          <Link
+                            href={`/admin/orders/${c.orderId}`}
+                            className="hover:underline font-mono"
+                          >
+                            {c.detailLabel}
+                          </Link>
+                        ) : (
+                          c.detailLabel
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {formatEuro(c.amount)}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums text-muted-foreground">
+                        {c.discountAmount > 0
+                          ? `-${formatEuro(c.discountAmount)}`
                           : "—"}
-                    </TableCell>
-                    <TableCell className="text-sm">
-                      {c.order ? (
-                        <Link
-                          href={`/admin/orders/${c.order.id}`}
-                          className="hover:underline font-mono"
-                        >
-                          #{c.order.orderNumber}
-                        </Link>
-                      ) : c.subscriptionHistory?.plan ? (
-                        c.subscriptionHistory.plan.name
-                      ) : (
-                        "—"
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {c.amount.toFixed(2)} €
-                    </TableCell>
-                    <TableCell className="text-right text-muted-foreground">
-                      {c.discountAmount > 0
-                        ? `-${c.discountAmount.toFixed(2)} €`
-                        : "—"}
-                    </TableCell>
-                    <TableCell className="text-right font-semibold">
-                      {c.commissionAmount > 0
-                        ? `${c.commissionAmount.toFixed(2)} €`
-                        : "—"}
-                    </TableCell>
-                  </TableRow>
-                ))
+                      </TableCell>
+                      <TableCell
+                        className={`text-right font-semibold tabular-nums ${
+                          refunded ? "line-through text-rose-500" : "text-emerald-500"
+                        }`}
+                      >
+                        {c.commissionAmount > 0 ? formatEuro(c.commissionAmount) : "—"}
+                      </TableCell>
+                    </TableRow>
+                  )
+                })
               )}
             </TableBody>
           </Table>
@@ -554,7 +568,7 @@ function MetricCard({
           </p>
           {icon}
         </div>
-        <p className="text-2xl font-bold mt-2">{value}</p>
+        <p className="text-2xl font-bold mt-2 tabular-nums">{value}</p>
       </CardContent>
     </Card>
   )

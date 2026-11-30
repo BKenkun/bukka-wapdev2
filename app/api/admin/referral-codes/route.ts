@@ -11,6 +11,8 @@ const createSchema = z
     performerId: z.string().min(1).nullable().optional(),
     partnerName: z.string().min(1).max(120).nullable().optional(),
     discountPercent: z.number().min(0).max(100),
+    commissionPercent: z.number().min(0).max(100).optional().default(0),
+    continueRecurringOnDisable: z.boolean().optional().default(true),
     label: z.string().max(80).nullable().optional(),
     isActive: z.boolean().optional().default(true),
     maxUses: z.number().int().positive().nullable().optional(),
@@ -50,6 +52,8 @@ export async function GET() {
       ownerType: c.performer ? "performer" : "partner",
       ownerName: c.performer?.name ?? c.partnerName ?? "—",
       discountPercent: Number(c.discountPercent),
+      commissionPercent: Number(c.commissionPercent),
+      continueRecurringOnDisable: c.continueRecurringOnDisable,
       label: c.label,
       isActive: c.isActive,
       maxUses: c.maxUses,
@@ -81,8 +85,8 @@ export async function POST(request: Request) {
   const parsed = createSchema.safeParse(body)
   if (!parsed.success) {
     return NextResponse.json(
-      { error: parsed.error.errors[0]?.message || "Datos inválidos" },
-      { status: 400 },
+      { error: parsed.error.issues[0]?.message || "Datos inválidos" },
+      { status: 400 }
     )
   }
 
@@ -90,7 +94,7 @@ export async function POST(request: Request) {
   if (!/^[A-Z0-9_-]{2,32}$/.test(code)) {
     return NextResponse.json(
       { error: "El código solo puede contener letras, números, guiones o guiones bajos (2-32)" },
-      { status: 400 },
+      { status: 400 }
     )
   }
 
@@ -117,6 +121,8 @@ export async function POST(request: Request) {
       performerId,
       partnerName,
       discountPercent: parsed.data.discountPercent,
+      commissionPercent: parsed.data.commissionPercent ?? 0,
+      continueRecurringOnDisable: parsed.data.continueRecurringOnDisable ?? true,
       label: parsed.data.label || null,
       isActive: parsed.data.isActive,
       maxUses: parsed.data.maxUses ?? null,
@@ -137,6 +143,8 @@ export async function POST(request: Request) {
       ownerType: created.performer ? "performer" : "partner",
       ownerName: created.performer?.name ?? created.partnerName ?? "—",
       discountPercent: Number(created.discountPercent),
+      commissionPercent: Number(created.commissionPercent),
+      continueRecurringOnDisable: created.continueRecurringOnDisable,
       label: created.label,
       isActive: created.isActive,
       maxUses: created.maxUses,

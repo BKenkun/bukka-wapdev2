@@ -3,7 +3,7 @@
 import { Search, LogOut } from "lucide-react"
 import { Suspense, useState, useEffect } from "react"
 import Link from "next/link"
-import { useSession, signOut } from "next-auth/react"
+import { useSession } from "next-auth/react"
 import { useSearchParams, useRouter } from "next/navigation"
 import { toast } from "sonner"
 import {
@@ -17,10 +17,7 @@ import { CartButton } from "@/components/cart/cart-button"
 import { SearchModal } from "@/components/search/search-modal"
 import { GuestMenuDropdown } from "./guest-menu-dropdown"
 import { useAuthModal } from "@/components/auth/auth-modal-provider"
-import {
-  clearStoredSessionActivity,
-  markSessionExpiredNotice,
-} from "@/lib/session-timeout"
+import { performClientSignOut } from "@/lib/client-logout"
 import type { GuestMenuData } from "@/lib/get-guest-menu"
 
 interface HeaderActionsProps {
@@ -84,13 +81,14 @@ function AuthQueryParamsHandler() {
 
 export function HeaderActions({ guestMenu }: HeaderActionsProps) {
   const [isSearchOpen, setIsSearchOpen] = useState(false)
+  const [isSigningOut, setIsSigningOut] = useState(false)
   const { data: session, status } = useSession()
   const { openAuthModal } = useAuthModal()
 
-  const handleSignOut = () => {
-    clearStoredSessionActivity()
-    markSessionExpiredNotice(null)
-    signOut({ callbackUrl: "/" })
+  const handleSignOut = async () => {
+    if (isSigningOut) return
+    setIsSigningOut(true)
+    await performClientSignOut({ redirectTo: "/" })
   }
 
   return (
@@ -135,9 +133,17 @@ export function HeaderActions({ guestMenu }: HeaderActionsProps) {
                 <Link href="/my-account/settings">Settings</Link>
               </DropdownMenuItem>
               <DropdownMenuSeparator style={{ backgroundColor: "var(--footer-border-color)" }} />
-              <DropdownMenuItem onClick={handleSignOut} style={{ color: "var(--brand-color)" }}>
+              <DropdownMenuItem
+                disabled={isSigningOut}
+                onSelect={(e) => {
+                  e.preventDefault()
+                  void handleSignOut()
+                }}
+                className="cursor-pointer"
+                style={{ color: "var(--brand-color)" }}
+              >
                 <LogOut className="mr-2 h-4 w-4" />
-                Log Out
+                {isSigningOut ? "Logging out..." : "Log Out"}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

@@ -4,11 +4,16 @@ import { prisma } from "@/lib/prisma"
 import { BlogCategoryFilter } from "./blog-category-filter"
 import { BlogNewsletterForm } from "./blog-newsletter-form"
 
-interface BlogPageProps {
+interface NewsPageProps {
   searchParams: Promise<{ categoria?: string; page?: string }>
 }
 
-export default async function BlogPage({ searchParams }: BlogPageProps) {
+export const metadata = {
+  title: "News",
+  description: "Latest Bukkakery news, content releases, and company updates.",
+}
+
+export default async function NewsPage({ searchParams }: NewsPageProps) {
   const params = await searchParams
   const categorySlug = params.categoria
   const currentPage = Math.max(1, parseInt(params.page || "1"))
@@ -84,7 +89,7 @@ export default async function BlogPage({ searchParams }: BlogPageProps) {
       {/* Hero Banner */}
       <div className="pt-8 px-4 md:px-8">
         <h1 className="font-['Montserrat'] text-4xl font-bold mb-8" style={{ color: "var(--text-primary)" }}>
-          Blog
+          News
         </h1>
       </div>
 
@@ -145,7 +150,7 @@ export default async function BlogPage({ searchParams }: BlogPageProps) {
               {posts.length === 0 ? (
                 <div className="text-center py-12">
                   <p className="font-['Montserrat']" style={{ color: "var(--text-muted)" }}>
-                    No articles in this category.
+                    No news in this category yet.
                   </p>
                 </div>
               ) : (
@@ -305,7 +310,7 @@ export default async function BlogPage({ searchParams }: BlogPageProps) {
                   </Link>
                 ))}
                 {popularPosts.length === 0 && (
-                  <p className="text-sm" style={{ color: "var(--text-muted)" }}>No popular articles yet.</p>
+                  <p className="text-sm" style={{ color: "var(--text-muted)" }}>No popular news yet.</p>
                 )}
               </div>
             </div>

@@ -14,7 +14,15 @@ async function getEmailSettings(): Promise<EmailSettings> {
       where: { key: "email_settings" },
     })
     if (settings?.value) {
-      return { ...DEFAULT_EMAIL_SETTINGS, ...(settings.value as unknown as EmailSettings) }
+      const saved = settings.value as unknown as Partial<EmailSettings>
+      return {
+        ...DEFAULT_EMAIL_SETTINGS,
+        ...saved,
+        templates: {
+          ...DEFAULT_EMAIL_SETTINGS.templates,
+          ...(saved.templates || {}),
+        },
+      }
     }
   } catch (error) {
     console.error("Error fetching email settings:", error)

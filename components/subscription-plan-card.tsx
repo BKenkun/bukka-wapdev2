@@ -10,6 +10,7 @@ interface SubscriptionPlanCardProps {
   features: FeatureItem[]
   buttonText: string
   isCurrentPlan?: boolean
+  isRecommended?: boolean
   planId?: string
   onSubscribe?: (planId: string) => void
   subscribing?: boolean
@@ -22,7 +23,7 @@ const CheckIcon = () => (
     height="16"
     viewBox="0 0 14 16"
     fill="none"
-    className="flex-shrink-0"
+    className="flex-shrink-0 mt-0.5"
   >
     <g clipPath="url(#clip0_417_249)">
       <path
@@ -45,10 +46,10 @@ const XIcon = () => (
     height="11"
     viewBox="0 0 10 11"
     fill="none"
-    className="flex-shrink-0"
+    className="flex-shrink-0 mt-1"
   >
-    <line x1="8.73653" y1="1.05982" x2="1.0597" y2="9.37332" stroke="var(--accent-color)" strokeWidth="1.5" strokeLinecap="round" />
-    <line x1="1.06046" y1="1.25252" x2="8.90516" y2="9.4078" stroke="var(--accent-color)" strokeWidth="1.5" strokeLinecap="round" />
+    <line x1="8.73653" y1="1.05982" x2="1.0597" y2="9.37332" stroke="var(--text-muted)" strokeWidth="1.5" strokeLinecap="round" />
+    <line x1="1.06046" y1="1.25252" x2="8.90516" y2="9.4078" stroke="var(--text-muted)" strokeWidth="1.5" strokeLinecap="round" />
   </svg>
 )
 
@@ -59,6 +60,7 @@ export function SubscriptionPlanCard({
   features,
   buttonText,
   isCurrentPlan = false,
+  isRecommended = false,
   planId,
   onSubscribe,
   subscribing = false,
@@ -67,26 +69,39 @@ export function SubscriptionPlanCard({
 
   return (
     <div
-      className={`relative flex flex-col bg-transparent p-6`}
-      style={{ border: isCurrentPlan ? "2px solid var(--accent-color)" : "1px solid var(--border-color)" }}
+      className="relative flex flex-col p-6"
+      style={{
+        backgroundColor: "var(--surface-bg)",
+        border: isCurrentPlan
+          ? "2px solid var(--accent-color)"
+          : isRecommended
+            ? "2px solid var(--brand-color)"
+            : "1px solid var(--border-color)",
+      }}
     >
-      {isCurrentPlan && (
-        <div className="absolute -top-3 right-4 font-montserrat text-[12px] font-medium px-3 py-1" style={{ backgroundColor: "var(--brand-color)", color: "#FFFFFF" }}>
-          Current Plan
+      {(isCurrentPlan || isRecommended) && (
+        <div
+          className="absolute -top-3 right-4 font-montserrat text-[11px] font-bold uppercase tracking-[0.12em] px-3 py-1"
+          style={{
+            backgroundColor: isCurrentPlan ? "var(--accent-color)" : "var(--brand-color)",
+            color: "#FFFFFF",
+          }}
+        >
+          {isCurrentPlan ? "Current Plan" : "Recommended"}
         </div>
       )}
 
       <div className="text-center mb-4">
         <h3 className="font-montserrat text-[18px] font-semibold leading-7" style={{ color: "var(--text-muted)" }}>{name}</h3>
-        <p className="font-montserrat text-[30px] font-bold leading-normal mt-2" style={{ color: "var(--text-primary)" }}>{price}</p>
-        <p className="font-montserrat text-[14px] font-bold leading-5 mt-2" style={{ color: "var(--text-primary)" }}>{description}</p>
+        <p className="font-montserrat text-[30px] font-bold leading-normal mt-2 tabular-nums" style={{ color: "var(--text-primary)" }}>{price}</p>
+        <p className="font-montserrat text-[14px] font-semibold leading-5 mt-2" style={{ color: "var(--text-primary)" }}>{description}</p>
       </div>
 
-      <div className="flex flex-col gap-[15px] flex-1 mt-4">
+      <div className="flex flex-col gap-[14px] flex-1 mt-4">
         {features.map((feature, index) => (
           <div key={index} className="flex items-start gap-3">
             {feature.included ? <CheckIcon /> : <XIcon />}
-            <span className="font-montserrat text-[14px] font-normal leading-5" style={{ color: "var(--text-muted)" }}>{feature.text}</span>
+            <span className="font-montserrat text-[14px] font-normal leading-5" style={{ color: "var(--text-secondary)" }}>{feature.text}</span>
           </div>
         ))}
       </div>
@@ -100,7 +115,7 @@ export function SubscriptionPlanCard({
           }}
           disabled={subscribing || isCurrentPlan}
           className={`mt-6 w-full ${
-            isCurrentPlan
+            isCurrentPlan || isRecommended
               ? "btn-primary"
               : "btn-secondary"
           } ${subscribing ? "opacity-50 cursor-not-allowed" : ""}`}

@@ -398,8 +398,10 @@ export default async function UserDetailPage({ params }: Props) {
                   <p className="font-medium">{user.isFounder ? "Si" : "No"}</p>
                 </div>
                 <div>
-                  <p className="text-sm text-muted-foreground">Rol de relacion</p>
-                  <p className="font-medium">{user.relationshipRole || "-"}</p>
+                  <p className="text-sm text-muted-foreground">Badge de comunidad</p>
+                  <p className="font-medium">
+                    {user.communityRole || user.relationshipRole || "-"}
+                  </p>
                 </div>
               </div>
             </CardContent>

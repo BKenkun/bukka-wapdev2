@@ -29,7 +29,7 @@ const SYSTEM_MENUS: Record<string, { name: string; description: string; defaultT
   },
   "footer-col-1": {
     name: "Footer - Columna 1 (Servicios)",
-    description: "Enlaces de servicios: Cursos, Tienda, Blog, etc.",
+    description: "Enlaces de servicios: Cursos, Tienda, News, etc.",
     defaultTitle: "SERVICIOS",
   },
   "footer-col-2": {

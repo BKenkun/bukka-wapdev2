@@ -1,50 +1,97 @@
 "use client"
 
-import { useRef, useState, useEffect, useCallback } from "react"
+import { useRef, useState, useEffect, useCallback, useMemo } from "react"
 import Image from "next/image"
-import { ChevronLeft, ChevronRight, X, ZoomIn } from "lucide-react"
-
-interface Photo {
-  id?: string
-  imageUrl: string
-  caption?: string | null
-}
+import { toast } from "sonner"
+import { ChevronLeft, ChevronRight, ZoomIn, MessageSquare, Play, Lock } from "lucide-react"
+import { useSubscription } from "@/hooks/use-subscription"
+import { useAuthModal } from "@/components/auth/auth-modal-provider"
+import {
+  InteractiveGalleryLightbox,
+  type GalleryLightboxItem,
+} from "@/components/interactive-gallery-lightbox"
 
 interface PhotoGalleryCarouselProps {
-  photos: Photo[]
+  items: GalleryLightboxItem[]
   performerName: string
 }
 
-export function PhotoGalleryCarousel({ photos, performerName }: PhotoGalleryCarouselProps) {
+export function PhotoGalleryCarousel({ items, performerName }: PhotoGalleryCarouselProps) {
+  const { isAuthenticated, isLoading: authLoading } = useSubscription()
+  const { openAuthModal } = useAuthModal()
+
   const sectionRef = useRef<HTMLElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
-  // Only photos inside [start, end] mount <Image>; null when gallery is off-screen vertically
+  const [sourceFilter, setSourceFilter] = useState<"all" | "performer" | "video">("all")
   const [visibleRange, setVisibleRange] = useState<[number, number] | null>(null)
   const [isDragging, setIsDragging] = useState(false)
   const hasDragged = useRef(false)
   const dragStartX = useRef(0)
   const dragScrollLeft = useRef(0)
 
+  const performerPhotosCount = useMemo(
+    () => items.filter((i) => i.source === "performer").length,
+    [items]
+  )
+  const videoPhotosCount = useMemo(
+    () => items.filter((i) => i.source === "video").length,
+    [items]
+  )
+  const hasMultipleSources = performerPhotosCount > 0 && videoPhotosCount > 0
+
+  const filteredItems = useMemo(() => {
+    if (sourceFilter === "all") return items
+    return items.filter((item) => item.source === sourceFilter)
+  }, [items, sourceFilter])
+
+  const photoCount = filteredItems.length
+
   const [canScrollLeft, setCanScrollLeft] = useState(false)
-  const [canScrollRight, setCanScrollRight] = useState(photos.length > 1)
+  const [canScrollRight, setCanScrollRight] = useState(photoCount > 1)
   const [scrollProgress, setScrollProgress] = useState(0)
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
+  const deepLinkHandledRef = useRef(false)
 
-  const photoCount = photos.length
+  // Deep-link ?photo=<id> auto-open on page load
+  useEffect(() => {
+    if (authLoading || deepLinkHandledRef.current || items.length === 0) return
+    if (typeof window === "undefined") return
+    const photoParam = new URLSearchParams(window.location.search).get("photo")
+    if (!photoParam) return
+
+    const matchIndex = items.findIndex((item) => item.id === photoParam)
+    if (matchIndex === -1) return
+
+    deepLinkHandledRef.current = true
+    if (isAuthenticated) {
+      setSourceFilter("all")
+      setLightboxIndex(matchIndex)
+    } else {
+      openAuthModal({
+        view: "register",
+        callbackUrl: `${window.location.pathname}?photo=${encodeURIComponent(photoParam)}`,
+      })
+    }
+  }, [authLoading, isAuthenticated, items, openAuthModal])
+
+  // Reset horizontal scroll smoothly when switching filter
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollLeft = 0
+    }
+  }, [sourceFilter])
 
   const computeVisibility = useCallback(() => {
     const sectionEl = sectionRef.current
     const el = scrollRef.current
     if (!sectionEl || !el || photoCount === 0) return
 
-    // Update scroll arrows and progress bar
     const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth)
     setCanScrollLeft(el.scrollLeft > 4)
     setCanScrollRight(maxScroll > 4 && el.scrollLeft < maxScroll - 4)
     setScrollProgress(maxScroll > 0 ? Math.min(1, Math.max(0, el.scrollLeft / maxScroll)) : 0)
 
-    // 1) Check if gallery section is visible vertically in the viewport
     const secRect = sectionEl.getBoundingClientRect()
     const verticalBuffer = 120
     const isVerticallyVisible =
@@ -57,7 +104,6 @@ export function PhotoGalleryCarousel({ photos, performerName }: PhotoGalleryCaro
       return
     }
 
-    // 2) Compute the exact contiguous slice [start, end] of horizontally visible slides
     const horizontalBuffer = 120
     const viewLeft = el.scrollLeft - horizontalBuffer
     const viewRight = el.scrollLeft + el.clientWidth + horizontalBuffer
@@ -107,7 +153,6 @@ export function PhotoGalleryCarousel({ photos, performerName }: PhotoGalleryCaro
     window.addEventListener("scroll", scheduleCompute, { passive: true })
     window.addEventListener("resize", scheduleCompute, { passive: true })
 
-    // Also observe section visibility changes & container resizes (e.g. layout shifts)
     const io =
       typeof IntersectionObserver !== "undefined"
         ? new IntersectionObserver(() => scheduleCompute(), { rootMargin: "120px 0px" })
@@ -126,7 +171,7 @@ export function PhotoGalleryCarousel({ photos, performerName }: PhotoGalleryCaro
       io?.disconnect()
       ro?.disconnect()
     }
-  }, [photoCount, computeVisibility])
+  }, [photoCount, computeVisibility, sourceFilter])
 
   const scroll = (direction: "left" | "right") => {
     const el = scrollRef.current
@@ -158,41 +203,25 @@ export function PhotoGalleryCarousel({ photos, performerName }: PhotoGalleryCaro
 
   const handleDragEnd = () => setIsDragging(false)
 
-  const handleClick = (realIndex: number) => {
+  const handlePhotoClick = (index: number) => {
     if (hasDragged.current) return
-    setLightboxIndex(realIndex)
+    const clicked = filteredItems[index]
+    if (!clicked) return
+
+    if (!isAuthenticated) {
+      toast.info("Create a free account or sign in to view the full gallery")
+      openAuthModal({
+        view: "register",
+        callbackUrl:
+          typeof window !== "undefined"
+            ? `${window.location.pathname}?photo=${encodeURIComponent(clicked.id)}`
+            : "/",
+      })
+      return
+    }
+
+    setLightboxIndex(index)
   }
-
-  // Lightbox navigation across the entire photo collection
-  const lightboxPrev = useCallback(
-    () =>
-      setLightboxIndex((prev) =>
-        prev !== null && photoCount > 0 ? (prev - 1 + photoCount) % photoCount : null
-      ),
-    [photoCount]
-  )
-  const lightboxNext = useCallback(
-    () =>
-      setLightboxIndex((prev) =>
-        prev !== null && photoCount > 0 ? (prev + 1) % photoCount : null
-      ),
-    [photoCount]
-  )
-
-  useEffect(() => {
-    if (lightboxIndex === null) return
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setLightboxIndex(null)
-      if (e.key === "ArrowLeft") lightboxPrev()
-      if (e.key === "ArrowRight") lightboxNext()
-    }
-    document.body.style.overflow = "hidden"
-    window.addEventListener("keydown", handleKey)
-    return () => {
-      window.removeEventListener("keydown", handleKey)
-      document.body.style.overflow = ""
-    }
-  }, [lightboxIndex, lightboxPrev, lightboxNext])
 
   const arrowStyle: React.CSSProperties = {
     width: "var(--carousel-arrow-size, 44px)",
@@ -205,10 +234,68 @@ export function PhotoGalleryCarousel({ photos, performerName }: PhotoGalleryCaro
     color: "var(--carousel-arrow-icon, #FFFFFF)",
   }
 
-  if (photoCount === 0) return null
+  if (items.length === 0) return null
 
   return (
     <>
+      {hasMultipleSources && (
+        <div className="flex items-center justify-between flex-wrap gap-3 mb-4">
+          <div
+            className="inline-flex items-center gap-1 p-1 border"
+            style={{
+              backgroundColor: "var(--surface-bg, #141416)",
+              borderColor: "var(--border-color, #27272A)",
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setSourceFilter("all")}
+              className="px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+              style={{
+                backgroundColor:
+                  sourceFilter === "all" ? "var(--brand-color, #FA4860)" : "transparent",
+                color: sourceFilter === "all" ? "#FFFFFF" : "var(--text-muted, #999999)",
+              }}
+            >
+              All ({items.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setSourceFilter("performer")}
+              className="px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+              style={{
+                backgroundColor:
+                  sourceFilter === "performer" ? "var(--brand-color, #FA4860)" : "transparent",
+                color: sourceFilter === "performer" ? "#FFFFFF" : "var(--text-muted, #999999)",
+              }}
+            >
+              Portfolio ({performerPhotosCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setSourceFilter("video")}
+              className="px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+              style={{
+                backgroundColor:
+                  sourceFilter === "video" ? "var(--brand-color, #FA4860)" : "transparent",
+                color: sourceFilter === "video" ? "#FFFFFF" : "var(--text-muted, #999999)",
+              }}
+            >
+              From Videos ({videoPhotosCount})
+            </button>
+          </div>
+
+          <span
+            className="text-xs tabular-nums"
+            style={{ color: "var(--text-muted, #999999)" }}
+          >
+            {isAuthenticated
+              ? "Click any photo to view, comment & share"
+              : "Sign in to open full-resolution gallery"}
+          </span>
+        </div>
+      )}
+
       <section ref={sectionRef} className="w-full relative group/carousel">
         {/* Left arrow */}
         {canScrollLeft && (
@@ -248,7 +335,7 @@ export function PhotoGalleryCarousel({ photos, performerName }: PhotoGalleryCaro
           </button>
         )}
 
-        {/* Scrollable container across all photos; off-screen photos stay unmounted until visible */}
+        {/* Scrollable container */}
         <div
           ref={scrollRef}
           className="relative flex gap-3 sm:gap-4 overflow-x-auto select-none"
@@ -269,16 +356,17 @@ export function PhotoGalleryCarousel({ photos, performerName }: PhotoGalleryCaro
           onTouchMove={(e) => handleDragMove(e.touches[0].clientX)}
           onTouchEnd={handleDragEnd}
         >
-          {photos.map((photo, index) => {
+          {filteredItems.map((photo, index) => {
             const shouldMountImage =
               visibleRange !== null && index >= visibleRange[0] && index <= visibleRange[1]
+            const cCount = photo.video?.commentCount ?? photo.commentCount ?? 0
 
             return (
               <div
-                key={photo.id || index}
+                key={photo.id}
                 data-photo-index={index}
                 className="flex-shrink-0 w-[60vw] sm:w-[42vw] md:w-[32vw] lg:w-[25vw] xl:w-[20vw] 2xl:w-[17vw]"
-                onClick={() => handleClick(index)}
+                onClick={() => handlePhotoClick(index)}
               >
                 <div
                   className="relative w-full aspect-[9/16] overflow-hidden group cursor-pointer"
@@ -287,7 +375,7 @@ export function PhotoGalleryCarousel({ photos, performerName }: PhotoGalleryCaro
                   {shouldMountImage && (
                     <Image
                       src={photo.imageUrl}
-                      alt={photo.caption || `${performerName} photo ${index + 1}`}
+                      alt={photo.alt || `${performerName} photo ${index + 1}`}
                       fill
                       loading="eager"
                       decoding="async"
@@ -297,17 +385,43 @@ export function PhotoGalleryCarousel({ photos, performerName }: PhotoGalleryCaro
                     />
                   )}
 
-                  {/* Hover overlay */}
-                  <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
-                    <ZoomIn className="w-8 h-8 text-white" />
+                  {/* Hover scrim + affordance icon */}
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-between p-3 pointer-events-none">
+                    <div className="flex justify-end">
+                      {!isAuthenticated && (
+                        <span className="inline-flex items-center gap-1 px-2 py-1 bg-black/75 text-white text-[11px] font-medium">
+                          <Lock className="w-3 h-3" />
+                          Members
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center justify-center flex-1">
+                      <ZoomIn className="w-7 h-7 text-white/95" />
+                    </div>
+                    {photo.video ? (
+                      <div className="flex items-center gap-1.5 text-white text-xs font-medium min-w-0">
+                        <Play className="w-3.5 h-3.5 fill-current text-[#FA4860] shrink-0" />
+                        <span className="truncate">{photo.video.title}</span>
+                      </div>
+                    ) : (
+                      <div className="h-4" />
+                    )}
                   </div>
+
+                  {/* Subtle bottom-right comment indicator when comments exist */}
+                  {cCount > 0 && (
+                    <div className="absolute bottom-2 right-2 px-2 py-0.5 bg-black/75 backdrop-blur-sm text-white text-[11px] font-medium flex items-center gap-1 pointer-events-none tabular-nums group-hover:opacity-0 transition-opacity">
+                      <MessageSquare className="w-3 h-3" />
+                      {cCount}
+                    </div>
+                  )}
                 </div>
               </div>
             )
           })}
         </div>
 
-        {/* Hairline scroll progress bar & photo count when gallery overflows */}
+        {/* Hairline scroll progress bar & photo count */}
         {(canScrollLeft || canScrollRight) && (
           <div className="mt-3 flex items-center gap-3">
             <div
@@ -332,79 +446,12 @@ export function PhotoGalleryCarousel({ photos, performerName }: PhotoGalleryCaro
         )}
       </section>
 
-      {/* Lightbox */}
-      {lightboxIndex !== null && photos[lightboxIndex] && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center"
-          onClick={() => setLightboxIndex(null)}
-        >
-          <div className="absolute inset-0 bg-black/90" />
-
-          {/* Close */}
-          <button
-            type="button"
-            onClick={() => setLightboxIndex(null)}
-            className="absolute top-4 right-4 z-10 p-2 cursor-pointer hover:opacity-70 text-white"
-            aria-label="Close lightbox"
-          >
-            <X className="w-8 h-8" />
-          </button>
-
-          {/* Prev */}
-          {photoCount > 1 && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation()
-                lightboxPrev()
-              }}
-              className="absolute left-4 top-1/2 -translate-y-1/2 z-10 flex items-center justify-center cursor-pointer hover:scale-110 transition-transform"
-              style={arrowStyle}
-              aria-label="Previous photo"
-            >
-              <ChevronLeft className="w-6 h-6" />
-            </button>
-          )}
-
-          {/* Next */}
-          {photoCount > 1 && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation()
-                lightboxNext()
-              }}
-              className="absolute right-4 top-1/2 -translate-y-1/2 z-10 flex items-center justify-center cursor-pointer hover:scale-110 transition-transform"
-              style={arrowStyle}
-              aria-label="Next photo"
-            >
-              <ChevronRight className="w-6 h-6" />
-            </button>
-          )}
-
-          {/* Image */}
-          <div
-            className="relative max-w-[90vw] max-h-[90vh] w-auto h-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <Image
-              key={photos[lightboxIndex].id || lightboxIndex}
-              src={photos[lightboxIndex].imageUrl}
-              alt={photos[lightboxIndex].caption || `${performerName} photo ${lightboxIndex + 1}`}
-              width={800}
-              height={1200}
-              className="object-contain max-h-[90vh] w-auto"
-              referrerPolicy="no-referrer"
-              priority
-            />
-          </div>
-
-          {/* Counter */}
-          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 text-white/80 text-sm tabular-nums">
-            {lightboxIndex + 1} / {photoCount}
-          </div>
-        </div>
-      )}
+      <InteractiveGalleryLightbox
+        items={filteredItems}
+        activeIndex={lightboxIndex}
+        onClose={() => setLightboxIndex(null)}
+        onChangeIndex={setLightboxIndex}
+      />
     </>
   )
 }

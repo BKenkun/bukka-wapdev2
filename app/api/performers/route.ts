@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/auth"
 import { releaseDuePerformers } from "@/lib/performer-release"
+import { broadcastPerformerRelease } from "@/lib/release-broadcast"
 import { isPerformerNew, isPerformerScheduled } from "@/lib/performer-status"
 
 // POST - Crear performer (admin only)
@@ -73,6 +74,14 @@ export async function POST(request: NextRequest) {
           : undefined,
       },
     })
+
+    if (!isComingSoon) {
+      void broadcastPerformerRelease(performer, {
+        authorUserId: session.user.id,
+      }).catch((err) => {
+        console.error(`Error broadcasting new performer ${performer.slug}:`, err)
+      })
+    }
 
     return NextResponse.json(performer, { status: 201 })
   } catch (error) {

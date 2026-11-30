@@ -1,7 +1,9 @@
 import { redirect, notFound } from "next/navigation"
+import Link from "next/link"
+import { ArrowLeft, Lock, ShieldAlert } from "lucide-react"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/auth"
-import Link from "next/link"
+import { SectionHeader } from "@/components/section-header"
 import { EditPostForm } from "./edit-post-form"
 
 interface Props {
@@ -12,12 +14,10 @@ export default async function EditarTemaPage({ params }: Props) {
   const { id } = await params
   const session = await auth()
 
-  // Redirigir si no está autenticado
   if (!session?.user?.id) {
-    redirect(`/admin/login?callbackUrl=/foro/${id}/editar`)
+    redirect(`/login?callbackUrl=/forum/${id}/editar`)
   }
 
-  // Obtener el post
   const post = await prisma.forumPost.findUnique({
     where: { id },
     include: {
@@ -29,63 +29,109 @@ export default async function EditarTemaPage({ params }: Props) {
     notFound()
   }
 
-  // Verificar que el usuario es el autor o es admin/moderador
   const user = await prisma.user.findUnique({
     where: { id: session.user.id },
-    select: { id: true, isAdmin: true, isModerator: true, SubscriptionPlan: { select: { level: true } } },
+    select: {
+      id: true,
+      isAdmin: true,
+      isModerator: true,
+      SubscriptionPlan: { select: { level: true } },
+    },
   })
 
   const isOwner = post.authorId === session.user.id
-  const isAdminOrMod = user?.isAdmin || user?.isModerator
+  const isAdminOrMod = Boolean(user?.isAdmin || user?.isModerator)
 
   if (!isOwner && !isAdminOrMod) {
     return (
-      <div className="flex-1 flex flex-col font-sans bg-black text-white">
-        <div className="px-4 md:px-8 py-12">
-          <div className="max-w-2xl mx-auto text-center">
-            <h1 className="font-montserrat text-white text-[30px] font-bold leading-[36px] mb-6">
-              Acceso Denegado
-            </h1>
-            <p className="text-white/70 mb-8">
-              No tienes permiso para editar este tema.
-            </p>
-            <Link
-              href={`/foro/${id}`}
-              className="inline-block bg-[#00B1DE] text-white px-8 py-3 font-montserrat font-medium"
+      <div
+        className="flex-1 flex flex-col font-sans"
+        style={{ backgroundColor: "var(--global-bg)", color: "var(--text-primary)" }}
+      >
+        <div className="w-full max-w-[1400px] mx-auto px-4 md:px-8 pt-6 md:pt-8 pb-16 flex-1 flex flex-col">
+          <div className="mb-8">
+            <SectionHeader title="EDIT TOPIC" />
+          </div>
+          <div className="flex-1 flex items-center justify-center py-8">
+            <div
+              className="w-full max-w-lg p-8 text-center"
+              style={{
+                backgroundColor: "var(--surface-bg)",
+                border: "1px solid var(--border-color)",
+              }}
             >
-              Volver al Tema
-            </Link>
+              <ShieldAlert
+                className="w-10 h-10 mx-auto mb-4"
+                style={{ color: "var(--brand-color)" }}
+              />
+              <h1
+                className="font-montserrat text-[22px] font-bold mb-3"
+                style={{ color: "var(--text-primary)" }}
+              >
+                Access Denied
+              </h1>
+              <p
+                className="font-montserrat text-[14px] mb-6"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                You do not have permission to edit this topic.
+              </p>
+              <Link href={`/forum/${id}`} className="btn-primary inline-flex items-center gap-2">
+                <ArrowLeft className="w-4 h-4" />
+                Back to Topic
+              </Link>
+            </div>
           </div>
         </div>
       </div>
     )
   }
 
-  // Si el tema está cerrado y no es admin, no puede editar
   if (post.isLocked && !isAdminOrMod) {
     return (
-      <div className="flex-1 flex flex-col font-sans bg-black text-white">
-        <div className="px-4 md:px-8 py-12">
-          <div className="max-w-2xl mx-auto text-center">
-            <h1 className="font-montserrat text-white text-[30px] font-bold leading-[36px] mb-6">
-              Tema Cerrado
-            </h1>
-            <p className="text-white/70 mb-8">
-              Este tema está cerrado y no se puede editar.
-            </p>
-            <Link
-              href={`/foro/${id}`}
-              className="inline-block bg-[#00B1DE] text-white px-8 py-3 font-montserrat font-medium"
+      <div
+        className="flex-1 flex flex-col font-sans"
+        style={{ backgroundColor: "var(--global-bg)", color: "var(--text-primary)" }}
+      >
+        <div className="w-full max-w-[1400px] mx-auto px-4 md:px-8 pt-6 md:pt-8 pb-16 flex-1 flex flex-col">
+          <div className="mb-8">
+            <SectionHeader title="EDIT TOPIC" />
+          </div>
+          <div className="flex-1 flex items-center justify-center py-8">
+            <div
+              className="w-full max-w-lg p-8 text-center"
+              style={{
+                backgroundColor: "var(--surface-bg)",
+                border: "1px solid var(--border-color)",
+              }}
             >
-              Volver al Tema
-            </Link>
+              <Lock
+                className="w-10 h-10 mx-auto mb-4"
+                style={{ color: "var(--text-muted)" }}
+              />
+              <h1
+                className="font-montserrat text-[22px] font-bold mb-3"
+                style={{ color: "var(--text-primary)" }}
+              >
+                Topic Closed
+              </h1>
+              <p
+                className="font-montserrat text-[14px] mb-6"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                This topic is locked and can no longer be edited.
+              </p>
+              <Link href={`/forum/${id}`} className="btn-primary inline-flex items-center gap-2">
+                <ArrowLeft className="w-4 h-4" />
+                Back to Topic
+              </Link>
+            </div>
           </div>
         </div>
       </div>
     )
   }
 
-  // Obtener categorías disponibles para el usuario
   const userLevel = user?.SubscriptionPlan?.level ?? 0
   const categories = await prisma.forumCategory.findMany({
     where: {
@@ -107,23 +153,33 @@ export default async function EditarTemaPage({ params }: Props) {
   })
 
   return (
-    <div className="flex-1 flex flex-col font-sans bg-black text-white">
-      <div className="px-4 md:px-8 pt-8">
-        <div className="flex items-center gap-4 mb-2">
+    <div
+      className="flex-1 flex flex-col font-sans"
+      style={{ backgroundColor: "var(--global-bg)", color: "var(--text-primary)" }}
+    >
+      <div className="w-full max-w-[1400px] mx-auto px-4 md:px-8 pt-6 md:pt-8 pb-16">
+        <div className="mb-6 md:mb-8">
+          <SectionHeader title="EDIT TOPIC" />
+        </div>
+
+        <div className="mb-5">
           <Link
-            href={`/foro/${id}`}
-            className="text-white/60 hover:text-white transition-colors font-montserrat text-sm"
+            href={`/forum/${id}`}
+            className="inline-flex items-center gap-2 hover:opacity-75 transition-opacity font-montserrat text-[13px] font-medium"
+            style={{ color: "var(--text-muted)" }}
           >
-            ← Volver al Tema
+            <ArrowLeft className="w-4 h-4" />
+            Back to Topic
           </Link>
         </div>
-        <h1 className="font-montserrat text-white text-[30px] font-bold leading-[36px]">
-          Editar Tema
-        </h1>
-      </div>
 
-      <div className="px-4 md:px-8 py-8">
-        <div className="max-w-3xl">
+        <div
+          className="max-w-3xl p-5 md:p-7"
+          style={{
+            backgroundColor: "var(--surface-bg)",
+            border: "1px solid var(--border-color)",
+          }}
+        >
           <EditPostForm
             postId={post.id}
             initialTitle={post.title}

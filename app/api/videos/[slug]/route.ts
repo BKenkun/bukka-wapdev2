@@ -5,11 +5,56 @@ import { checkVideoAccess } from "@/lib/subscription-guard"
 import { deleteMuxAsset, getVideoToken, getVideoPreviewUrl, isMuxSigningConfigured } from "@/lib/mux/client"
 import { deleteLocalFile } from "@/lib/file-utils"
 import { releaseDueVideos } from "@/lib/video-release"
+import { broadcastVideoRelease } from "@/lib/release-broadcast"
 import { isVideoNew, isVideoScheduled } from "@/lib/video-status"
 import { setVideoDownloadOverride } from "@/lib/get-video-download-policy"
 
 interface RouteParams {
   params: Promise<{ slug: string }>
+}
+
+interface SanitizedGalleryItem {
+  id?: string
+  url: string
+  order: number
+}
+
+function isSafeMediaUrl(url: string): boolean {
+  const trimmed = url.trim()
+  if (!trimmed || trimmed.length > 2048) return false
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return true
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.protocol === "https:" || parsed.protocol === "http:"
+  } catch {
+    return false
+  }
+}
+
+function sanitizeVideoGalleryImages(raw: unknown): SanitizedGalleryItem[] | null {
+  if (!Array.isArray(raw)) return null
+  const seenUrls = new Set<string>()
+  const result: SanitizedGalleryItem[] = []
+
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue
+    const record = item as { id?: unknown; url?: unknown }
+    if (typeof record.url !== "string") continue
+    const url = record.url.trim()
+    if (!isSafeMediaUrl(url) || seenUrls.has(url)) continue
+    seenUrls.add(url)
+    const id =
+      typeof record.id === "string" && record.id.trim().length > 0 && record.id.trim().length <= 64
+        ? record.id.trim()
+        : undefined
+    result.push({
+      id,
+      url,
+      order: result.length,
+    })
+  }
+
+  return result
 }
 
 // PATCH - Actualizar video (admin only)
@@ -62,6 +107,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       categoryIds,
       productIds,
       tagIds,
+      galleryImages,
       // Mux video replacement
       muxUploadId,
       muxAssetId,
@@ -69,6 +115,16 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       // Optional per-video download schedule override
       downloadOverride,
     } = body
+
+    if (galleryImages !== undefined && !Array.isArray(galleryImages)) {
+      return NextResponse.json(
+        { error: "Invalid galleryImages format" },
+        { status: 400 }
+      )
+    }
+
+    const sanitizedGallery =
+      galleryImages !== undefined ? sanitizeVideoGalleryImages(galleryImages) || [] : null
 
     // Si se está reemplazando el video (nuevo muxAssetId), eliminar el asset antiguo de Mux
     if (muxAssetId && existingVideo.muxAssetId && muxAssetId !== existingVideo.muxAssetId) {
@@ -168,6 +224,54 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       }
     }
 
+    // Actualizar galería del video (solo registros DB, sin deleteLocalFile para no afectar fotos compartidas de actrices)
+    if (sanitizedGallery !== null) {
+      const existingGallery = await prisma.videoGalleryImage.findMany({
+        where: { videoId: existingVideo.id },
+        select: { id: true },
+      })
+      const existingIds = new Set(existingGallery.map((g) => g.id))
+      const keptIds = new Set(
+        sanitizedGallery
+          .filter((item) => item.id && existingIds.has(item.id))
+          .map((item) => item.id as string)
+      )
+      const idsToDelete = existingGallery
+        .filter((g) => !keptIds.has(g.id))
+        .map((g) => g.id)
+
+      await prisma.$transaction(async (tx) => {
+        if (idsToDelete.length > 0) {
+          await tx.videoGalleryImage.deleteMany({
+            where: {
+              id: { in: idsToDelete },
+              videoId: existingVideo.id,
+            },
+          })
+        }
+
+        for (const item of sanitizedGallery) {
+          if (item.id && existingIds.has(item.id)) {
+            await tx.videoGalleryImage.update({
+              where: { id: item.id },
+              data: {
+                url: item.url,
+                order: item.order,
+              },
+            })
+          } else {
+            await tx.videoGalleryImage.create({
+              data: {
+                videoId: existingVideo.id,
+                url: item.url,
+                order: item.order,
+              },
+            })
+          }
+        }
+      })
+    }
+
     const nextPublishedAt =
       status === "PUBLISHED"
         ? existingVideo.publishedAt ?? new Date()
@@ -205,11 +309,41 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         categories: { include: { category: true } },
         relatedProducts: { include: { product: true } },
         tags: { include: { tag: true } },
+        gallery: { orderBy: { order: "asc" } },
       },
     })
 
     if (downloadOverride !== undefined) {
       await setVideoDownloadOverride(video.id, downloadOverride)
+    }
+
+    const nowMs = Date.now()
+    const wasLive =
+      existingVideo.status === "PUBLISHED" &&
+      (!existingVideo.releaseDate || existingVideo.releaseDate.getTime() <= nowMs)
+    const isNowLive =
+      video.status === "PUBLISHED" &&
+      (!video.releaseDate || video.releaseDate.getTime() <= nowMs)
+
+    if (!wasLive && isNowLive) {
+      const performerNames =
+        video.performers.map((p) => p.performer.name).join(" & ") || null
+      const categoryName = video.categories[0]?.category.name || null
+
+      void broadcastVideoRelease(
+        {
+          id: video.id,
+          slug: video.slug,
+          title: video.title,
+          description: video.description,
+          thumbnailUrl: video.thumbnailUrl,
+          performerNames,
+          categoryName,
+        },
+        { authorUserId: session.user.id }
+      ).catch((err) => {
+        console.error(`Error broadcasting published video ${video.slug}:`, err)
+      })
     }
 
     return NextResponse.json(video)

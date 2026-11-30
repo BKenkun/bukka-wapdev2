@@ -8,7 +8,8 @@ import React, {
   useRef,
   useState,
 } from "react"
-import { useSession, signOut } from "next-auth/react"
+import { useSession } from "next-auth/react"
+import { performClientSignOut } from "@/lib/client-logout"
 import { usePathname, useRouter } from "next/navigation"
 import {
   DEFAULT_SESSION_TIMEOUT_MINUTES,
@@ -137,7 +138,7 @@ export function SessionTimeoutProvider({ children }: { children: React.ReactNode
     setSessionExpiredByInactivity(true)
 
     try {
-      await signOut({ redirect: false })
+      await performClientSignOut({ redirectTo: null, preserveExpiredNotice: true })
     } catch (error) {
       console.error("Error signing out on inactivity:", error)
     }
@@ -164,13 +165,11 @@ export function SessionTimeoutProvider({ children }: { children: React.ReactNode
   const logoutNow = useCallback(async () => {
     warningActiveRef.current = false
     setSessionWarningSecondsLeft(null)
-    clearStoredSessionActivity()
-    markSessionExpiredNotice(null)
     setSessionExpiredByInactivity(false)
 
     const currentPath = pathnameRef.current
     const callbackUrl = currentPath.startsWith("/admin") ? "/admin/login" : "/"
-    await signOut({ callbackUrl })
+    await performClientSignOut({ redirectTo: callbackUrl })
   }, [])
 
   const updateSessionTimeoutMinutes = useCallback(

@@ -20,6 +20,9 @@ import {
   IconPlayerPlay,
   IconPlayerPause,
   IconSettings,
+  IconGripVertical,
+  IconUsers,
+  IconTrash,
 } from "@tabler/icons-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -91,10 +94,24 @@ const videoSchema = z.object({
 
 type VideoFormData = z.infer<typeof videoSchema>
 
+interface PerformerPhotoOption {
+  id: string
+  imageUrl: string
+  caption?: string | null
+}
+
 interface Performer {
   id: string
   name: string
   slug: string
+  galleryImages?: string[]
+  PerformerPhoto?: PerformerPhotoOption[]
+}
+
+interface VideoGalleryItem {
+  id?: string
+  url: string
+  order: number
 }
 
 interface Category {
@@ -151,6 +168,7 @@ interface VideoFormProps {
     categories: { category: Category }[]
     tags?: { tag: Tag }[]
     relatedProducts: { product: Product }[]
+    gallery?: { id: string; url: string; order: number }[]
   }
   performers: Performer[]
   categories: Category[]
@@ -214,6 +232,20 @@ export function VideoForm({
   const [isUploadingPreview, setIsUploadingPreview] = React.useState(false)
   const [isUploading, setIsUploading] = React.useState(false)
   const previewInputRef = React.useRef<HTMLInputElement>(null)
+
+  // Video gallery state
+  const [galleryImages, setGalleryImages] = React.useState<VideoGalleryItem[]>(() =>
+    (video?.gallery || []).map((g, index) => ({
+      id: g.id,
+      url: g.url,
+      order: index,
+    }))
+  )
+  const [isUploadingGallery, setIsUploadingGallery] = React.useState(false)
+  const [isDraggingGalleryZone, setIsDraggingGalleryZone] = React.useState(false)
+  const [draggedGalleryIndex, setDraggedGalleryIndex] = React.useState<number | null>(null)
+  const [performerPickerOpen, setPerformerPickerOpen] = React.useState(false)
+  const galleryInputRef = React.useRef<HTMLInputElement>(null)
 
   // Per-video download schedule override
   const [downloadMode, setDownloadMode] = React.useState<VideoDownloadOverrideMode>(
@@ -314,6 +346,136 @@ export function VideoForm({
     } finally {
       setIsUploadingPreview(false)
     }
+  }
+
+  const uploadGalleryFiles = async (files: FileList | File[]) => {
+    const validFiles = Array.from(files).filter((file) => {
+      if (!file.type.startsWith("image/")) {
+        toast.error(`"${file.name}" no es una imagen válida`)
+        return false
+      }
+      if (file.size > 20 * 1024 * 1024) {
+        toast.error(`"${file.name}" supera el límite de 20MB`)
+        return false
+      }
+      return true
+    })
+
+    if (validFiles.length === 0) return
+
+    setIsUploadingGallery(true)
+    try {
+      const uploadedResults = await Promise.all(
+        validFiles.map(async (file) => {
+          const formData = new FormData()
+          formData.append("file", file)
+          formData.append("folder", "gallery")
+
+          const response = await fetch("/api/upload", {
+            method: "POST",
+            body: formData,
+          })
+
+          if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}))
+            throw new Error(errorData.error || `Error al subir ${file.name}`)
+          }
+
+          return response.json() as Promise<{ url: string }>
+        })
+      )
+
+      setGalleryImages((prev) => {
+        const existingUrls = new Set(prev.map((item) => item.url))
+        const appended: VideoGalleryItem[] = []
+        for (const res of uploadedResults) {
+          if (res?.url && !existingUrls.has(res.url)) {
+            existingUrls.add(res.url)
+            appended.push({
+              url: res.url,
+              order: prev.length + appended.length,
+            })
+          }
+        }
+        return [...prev, ...appended]
+      })
+      toast.success(
+        validFiles.length === 1
+          ? "Foto añadida a la galería del video"
+          : `${validFiles.length} fotos añadidas a la galería del video`
+      )
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Error al subir fotos de galería")
+    } finally {
+      setIsUploadingGallery(false)
+    }
+  }
+
+  const handleGalleryFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files.length > 0) {
+      await uploadGalleryFiles(e.target.files)
+    }
+    if (galleryInputRef.current) galleryInputRef.current.value = ""
+  }
+
+  const handleGalleryZoneDragOver = (e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setIsDraggingGalleryZone(true)
+  }
+
+  const handleGalleryZoneDragLeave = (e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setIsDraggingGalleryZone(false)
+  }
+
+  const handleGalleryZoneDrop = async (e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setIsDraggingGalleryZone(false)
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      await uploadGalleryFiles(e.dataTransfer.files)
+    }
+  }
+
+  const handleGalleryItemDragStart = (index: number) => {
+    setDraggedGalleryIndex(index)
+  }
+
+  const handleGalleryItemDragOver = (e: React.DragEvent, index: number) => {
+    e.preventDefault()
+    if (draggedGalleryIndex === null || draggedGalleryIndex === index) return
+
+    setGalleryImages((prev) => {
+      const next = [...prev]
+      const [moved] = next.splice(draggedGalleryIndex, 1)
+      next.splice(index, 0, moved)
+      return next.map((item, i) => ({ ...item, order: i }))
+    })
+    setDraggedGalleryIndex(index)
+  }
+
+  const handleGalleryItemDragEnd = () => {
+    setDraggedGalleryIndex(null)
+  }
+
+  const removeGalleryImage = (index: number) => {
+    setGalleryImages((prev) =>
+      prev.filter((_, i) => i !== index).map((item, i) => ({ ...item, order: i }))
+    )
+  }
+
+  const togglePerformerPhotoInGallery = (url: string) => {
+    setGalleryImages((prev) => {
+      const exists = prev.some((item) => item.url === url)
+      if (exists) {
+        return prev
+          .filter((item) => item.url !== url)
+          .map((item, i) => ({ ...item, order: i }))
+      }
+      return [...prev, { url, order: prev.length }]
+    })
   }
 
   const {
@@ -805,6 +967,11 @@ export function VideoForm({
         categoryIds: selectedCategories,
         productIds: selectedProducts,
         tagIds: selectedTagIds,
+        galleryImages: galleryImages.map((item, index) => ({
+          id: item.id,
+          url: item.url,
+          order: index,
+        })),
         // Include Mux IDs
         muxUploadId: videoUploadId || video?.muxUploadId || null,
         muxAssetId: muxAssetId || video?.muxAssetId || null,
@@ -893,6 +1060,68 @@ export function VideoForm({
     return selectedTagIds
       .map((id) => availableTags.find((t) => t.id === id)?.name)
       .filter(Boolean)
+  }
+
+  const availablePerformerPhotos = React.useMemo(() => {
+    const seenUrls = new Set<string>()
+    const photos: { url: string; caption?: string | null; performerName: string }[] = []
+
+    for (const performerId of selectedPerformers) {
+      const performer = performers.find((p) => p.id === performerId)
+      if (!performer) continue
+
+      for (const photo of performer.PerformerPhoto || []) {
+        if (photo.imageUrl && !seenUrls.has(photo.imageUrl)) {
+          seenUrls.add(photo.imageUrl)
+          photos.push({
+            url: photo.imageUrl,
+            caption: photo.caption,
+            performerName: performer.name,
+          })
+        }
+      }
+
+      for (const url of performer.galleryImages || []) {
+        if (url && !seenUrls.has(url)) {
+          seenUrls.add(url)
+          photos.push({
+            url,
+            performerName: performer.name,
+          })
+        }
+      }
+    }
+
+    return photos
+  }, [selectedPerformers, performers])
+
+  const selectedGalleryUrlSet = React.useMemo(
+    () => new Set(galleryImages.map((item) => item.url)),
+    [galleryImages]
+  )
+
+  const pendingPerformerPhotosCount = React.useMemo(
+    () => availablePerformerPhotos.filter((p) => !selectedGalleryUrlSet.has(p.url)).length,
+    [availablePerformerPhotos, selectedGalleryUrlSet]
+  )
+
+  const importAllPendingPerformerPhotos = () => {
+    if (pendingPerformerPhotosCount === 0) return
+    setGalleryImages((prev) => {
+      const existing = new Set(prev.map((item) => item.url))
+      const additions: VideoGalleryItem[] = []
+      for (const photo of availablePerformerPhotos) {
+        if (!existing.has(photo.url)) {
+          existing.add(photo.url)
+          additions.push({
+            url: photo.url,
+            order: prev.length + additions.length,
+          })
+        }
+      }
+      return [...prev, ...additions]
+    })
+    toast.success(`${pendingPerformerPhotosCount} fotos importadas a la galería del video`)
   }
 
   return (
@@ -1337,6 +1566,234 @@ export function VideoForm({
                   )}
                 </div>
               </div>
+            </CardContent>
+          </Card>
+
+          {/* Video Gallery */}
+          <Card>
+            <CardHeader>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="flex items-center gap-2">
+                    <IconPhoto className="size-4" />
+                    Galería del Video
+                    <Badge variant="secondary" className="ml-1 font-normal">
+                      {galleryImages.length} {galleryImages.length === 1 ? "foto" : "fotos"}
+                    </Badge>
+                  </CardTitle>
+                  <CardDescription className="mt-1">
+                    Fotos vinculadas a este video. Se muestran primero en el video y enlazan hacia él desde el perfil de la actriz.
+                  </CardDescription>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant={performerPickerOpen ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setPerformerPickerOpen((prev) => !prev)}
+                  >
+                    <IconUsers className="mr-1.5 size-4" />
+                    Importar de actrices ({availablePerformerPhotos.length})
+                  </Button>
+                  {galleryImages.length > 0 && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="text-destructive hover:text-destructive"
+                      onClick={() => setGalleryImages([])}
+                    >
+                      <IconTrash className="mr-1.5 size-4" />
+                      Vaciar
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <input
+                ref={galleryInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={handleGalleryFileChange}
+                className="hidden"
+              />
+
+              {/* Dropzone para subir fotos nuevas */}
+              <div
+                onClick={() => !isUploadingGallery && galleryInputRef.current?.click()}
+                onDragOver={handleGalleryZoneDragOver}
+                onDragEnter={handleGalleryZoneDragOver}
+                onDragLeave={handleGalleryZoneDragLeave}
+                onDrop={handleGalleryZoneDrop}
+                className={cn(
+                  "border-2 border-dashed rounded-lg p-6 text-center cursor-pointer transition-colors",
+                  isDraggingGalleryZone
+                    ? "border-[#f9495f] bg-[#f9495f]/10"
+                    : "border-muted-foreground/25 hover:border-muted-foreground/50",
+                  isUploadingGallery && "opacity-60 cursor-not-allowed"
+                )}
+              >
+                {isUploadingGallery ? (
+                  <div className="flex flex-col items-center justify-center gap-2">
+                    <IconLoader2 className="size-7 animate-spin text-[#f9495f]" />
+                    <span className="text-sm text-muted-foreground">Subiendo imágenes...</span>
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center justify-center gap-1.5">
+                    <IconUpload className="size-7 text-muted-foreground" />
+                    <span className="text-sm font-medium">
+                      Arrastra fotos aquí o haz clic para subir a la galería del video
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      Puedes seleccionar múltiples imágenes (PNG, JPG, WEBP)
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Selector de fotos existentes de las actrices seleccionadas */}
+              {performerPickerOpen && (
+                <div className="rounded-lg border bg-muted/30 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-medium">
+                        Fotos disponibles en las actrices seleccionadas
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Haz clic en cualquier foto para vincularla o desvincularla de este video sin duplicar archivos.
+                      </p>
+                    </div>
+                    {pendingPerformerPhotosCount > 0 && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={importAllPendingPerformerPhotos}
+                      >
+                        <IconPlus className="mr-1.5 size-4" />
+                        Añadir todas ({pendingPerformerPhotosCount})
+                      </Button>
+                    )}
+                  </div>
+
+                  {selectedPerformers.length === 0 ? (
+                    <p className="text-xs text-muted-foreground py-3 text-center">
+                      Selecciona primero una o más actrices en la columna derecha para importar fotos de sus perfiles.
+                    </p>
+                  ) : availablePerformerPhotos.length === 0 ? (
+                    <p className="text-xs text-muted-foreground py-3 text-center">
+                      Las actrices seleccionadas todavía no tienen fotos subidas en su perfil.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2.5 max-h-72 overflow-y-auto pr-1">
+                      {availablePerformerPhotos.map((photo, index) => {
+                        const isSelected = selectedGalleryUrlSet.has(photo.url)
+                        return (
+                          <button
+                            key={`${photo.url}-${index}`}
+                            type="button"
+                            onClick={() => togglePerformerPhotoInGallery(photo.url)}
+                            className={cn(
+                              "relative aspect-square rounded-md overflow-hidden border text-left transition-all cursor-pointer group",
+                              isSelected
+                                ? "ring-2 ring-[#f9495f] border-[#f9495f]"
+                                : "border-border hover:border-foreground/40"
+                            )}
+                            title={photo.caption || photo.performerName}
+                          >
+                            <Image
+                              src={photo.url}
+                              alt={photo.caption || photo.performerName}
+                              fill
+                              referrerPolicy="no-referrer"
+                              className="object-cover"
+                            />
+                            <div
+                              className={cn(
+                                "absolute top-1.5 right-1.5 size-5 rounded-full flex items-center justify-center transition-opacity",
+                                isSelected
+                                  ? "bg-[#f9495f] text-white"
+                                  : "bg-black/60 text-white/80 opacity-0 group-hover:opacity-100"
+                              )}
+                            >
+                              {isSelected ? (
+                                <IconCheck className="size-3.5" />
+                              ) : (
+                                <IconPlus className="size-3.5" />
+                              )}
+                            </div>
+                            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-1.5 py-1">
+                              <p className="text-[10px] text-white truncate">
+                                {photo.performerName}
+                              </p>
+                            </div>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Grid de fotos del video (arrastrables para reordenar) */}
+              {galleryImages.length > 0 ? (
+                <div className="space-y-2">
+                  <p className="text-xs text-muted-foreground">
+                    Arrastra las miniaturas para cambiar el orden de aparición en el carrusel del video.
+                  </p>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                    {galleryImages.map((item, index) => (
+                      <div
+                        key={item.id || `${item.url}-${index}`}
+                        draggable
+                        onDragStart={() => handleGalleryItemDragStart(index)}
+                        onDragOver={(e) => handleGalleryItemDragOver(e, index)}
+                        onDragEnd={handleGalleryItemDragEnd}
+                        className={cn(
+                          "relative aspect-square rounded-lg overflow-hidden border group cursor-move bg-muted/20",
+                          draggedGalleryIndex === index && "opacity-50"
+                        )}
+                      >
+                        <Image
+                          src={item.url}
+                          alt={`Foto de galería ${index + 1}`}
+                          fill
+                          referrerPolicy="no-referrer"
+                          className="object-cover"
+                        />
+
+                        <div className="absolute top-2 left-2 bg-black/65 rounded p-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <IconGripVertical className="size-4 text-white" />
+                        </div>
+
+                        <div className="absolute bottom-2 left-2 bg-black/65 rounded px-2 py-0.5">
+                          <span className="text-xs text-white font-medium">{index + 1}</span>
+                        </div>
+
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          size="icon"
+                          className="absolute top-2 right-2 size-7 opacity-0 group-hover:opacity-100 transition-opacity"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            removeGalleryImage(index)
+                          }}
+                          title="Quitar de la galería del video"
+                        >
+                          <IconX className="size-4" />
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground text-center py-2">
+                  Este video aún no tiene fotos propias en su galería. Sube imágenes nuevas o impórtalas desde las actrices.
+                </p>
+              )}
             </CardContent>
           </Card>
 

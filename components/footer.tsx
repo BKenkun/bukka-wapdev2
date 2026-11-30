@@ -23,7 +23,7 @@ const DEFAULT_SECTIONS: FooterSection[] = [
     links: [
       { label: "The Bukkake Degree™", url: "#" },
       { label: "Shop", url: "/shop" },
-      { label: "Blog", url: "/news" },
+      { label: "News", url: "/news" },
       { label: "Forum", url: "/forum" },
     ],
   },

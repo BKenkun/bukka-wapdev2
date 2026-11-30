@@ -34,7 +34,7 @@ const SYSTEM_MENUS = [
   {
     slug: "footer-col-1",
     name: "Footer - Columna 1 (Servicios)",
-    description: "Enlaces de servicios: Cursos, Tienda, Blog, etc.",
+    description: "Enlaces de servicios: Cursos, Tienda, News, etc.",
     location: "Footer",
   },
   {

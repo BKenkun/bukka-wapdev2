@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createEmailCheckRequest } from "@/lib/okysafe"
 
+import { AGE_VERIFIED_COOKIE_NAME } from "@/lib/age-verification"
+
 export async function POST(request: NextRequest) {
   try {
     const { email } = await request.json()
@@ -23,7 +25,15 @@ export async function POST(request: NextRequest) {
     const result = await createEmailCheckRequest(email)
 
     if (result.isVisitorVerified) {
-      return NextResponse.json({ alreadyVerified: true })
+      const response = NextResponse.json({ alreadyVerified: true })
+      response.cookies.set(AGE_VERIFIED_COOKIE_NAME, "true", {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        maxAge: 30 * 24 * 60 * 60,
+        path: "/",
+      })
+      return response
     }
 
     if (!result.verificationUrl) {

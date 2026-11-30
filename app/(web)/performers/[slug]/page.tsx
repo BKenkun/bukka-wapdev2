@@ -2,12 +2,14 @@ import { notFound } from "next/navigation"
 import { prisma } from "@/lib/prisma"
 import { SectionHeader } from "@/components/section-header"
 import { PhotoGalleryCarousel } from "@/components/photo-gallery-carousel"
+import type { GalleryLightboxItem } from "@/components/interactive-gallery-lightbox"
 import { VideoCard } from "@/components/video-card"
 import { FollowButton } from "@/components/follow-button"
 import { PerformerComingSoonView } from "@/components/performer-coming-soon-view"
 import { releaseDuePerformers } from "@/lib/performer-release"
 import { isPerformerNew, isPerformerScheduled } from "@/lib/performer-status"
 import { releaseDueVideos } from "@/lib/video-release"
+import { ensureDbSchemaSynced } from "@/lib/db-schema-sync"
 import { getPublicVideoPoolWhere, isVideoNew, isVideoScheduled } from "@/lib/video-status"
 import { getVideoToken, getVideoPreviewUrl, isMuxSigningConfigured } from "@/lib/mux/client"
 import {
@@ -28,6 +30,7 @@ interface ModelDetailPageProps {
 }
 
 export default async function ModelDetailPage({ params }: ModelDetailPageProps) {
+  await ensureDbSchemaSynced()
   await Promise.all([releaseDuePerformers(), releaseDueVideos()])
   const now = new Date()
   const nowMs = now.getTime()
@@ -35,7 +38,19 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
 
   const performer = await prisma.performer.findUnique({
     where: { slug },
-    include: {
+    select: {
+      id: true,
+      slug: true,
+      name: true,
+      bio: true,
+      profileImage: true,
+      coverImage: true,
+      galleryImages: true,
+      location: true,
+      verified: true,
+      comingSoon: true,
+      comingSoonDate: true,
+      releasedAt: true,
       User: { select: { isVerified: true } },
       PerformerPhoto: {
         orderBy: { order: "asc" },
@@ -43,6 +58,7 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
           id: true,
           imageUrl: true,
           caption: true,
+          _count: { select: { comments: true } },
         },
       },
       VideoPerformer: {
@@ -51,7 +67,23 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
         take: 20,
         include: {
           video: {
-            select: PERFORMER_PAGE_VIDEO_SELECT,
+            select: {
+              ...PERFORMER_PAGE_VIDEO_SELECT,
+              gallery: {
+                orderBy: { order: "asc" },
+                select: {
+                  id: true,
+                  url: true,
+                  order: true,
+                },
+              },
+              _count: {
+                select: {
+                  comments: true,
+                  favorites: true,
+                },
+              },
+            },
           },
         },
       },
@@ -112,6 +144,101 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
 
   const latestRelease = publishedVideos[0] || null
   const TARGET_RELATED_COUNT = 9
+
+  const suggestedPerformerVideo = latestRelease
+    ? {
+        slug: latestRelease.slug,
+        title: latestRelease.title,
+        isOnlyVideo: publishedVideos.length === 1,
+      }
+    : null
+
+  // Build hybrid interactive gallery:
+  // 1) Published video scene photos FIRST so deduplicated images keep exact video link & video comments
+  // 2) Performer's standalone portfolio photos (with fallback Watch Video CTA if performer has published videos)
+  const seenPerformerGalleryUrls = new Set<string>()
+  const hybridGalleryItems: GalleryLightboxItem[] = []
+  const selfPerformerRef = {
+    id: performer.id,
+    slug: performer.slug,
+    name: performer.name,
+    verified: performer.verified,
+  }
+
+  for (const video of publishedVideos) {
+    if (!video.gallery || video.gallery.length === 0) continue
+    const videoPerformers =
+      video.performers.length > 0
+        ? video.performers.map((vp) => ({
+            id: vp.performer.id,
+            slug: vp.performer.slug,
+            name: vp.performer.name,
+            verified: vp.performer.verified,
+          }))
+        : [selfPerformerRef]
+
+    const videoContext = {
+      id: video.id,
+      slug: video.slug,
+      title: video.title,
+      viewCount: video.viewCount,
+      favoriteCount: video._count.favorites,
+      commentCount: video._count.comments,
+    }
+
+    for (let i = 0; i < video.gallery.length; i++) {
+      const g = video.gallery[i]
+      if (!g.url || seenPerformerGalleryUrls.has(g.url)) continue
+      seenPerformerGalleryUrls.add(g.url)
+      hybridGalleryItems.push({
+        id: g.id,
+        imageUrl: g.url,
+        alt: `${video.title} — ${performer.name} (${i + 1})`,
+        source: "video",
+        performerPhotoId: null,
+        performers: videoPerformers,
+        video: videoContext,
+        commentCount: video._count.comments,
+      })
+    }
+  }
+
+  if (performer.PerformerPhoto.length > 0) {
+    for (let i = 0; i < performer.PerformerPhoto.length; i++) {
+      const p = performer.PerformerPhoto[i]
+      if (!p.imageUrl || seenPerformerGalleryUrls.has(p.imageUrl)) continue
+      seenPerformerGalleryUrls.add(p.imageUrl)
+      hybridGalleryItems.push({
+        id: p.id,
+        imageUrl: p.imageUrl,
+        alt: p.caption || `${performer.name} photo ${i + 1}`,
+        caption: p.caption,
+        source: "performer",
+        performerPhotoId: p.id,
+        performers: [selfPerformerRef],
+        video: null,
+        suggestedVideo: suggestedPerformerVideo,
+        commentCount: p._count.comments,
+      })
+    }
+  } else if (performer.galleryImages && performer.galleryImages.length > 0) {
+    for (let i = 0; i < performer.galleryImages.length; i++) {
+      const url = performer.galleryImages[i]
+      if (!url || seenPerformerGalleryUrls.has(url)) continue
+      seenPerformerGalleryUrls.add(url)
+      hybridGalleryItems.push({
+        id: `gallery-${i}`,
+        imageUrl: url,
+        alt: `${performer.name} photo ${i + 1}`,
+        source: "performer",
+        performerPhotoId: null,
+        performers: [selfPerformerRef],
+        video: null,
+        suggestedVideo: suggestedPerformerVideo,
+        commentCount: 0,
+      })
+    }
+  }
 
   // Performer's own videos always come first (upcoming first, then newest published excluding latestRelease)
   const ownRelatedVideos = [...upcomingVideos, ...publishedVideos.slice(1)].slice(0, TARGET_RELATED_COUNT)
@@ -317,7 +444,7 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
                         lineHeight: "normal",
                       }}
                     >
-                      {performer._count.PerformerPhoto}
+                      {hybridGalleryItems.length}
                     </div>
                     <div
                       style={{
@@ -475,29 +602,14 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
         </div>
       )}
 
-      {/* Photo Gallery Section */}
-      {performer.PerformerPhoto.length > 0 && (
+      {/* Photo Gallery Section (Hybrid: Performer Portfolio + Published Video Scene Photos) */}
+      {hybridGalleryItems.length > 0 && (
         <div className="px-4 md:px-8 mt-8">
           <div className="w-full">
             <SectionHeader title="PHOTO GALLERY" />
             <div className="mt-6">
               <PhotoGalleryCarousel
-                photos={performer.PerformerPhoto.map((p) => ({ id: p.id, imageUrl: p.imageUrl, caption: p.caption }))}
-                performerName={performer.name}
-              />
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Gallery from old array field (fallback) */}
-      {performer.galleryImages && performer.galleryImages.length > 0 && performer.PerformerPhoto.length === 0 && (
-        <div className="px-4 md:px-8 mt-8">
-          <div className="w-full">
-            <SectionHeader title="PHOTO GALLERY" />
-            <div className="mt-6">
-              <PhotoGalleryCarousel
-                photos={performer.galleryImages.map((url, i) => ({ id: `gallery-${i}`, imageUrl: url }))}
+                items={hybridGalleryItems}
                 performerName={performer.name}
               />
             </div>

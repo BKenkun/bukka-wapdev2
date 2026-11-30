@@ -1,4 +1,6 @@
 import Link from "next/link"
+import { Check, Lock } from "lucide-react"
+import { SectionHeader } from "@/components/section-header"
 
 interface ForumAccessDeniedProps {
   isLoggedIn: boolean
@@ -7,77 +9,130 @@ interface ForumAccessDeniedProps {
 
 export function ForumAccessDenied({ isLoggedIn, currentPlanName }: ForumAccessDeniedProps) {
   return (
-    <div className="flex-1 flex flex-col font-sans" style={{ backgroundColor: "var(--global-bg)", color: "var(--text-primary)" }}>
-      <div className="px-4 md:px-8 pt-24 md:pt-28">
-        <h1 className="font-montserrat text-[24px] md:text-[30px] font-bold leading-[32px] md:leading-[36px]" style={{ color: "var(--text-primary)" }}>Forum</h1>
-      </div>
+    <div
+      className="flex-1 flex flex-col font-sans"
+      style={{ backgroundColor: "var(--global-bg)", color: "var(--text-primary)" }}
+    >
+      <div className="w-full max-w-[1400px] mx-auto px-4 md:px-8 pt-6 md:pt-8 pb-16 flex-1 flex flex-col">
+        <div className="mb-8 md:mb-10">
+          <SectionHeader title="COMMUNITY FORUM" />
+        </div>
 
-      <div className="flex flex-1 items-center justify-center px-4 md:px-8 py-8 md:py-12">
-        <div className="max-w-lg text-center px-4">
-          {/* Lock Icon */}
-          <div className="w-20 h-20 md:w-24 md:h-24 mx-auto mb-4 md:mb-6 flex items-center justify-center" style={{ backgroundColor: "color-mix(in srgb, var(--brand-color) 20%, transparent)" }}>
-            <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--brand-color)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="md:w-12 md:h-12">
-              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-            </svg>
-          </div>
+        <div className="flex flex-1 items-center justify-center py-6 md:py-10">
+          <div
+            className="w-full max-w-xl p-6 sm:p-10 text-center"
+            style={{
+              backgroundColor: "var(--surface-bg)",
+              border: "1px solid var(--border-color)",
+            }}
+          >
+            <div
+              className="w-16 h-16 mx-auto mb-6 flex items-center justify-center"
+              style={{
+                backgroundColor: "color-mix(in srgb, var(--brand-color) 12%, transparent)",
+                border: "1px solid color-mix(in srgb, var(--brand-color) 30%, transparent)",
+              }}
+            >
+              <Lock className="w-7 h-7" style={{ color: "var(--brand-color)" }} />
+            </div>
 
-          <h2 className="font-montserrat text-[20px] md:text-[24px] font-bold mb-3 md:mb-4" style={{ color: "var(--text-primary)" }}>
-            Exclusive Access
-          </h2>
-
-          <p className="font-montserrat text-[14px] md:text-[16px] leading-[22px] md:leading-[24px] mb-4 md:mb-6" style={{ color: "var(--text-secondary)" }}>
-            The forum is available exclusively for members{" "}
-            <span className="font-semibold" style={{ color: "var(--text-primary)" }}>Gold</span>,{" "}
-            <span className="font-semibold" style={{ color: "var(--text-primary)" }}>Platinum</span> and{" "}
-            <span className="font-semibold" style={{ color: "var(--text-primary)" }}>Diamond</span>.
-          </p>
-
-          {isLoggedIn ? (
-            <>
-              <p className="font-montserrat text-[13px] md:text-[14px] mb-6 md:mb-8" style={{ color: "var(--text-muted)" }}>
-                Your current plan: <span className="font-medium" style={{ color: "var(--text-primary)" }}>{currentPlanName || "Free"}</span>
-              </p>
-              <Link href="/my-account/subscription">
-                <button className="w-full sm:w-auto px-6 md:px-8 py-2.5 md:py-3 font-montserrat text-[14px] md:text-[16px] font-medium transition-colors cursor-pointer" style={{ backgroundColor: "var(--accent-color)", color: "var(--text-primary)" }}>
-                  Upgrade my Plan
-                </button>
-              </Link>
-            </>
-          ) : (
-            <>
-              <p className="font-montserrat text-[13px] md:text-[14px] mb-6 md:mb-8" style={{ color: "var(--text-muted)" }}>
-                Sign in or register to access the forum.
-              </p>
-              <div className="flex flex-col sm:flex-row items-center justify-center gap-3 md:gap-4">
-                <Link href="/?login=true" className="w-full sm:w-auto">
-                  <button className="w-full sm:w-auto px-6 md:px-8 py-2.5 md:py-3 font-montserrat text-[14px] md:text-[16px] font-medium transition-colors cursor-pointer" style={{ backgroundColor: "var(--accent-color)", color: "var(--text-primary)" }}>
-                    Sign In
-                  </button>
-                </Link>
-                <Link href="/?register=true" className="w-full sm:w-auto">
-                  <button className="w-full sm:w-auto px-6 md:px-8 py-2.5 md:py-3 font-montserrat text-[14px] md:text-[16px] font-medium transition-colors cursor-pointer" style={{ border: "1px solid var(--border-color)", color: "var(--text-primary)" }}>
-                    Register
-                  </button>
-                </Link>
-              </div>
-            </>
-          )}
-
-          {/* Features */}
-          <div className="mt-8 md:mt-12 pt-6 md:pt-8" style={{ borderTop: "1px solid var(--border-color)" }}>
-            <p className="font-montserrat text-[13px] md:text-[14px] mb-3 md:mb-4" style={{ color: "var(--text-muted)" }}>
-              With forum access you can:
+            <p
+              className="font-montserrat text-[11px] font-semibold uppercase tracking-[0.16em] mb-2"
+              style={{ color: "var(--brand-color)" }}
+            >
+              Members Only
             </p>
-            <div className="flex flex-col gap-2 md:gap-3">
-              {["Participate in community discussions", "Create topics and reply to other users", "Connect with other community members"].map((text) => (
-                <div key={text} className="flex items-center gap-2 md:gap-3 justify-center">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--accent-color)" strokeWidth="2" className="flex-shrink-0">
-                    <polyline points="20 6 9 17 4 12"></polyline>
-                  </svg>
-                  <span className="font-montserrat text-[13px] md:text-[14px]" style={{ color: "var(--text-secondary)" }}>{text}</span>
+
+            <h1
+              className="font-montserrat text-[22px] md:text-[26px] font-bold leading-tight mb-3"
+              style={{ color: "var(--text-primary)" }}
+            >
+              Exclusive Forum Access
+            </h1>
+
+            <p
+              className="font-montserrat text-[14px] md:text-[15px] leading-[24px] mb-5"
+              style={{ color: "var(--text-secondary)" }}
+            >
+              The community forum is available exclusively for{" "}
+              <span className="font-semibold" style={{ color: "var(--text-primary)" }}>
+                Gold
+              </span>
+              ,{" "}
+              <span className="font-semibold" style={{ color: "var(--text-primary)" }}>
+                Platinum
+              </span>{" "}
+              and{" "}
+              <span className="font-semibold" style={{ color: "var(--text-primary)" }}>
+                Diamond
+              </span>{" "}
+              members.
+            </p>
+
+            {isLoggedIn ? (
+              <>
+                <p
+                  className="font-montserrat text-[13px] mb-6"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  Current plan:{" "}
+                  <span className="font-semibold" style={{ color: "var(--text-primary)" }}>
+                    {currentPlanName || "Free"}
+                  </span>
+                </p>
+                <Link href="/my-account/subscription" className="btn-primary inline-flex items-center justify-center w-full sm:w-auto">
+                  Upgrade Plan
+                </Link>
+              </>
+            ) : (
+              <>
+                <p
+                  className="font-montserrat text-[13px] mb-6"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  Sign in or create an account to join the community.
+                </p>
+                <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+                  <Link href="/?login=true" className="btn-primary inline-flex items-center justify-center w-full sm:w-auto">
+                    Sign In
+                  </Link>
+                  <Link href="/?register=true" className="btn-secondary inline-flex items-center justify-center w-full sm:w-auto">
+                    Register
+                  </Link>
                 </div>
-              ))}
+              </>
+            )}
+
+            <div
+              className="mt-8 pt-6 text-left"
+              style={{ borderTop: "1px solid var(--border-color)" }}
+            >
+              <p
+                className="font-montserrat text-[11px] font-semibold uppercase tracking-[0.14em] mb-4 text-center"
+                style={{ color: "var(--text-muted)" }}
+              >
+                Included with forum access
+              </p>
+              <div className="flex flex-col gap-2.5 max-w-sm mx-auto">
+                {[
+                  "Participate in member-only discussions",
+                  "Create new topics, polls, and replies",
+                  "Connect directly with performers and members",
+                ].map((text) => (
+                  <div key={text} className="flex items-start gap-2.5">
+                    <Check
+                      className="w-4 h-4 flex-shrink-0 mt-0.5"
+                      style={{ color: "var(--brand-color)" }}
+                    />
+                    <span
+                      className="font-montserrat text-[13px] leading-[20px]"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      {text}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </div>

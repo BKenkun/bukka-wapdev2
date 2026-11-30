@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma"
 import { createAdminNotification } from "@/lib/admin-notifications"
 import { sendTemplateEmail, VideoAvailableTemplate } from "@/lib/email"
+import { broadcastVideoRelease } from "@/lib/release-broadcast"
 
 const RELEASE_CHECK_THROTTLE_MS = 15_000
 
@@ -124,6 +125,7 @@ async function runDueVideosRelease(awaitNotifications: boolean): Promise<VideoRe
       id: true,
       slug: true,
       title: true,
+      description: true,
       thumbnailUrl: true,
       performers: {
         include: { performer: { select: { name: true } } },
@@ -174,16 +176,18 @@ async function runDueVideosRelease(awaitNotifications: boolean): Promise<VideoRe
       id: video.id,
       slug: video.slug,
       title: video.title,
+      description: video.description,
       thumbnailUrl: video.thumbnailUrl,
       performerNames,
       categoryName,
     }
 
     if (awaitNotifications) {
-      notifiedEmails += await notifyVideoSubscribers(payload)
+      const broadcastResult = await broadcastVideoRelease(payload)
+      notifiedEmails += broadcastResult.notifyMeEmails + broadcastResult.newsletterEmails
     } else {
-      void notifyVideoSubscribers(payload).catch((err) => {
-        console.error(`Background video notification error for ${video.slug}:`, err)
+      void broadcastVideoRelease(payload).catch((err) => {
+        console.error(`Background video release broadcast error for ${video.slug}:`, err)
       })
     }
   }
@@ -203,6 +207,7 @@ async function runDueVideosRelease(awaitNotifications: boolean): Promise<VideoRe
         id: true,
         slug: true,
         title: true,
+        description: true,
         thumbnailUrl: true,
         performers: {
           include: { performer: { select: { name: true } } },

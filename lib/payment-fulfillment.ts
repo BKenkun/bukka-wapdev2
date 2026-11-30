@@ -17,11 +17,12 @@ import {
   cancelHilowSubscription,
 } from "@/lib/hilow"
 
-// ─── Shared Referral Attribution ─────────────────────────────────────
+// ─── Shared Referral Attribution & Reversal ──────────────────────────
 
 interface AttributeReferralInput {
   referralCodeId: string
   type: "SHOP_PURCHASE" | "SUBSCRIPTION"
+  isRenewal?: boolean
   userId: string | null
   orderId?: string
   subscriptionHistoryId?: string
@@ -59,11 +60,14 @@ export async function attributePaymentReferral(input: AttributeReferralInput) {
         data: {
           referralCodeId: input.referralCodeId,
           type: input.type,
+          status: "CONFIRMED",
+          isRenewal: Boolean(input.isRenewal),
           userId: input.userId,
           orderId: input.orderId,
           subscriptionHistoryId: input.subscriptionHistoryId,
           amount: input.amount,
           discountAmount: input.discountAmount,
+          commissionPercent,
           commissionAmount,
         },
       })
@@ -79,6 +83,105 @@ export async function attributePaymentReferral(input: AttributeReferralInput) {
   } catch (err) {
     console.error("[Payments] Referral attribution error:", err)
   }
+}
+
+export async function revertPaymentReferral(params: {
+  orderId?: string
+  subscriptionHistoryId?: string
+  userId?: string
+}) {
+  try {
+    await prisma.$transaction(async (tx) => {
+      let conversion = null as {
+        id: string
+        referralCodeId: string
+        amount: unknown
+        status: string
+      } | null
+
+      if (params.orderId) {
+        conversion = await tx.referralConversion.findUnique({
+          where: { orderId: params.orderId },
+          select: { id: true, referralCodeId: true, amount: true, status: true },
+        })
+      } else if (params.subscriptionHistoryId) {
+        conversion = await tx.referralConversion.findUnique({
+          where: { subscriptionHistoryId: params.subscriptionHistoryId },
+          select: { id: true, referralCodeId: true, amount: true, status: true },
+        })
+      } else if (params.userId) {
+        conversion = await tx.referralConversion.findFirst({
+          where: {
+            userId: params.userId,
+            type: "SUBSCRIPTION",
+            status: "CONFIRMED",
+          },
+          orderBy: { createdAt: "desc" },
+          select: { id: true, referralCodeId: true, amount: true, status: true },
+        })
+      }
+
+      if (!conversion || conversion.status === "REFUNDED") return
+
+      await tx.referralConversion.update({
+        where: { id: conversion.id },
+        data: {
+          status: "REFUNDED",
+          refundedAt: new Date(),
+        },
+      })
+
+      const code = await tx.referralCode.findUnique({
+        where: { id: conversion.referralCodeId },
+        select: { usedCount: true, totalRevenue: true },
+      })
+
+      if (code) {
+        const nextUsed = Math.max(0, code.usedCount - 1)
+        const nextRevenue = Math.max(
+          0,
+          Math.round((Number(code.totalRevenue) - Number(conversion.amount)) * 100) / 100
+        )
+        await tx.referralCode.update({
+          where: { id: conversion.referralCodeId },
+          data: {
+            usedCount: nextUsed,
+            totalRevenue: nextRevenue,
+          },
+        })
+      }
+    })
+  } catch (err) {
+    console.error("[Payments] Referral reversal error:", err)
+  }
+}
+
+export async function resolveActiveRenewalReferralCode(
+  referralCodeId: string | null | undefined
+): Promise<string | null> {
+  if (!referralCodeId) return null
+  const code = await prisma.referralCode.findUnique({
+    where: { id: referralCodeId },
+    select: {
+      id: true,
+      isActive: true,
+      startDate: true,
+      endDate: true,
+      continueRecurringOnDisable: true,
+    },
+  })
+  if (!code) return null
+
+  const now = new Date()
+  const withinSchedule =
+    code.isActive &&
+    (!code.startDate || code.startDate <= now) &&
+    (!code.endDate || code.endDate >= now)
+
+  if (withinSchedule || code.continueRecurringOnDisable) {
+    return code.id
+  }
+  return null
 }
 
 // ─── Order Fulfillment ───────────────────────────────────────────────
@@ -234,6 +337,10 @@ export async function fulfillOrderRefunded(params: {
     data: { paymentStatus: "REFUNDED" },
   })
 
+  if (order.referralCodeId) {
+    await revertPaymentReferral({ orderId: order.id })
+  }
+
   const gatewayLabel = formatPaymentGatewayLabel(params.paymentGateway)
   const userName = order.user?.name || order.guestName || "Cliente"
 
@@ -341,6 +448,7 @@ export async function fulfillSubscriptionActivated(params: {
       subscriptionPlanId: plan.id,
       subscriptionStart: now,
       subscriptionEnd,
+      activeReferralCodeId: params.referralCodeId || null,
       ...(params.paymentGateway === "easierpay" && params.gatewaySubscriptionId
         ? { easierpaySubscriptionId: params.gatewaySubscriptionId }
         : {}),
@@ -529,8 +637,11 @@ export async function fulfillSubscriptionRenewed(params: {
   }
 
   const monthlyPrice = Number(plan.monthlyPrice)
+  const renewalReferralCodeId = await resolveActiveRenewalReferralCode(
+    user.activeReferralCodeId
+  )
 
-  await prisma.subscriptionHistory.create({
+  const history = await prisma.subscriptionHistory.create({
     data: {
       userId: user.id,
       planId: plan.id,
@@ -540,8 +651,21 @@ export async function fulfillSubscriptionRenewed(params: {
       currency: "EUR",
       paymentGateway: params.paymentGateway,
       transactionId: params.transactionId,
+      referralCodeId: renewalReferralCodeId,
     },
   })
+
+  if (renewalReferralCodeId) {
+    await attributePaymentReferral({
+      referralCodeId: renewalReferralCodeId,
+      type: "SUBSCRIPTION",
+      isRenewal: true,
+      userId: user.id,
+      subscriptionHistoryId: history.id,
+      amount: monthlyPrice,
+      discountAmount: 0,
+    })
+  }
 
   await sendTemplateEmail({
     to: user.email,
@@ -671,6 +795,7 @@ export async function fulfillSubscriptionDowngraded(params: {
   gatewaySubscriptionId?: string | null
   reason?: string
   notifyAdmin?: boolean
+  isRefundOrChargeback?: boolean
 }) {
   const user = await prisma.user.findUnique({
     where: { id: params.userId },
@@ -698,11 +823,16 @@ export async function fulfillSubscriptionDowngraded(params: {
     data: {
       subscriptionPlanId: defaultPlan?.id || null,
       subscriptionEnd: null,
+      activeReferralCodeId: null,
       ...(params.paymentGateway === "easierpay"
         ? { easierpaySubscriptionId: null }
         : {}),
     },
   })
+
+  if (params.isRefundOrChargeback) {
+    await revertPaymentReferral({ userId: user.id })
+  }
 
   if (params.paymentGateway === "hilow") {
     await clearUserHilowSubscription(user.id)

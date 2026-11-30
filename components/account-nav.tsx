@@ -9,6 +9,7 @@ export function AccountNav() {
   const isActive = (href: string) => pathname === href
 
   const getIconColor = (href: string) => (isActive(href) ? "#FFFFFF" : "var(--text-primary)")
+  const getTextColor = (href: string) => (isActive(href) ? "#FFFFFF" : "var(--text-primary)")
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-[10px]">
@@ -24,7 +25,7 @@ export function AccountNav() {
               fill={getIconColor("/my-account/subscription")}
             />
           </svg>
-          <span className="text-[20px] font-normal leading-6 font-[Montserrat]" style={{ color: "var(--text-primary)" }}>Subscription</span>
+          <span className="text-[18px] font-medium leading-6 font-[Montserrat] whitespace-nowrap" style={{ color: getTextColor("/my-account/subscription") }}>Subscription</span>
         </div>
       </Link>
 
@@ -40,7 +41,7 @@ export function AccountNav() {
               fill={getIconColor("/my-account/payment-history")}
             />
           </svg>
-          <span className="text-[20px] font-normal leading-6 font-[Montserrat]" style={{ color: "var(--text-primary)" }}>Payment History</span>
+          <span className="text-[18px] font-medium leading-6 font-[Montserrat] whitespace-nowrap" style={{ color: getTextColor("/my-account/payment-history") }}>Payment History</span>
         </div>
       </Link>
 
@@ -56,7 +57,7 @@ export function AccountNav() {
               fill={getIconColor("/my-account/favorites")}
             />
           </svg>
-          <span className="text-[20px] font-normal leading-6 font-[Montserrat]" style={{ color: "var(--text-primary)" }}>Favorites</span>
+          <span className="text-[18px] font-medium leading-6 font-[Montserrat] whitespace-nowrap" style={{ color: getTextColor("/my-account/favorites") }}>Favorites</span>
         </div>
       </Link>
 
@@ -69,7 +70,7 @@ export function AccountNav() {
           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="18" viewBox="0 0 24 24" fill={getIconColor("/my-account/notifications")}>
             <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0" stroke={getIconColor("/my-account/notifications")} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
           </svg>
-          <span className="text-[20px] font-normal leading-6 font-[Montserrat]" style={{ color: "var(--text-primary)" }}>Notifications</span>
+          <span className="text-[18px] font-medium leading-6 font-[Montserrat] whitespace-nowrap" style={{ color: getTextColor("/my-account/notifications") }}>Notifications</span>
         </div>
       </Link>
 
@@ -80,7 +81,7 @@ export function AccountNav() {
           className="p-6 flex items-center justify-center gap-4 hover:opacity-90 transition-opacity cursor-pointer"
         >
           <ConfigIcon color={getIconColor("/my-account/settings")} />
-          <span className="text-[20px] font-normal leading-6 font-[Montserrat]" style={{ color: "var(--text-primary)" }}>Settings</span>
+          <span className="text-[18px] font-medium leading-6 font-[Montserrat] whitespace-nowrap" style={{ color: getTextColor("/my-account/settings") }}>Settings</span>
         </div>
       </Link>
     </div>

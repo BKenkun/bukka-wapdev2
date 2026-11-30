@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/auth"
+import { broadcastProductRelease } from "@/lib/release-broadcast"
 
 interface RouteParams {
   params: Promise<{ slug: string }>
@@ -158,6 +159,28 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         ProductToCategory: { include: { ShopCategory: true } },
       },
     })
+
+    if (existingProduct.status !== "ACTIVE" && product.status === "ACTIVE") {
+      const performerNames =
+        product.performers.map((p) => p.performer.name).join(" & ") || null
+      const categoryName = product.ProductToCategory[0]?.ShopCategory.name || null
+
+      void broadcastProductRelease(
+        {
+          id: product.id,
+          slug: product.slug,
+          name: product.name,
+          description: product.description,
+          price: product.price,
+          imageUrl: product.images[0] || null,
+          categoryName,
+          performerNames,
+        },
+        { authorUserId: session.user.id }
+      ).catch((err) => {
+        console.error(`Error broadcasting active product ${product.slug}:`, err)
+      })
+    }
 
     return NextResponse.json(product)
   } catch (error) {

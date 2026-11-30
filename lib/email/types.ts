@@ -32,8 +32,12 @@ export type EmailTemplate =
   | "contact/notification"
   // Performer
   | "performer/available"
+  | "performer/creator-invite"
+  | "performer/payout-update"
   // Video
   | "video/available"
+  // Product
+  | "product/available"
   // Admin
   | "admin/new-casting"
   | "admin/new-order"
@@ -102,6 +106,9 @@ export const DEFAULT_EMAIL_SETTINGS: EmailSettings = {
     "casting/campaign-opened": { subject: "Casting Open: {campaignName} — Apply Now!", enabled: true },
     "casting/campaign-closed": { subject: "Casting Closed: {campaignName} — Next Steps", enabled: true },
     "performer/available": { subject: "{performerName} is now available on BUKKAKERY!", enabled: true },
+    "performer/creator-invite": { subject: "Tu acceso al Portal de Creadoras de BUKKAKERY", enabled: true },
+    "performer/payout-update": { subject: "Actualización de tu solicitud de pago en BUKKAKERY", enabled: true },
     "video/available": { subject: "NEW SCENE: {videoTitle} is now live on BUKKAKERY!", enabled: true },
+    "product/available": { subject: "NEW DROP: {productName} is now available in the BUKKAKERY Shop!", enabled: true },
   },
 }

@@ -55,6 +55,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             password: true,
             isAdmin: true,
             adminRole: true,
+            isVirtualProfile: true,
             subscriptionEnd: true,
             SubscriptionPlan: {
               select: {
@@ -74,7 +75,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           },
         })
 
-        if (!user || !user.password) {
+        if (!user || !user.password || user.isVirtualProfile) {
           return null
         }
 

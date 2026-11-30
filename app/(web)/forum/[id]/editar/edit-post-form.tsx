@@ -2,6 +2,12 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
+import { AlertCircle, ArrowLeft, Loader2, Save } from "lucide-react"
+import { ForumRichTextEditor } from "@/components/forum/forum-rich-text-editor"
+import {
+  plainTextToEditorHtml,
+  stripForumHtmlToText,
+} from "@/lib/forum-rich-text"
 
 interface Category {
   id: string
@@ -29,9 +35,11 @@ export function EditPostForm({
   const [error, setError] = useState<string | null>(null)
   const [formData, setFormData] = useState({
     title: initialTitle,
-    content: initialContent,
+    content: plainTextToEditorHtml(initialContent),
     categoryId: initialCategoryId,
   })
+
+  const plainTextLength = stripForumHtmlToText(formData.content).length
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -41,18 +49,15 @@ export function EditPostForm({
       setError("Title is required")
       return
     }
-
-    if (formData.title.length < 5) {
+    if (formData.title.trim().length < 5) {
       setError("Title must be at least 5 characters")
       return
     }
-
-    if (!formData.content.trim()) {
+    if (plainTextLength === 0) {
       setError("Content is required")
       return
     }
-
-    if (formData.content.length < 20) {
+    if (plainTextLength < 20) {
       setError("Content must be at least 20 characters")
       return
     }
@@ -67,11 +72,11 @@ export function EditPostForm({
       })
 
       if (!response.ok) {
-        const data = await response.json()
+        const data = await response.json().catch(() => ({}))
         throw new Error(data.error || "Error updating topic")
       }
 
-      router.push(`/foro/${postId}`)
+      router.push(`/forum/${postId}`)
       router.refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error updating topic")
@@ -79,23 +84,42 @@ export function EditPostForm({
     }
   }
 
+  const inputStyle = {
+    backgroundColor: "var(--form-input-bg, var(--global-bg))",
+    border: "1px solid var(--form-input-border, var(--border-color))",
+    color: "var(--form-input-text, var(--text-primary))",
+  }
+
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       {error && (
-        <div className="bg-red-500/20 border border-red-500 text-red-300 px-4 py-3 font-montserrat text-sm">
-          {error}
+        <div
+          className="px-4 py-3 font-montserrat text-sm flex items-center gap-2.5"
+          style={{
+            backgroundColor: "color-mix(in srgb, var(--error-color) 12%, transparent)",
+            border: "1px solid var(--error-color)",
+            color: "var(--error-color)",
+          }}
+        >
+          <AlertCircle className="w-4 h-4 flex-shrink-0" />
+          <span>{error}</span>
         </div>
       )}
 
-      {/* Categoría */}
       <div>
-        <label className="block font-montserrat text-white text-[14px] font-medium mb-2">
+        <label
+          htmlFor="edit-category"
+          className="block font-montserrat text-[12px] font-bold uppercase tracking-[0.1em] mb-2"
+          style={{ color: "var(--text-primary)" }}
+        >
           Category
         </label>
         <select
+          id="edit-category"
           value={formData.categoryId}
           onChange={(e) => setFormData({ ...formData, categoryId: e.target.value })}
-          className="w-full bg-[#1a1a1a] border border-[#333] text-white px-4 py-3 font-montserrat text-[16px] focus:outline-none focus:border-[#00B1DE]"
+          className="w-full px-4 py-3 font-montserrat text-[15px] focus:outline-none"
+          style={inputStyle}
           disabled={isSubmitting}
         >
           {categories.map((category) => (
@@ -106,81 +130,87 @@ export function EditPostForm({
         </select>
       </div>
 
-      {/* Título */}
       <div>
-        <label className="block font-montserrat text-white text-[14px] font-medium mb-2">
-          Topic title
+        <label
+          htmlFor="edit-title"
+          className="block font-montserrat text-[12px] font-bold uppercase tracking-[0.1em] mb-2"
+          style={{ color: "var(--text-primary)" }}
+        >
+          Topic Title
         </label>
         <input
+          id="edit-title"
           type="text"
           value={formData.title}
           onChange={(e) => setFormData({ ...formData, title: e.target.value })}
           placeholder="Write a descriptive title..."
-          className="w-full bg-[#1a1a1a] border border-[#333] text-white px-4 py-3 font-montserrat text-[16px] placeholder:text-white/30 focus:outline-none focus:border-[#00B1DE]"
+          className="w-full px-4 py-3 font-montserrat text-[15px] focus:outline-none"
+          style={inputStyle}
           disabled={isSubmitting}
           maxLength={200}
         />
-        <p className="mt-1 text-white/30 text-xs font-montserrat text-right">
+        <p
+          className="mt-1.5 text-xs font-montserrat text-right tabular-nums"
+          style={{ color: "var(--text-muted)" }}
+        >
           {formData.title.length}/200
         </p>
       </div>
 
-      {/* Contenido */}
       <div>
-        <label className="block font-montserrat text-white text-[14px] font-medium mb-2">
+        <label
+          className="block font-montserrat text-[12px] font-bold uppercase tracking-[0.1em] mb-2"
+          style={{ color: "var(--text-primary)" }}
+        >
           Content
         </label>
-        <textarea
-          value={formData.content}
-          onChange={(e) => setFormData({ ...formData, content: e.target.value })}
+        <ForumRichTextEditor
+          content={formData.content}
+          onChange={(html) => setFormData((prev) => ({ ...prev, content: html }))}
           placeholder="Write your topic content..."
-          rows={12}
-          className="w-full bg-[#1a1a1a] border border-[#333] text-white px-4 py-3 font-montserrat text-[16px] placeholder:text-white/30 focus:outline-none focus:border-[#00B1DE] resize-none"
           disabled={isSubmitting}
         />
+        <div className="mt-1.5 flex items-center justify-between font-montserrat text-xs tabular-nums">
+          <span style={{ color: "var(--text-muted)" }}>Minimum 20 characters</span>
+          <span
+            style={{
+              color:
+                plainTextLength >= 20 ? "var(--success-color)" : "var(--text-muted)",
+            }}
+          >
+            {plainTextLength} characters
+          </span>
+        </div>
       </div>
 
-      {/* Botones */}
-      <div className="flex items-center justify-between pt-4">
+      <div
+        className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-5"
+        style={{ borderTop: "1px solid var(--border-color)" }}
+      >
         <button
           type="button"
           onClick={() => router.back()}
-          className="font-montserrat text-white/60 text-[14px] font-medium hover:text-white transition-colors"
+          className="btn-secondary inline-flex items-center justify-center gap-2 cursor-pointer"
           disabled={isSubmitting}
         >
+          <ArrowLeft className="w-4 h-4" />
           Cancel
         </button>
         <button
           type="submit"
           disabled={isSubmitting}
-          className="bg-[#00B1DE] text-white px-8 py-3 font-montserrat text-[16px] font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+          className="btn-primary inline-flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
         >
           {isSubmitting ? (
             <>
-              <svg
-                className="animate-spin h-5 w-5"
-                xmlns="http://www.w3.org/2000/svg"
-                fill="none"
-                viewBox="0 0 24 24"
-              >
-                <circle
-                  className="opacity-25"
-                  cx="12"
-                  cy="12"
-                  r="10"
-                  stroke="currentColor"
-                  strokeWidth="4"
-                />
-                <path
-                  className="opacity-75"
-                  fill="currentColor"
-                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                />
-              </svg>
+              <Loader2 className="w-4 h-4 animate-spin" />
               Saving...
             </>
           ) : (
-            "Save Changes"
+            <>
+              <Save className="w-4 h-4" />
+              Save Changes
+            </>
           )}
         </button>
       </div>

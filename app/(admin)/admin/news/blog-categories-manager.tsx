@@ -101,9 +101,9 @@ export function BlogCategoriesManager({ onChanged }: { onChanged?: () => void })
       </DialogTrigger>
       <DialogContent className="sm:max-w-[480px]">
         <DialogHeader>
-          <DialogTitle>Categorías del Blog</DialogTitle>
+          <DialogTitle>Categorías de News</DialogTitle>
           <DialogDescription>
-            Crea y gestiona las categorías. Después asígnalas a cada artículo desde su editor.
+            Crea y gestiona las categorías. Después asígnalas a cada noticia desde su editor.
           </DialogDescription>
         </DialogHeader>
 

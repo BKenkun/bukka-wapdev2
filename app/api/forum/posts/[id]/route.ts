@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/auth"
 import { getUserPlan, canUserAccessForum } from "@/lib/subscription-guard"
+import { sanitizeForumHtml, stripForumHtmlToText } from "@/lib/forum-rich-text"
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -92,22 +93,60 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     const updateData: Record<string, unknown> = {}
 
-    // Owner can edit content and category
-    if (isOwner && !existingPost.isLocked) {
-      if (title !== undefined) updateData.title = title
-      if (content !== undefined) updateData.content = content
-      if (categoryId !== undefined) updateData.categoryId = categoryId
-    }
-
-    // Mods can also change category
-    if (isMod && categoryId !== undefined) {
-      updateData.categoryId = categoryId
+    // Owner (when unlocked) or Admin/Moderator can edit title, content, and category
+    if ((isOwner && !existingPost.isLocked) || isMod) {
+      if (title !== undefined) {
+        if (typeof title !== "string" || title.trim().length < 5 || title.trim().length > 200) {
+          return NextResponse.json(
+            { error: "Title must be between 5 and 200 characters" },
+            { status: 400 }
+          )
+        }
+        updateData.title = title.trim()
+      }
+      if (content !== undefined) {
+        if (typeof content !== "string" || content.length > 50000) {
+          return NextResponse.json(
+            { error: "Invalid content" },
+            { status: 400 }
+          )
+        }
+        const sanitizedContent = sanitizeForumHtml(content)
+        if (stripForumHtmlToText(sanitizedContent).length < 20) {
+          return NextResponse.json(
+            { error: "Content must be at least 20 characters" },
+            { status: 400 }
+          )
+        }
+        updateData.content = sanitizedContent
+      }
+      if (categoryId !== undefined && typeof categoryId === "string" && categoryId.trim()) {
+        const targetCategory = await prisma.forumCategory.findUnique({
+          where: { id: categoryId },
+          include: { SubscriptionPlan: true },
+        })
+        if (!targetCategory) {
+          return NextResponse.json({ error: "Category not found" }, { status: 404 })
+        }
+        if (!isMod) {
+          const userPlan = await getUserPlan(session.user.id)
+          const userLevel = userPlan?.level ?? 0
+          const requiredLevel = targetCategory.SubscriptionPlan?.level ?? 0
+          if (userLevel < requiredLevel) {
+            return NextResponse.json(
+              { error: "Your subscription level does not allow posting in this category" },
+              { status: 403 }
+            )
+          }
+        }
+        updateData.categoryId = categoryId
+      }
     }
 
     // Mod can pin/lock
     if (isMod) {
-      if (isPinned !== undefined) updateData.isPinned = isPinned
-      if (isLocked !== undefined) updateData.isLocked = isLocked
+      if (isPinned !== undefined) updateData.isPinned = Boolean(isPinned)
+      if (isLocked !== undefined) updateData.isLocked = Boolean(isLocked)
     }
 
     if (Object.keys(updateData).length === 0) {

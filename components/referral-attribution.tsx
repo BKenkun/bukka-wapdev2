@@ -25,6 +25,19 @@ export function ReferralAttribution() {
     if (!code || !/^[A-Z0-9_-]{2,32}$/.test(code)) return
 
     setRefCookie(code)
+
+    try {
+      const dedupeKey = `ref_tracked_${code}`
+      if (typeof window !== "undefined" && window.sessionStorage) {
+        if (window.sessionStorage.getItem(dedupeKey)) {
+          return
+        }
+        window.sessionStorage.setItem(dedupeKey, String(Date.now()))
+      }
+    } catch {
+      // Ignore storage access errors in restricted browsers
+    }
+
     fetch("/api/referral-codes/track-click", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

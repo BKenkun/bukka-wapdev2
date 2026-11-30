@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "build": "prisma generate && next build",
-    "dev": "prisma generate && next dev -p 3000 -H 0.0.0.0",
+    "dev": "node -e \"if(!require('fs').existsSync('node_modules/.prisma/client/index.js'))require('child_process').execSync('npx prisma generate',{stdio:'inherit'})\" && next dev -p 3000 -H 0.0.0.0",
     "postinstall": "prisma generate",
     "lint": "tsc --noEmit",
     "start": "next start",

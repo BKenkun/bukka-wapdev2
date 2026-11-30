@@ -1,11 +1,21 @@
 import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
+import { ensureDbSchemaSynced } from "@/lib/db-schema-sync"
+import {
+  calculateTenureProgress,
+  canCustomizeCommunityBadge,
+  COMMUNITY_ROLE_KEYS,
+  resolveUserBadges,
+  type CommunityRoleKey,
+} from "@/lib/user-badges"
 import { z } from "zod"
 
 // GET - Obtener perfil del usuario actual
 export async function GET() {
   try {
+    await ensureDbSchemaSynced()
+
     const session = await auth()
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
@@ -18,7 +28,6 @@ export async function GET() {
         email: true,
         name: true,
         username: true,
-        image: true,
         subscriptionPlanId: true,
         SubscriptionPlan: {
           select: {
@@ -26,6 +35,7 @@ export async function GET() {
             slug: true,
             name: true,
             level: true,
+            isFree: true,
             maxVideoQuality: true,
             canComment: true,
             canAccessForum: true,
@@ -35,13 +45,28 @@ export async function GET() {
         },
         subscriptionStart: true,
         subscriptionEnd: true,
+        SubscriptionHistory: {
+          select: {
+            startDate: true,
+            endDate: true,
+            amount: true,
+          },
+          orderBy: { startDate: "asc" },
+        },
         bio: true,
         forumSignature: true,
         relationshipStatus: true,
-        relationshipRole: true,
+        communityRole: true,
+        tenureBonusMonths: true,
         isVerified: true,
+        isPerformer: true,
+        isAdmin: true,
+        isModerator: true,
         joinedAt: true,
         isFounder: true,
+        Performer: {
+          select: { slug: true },
+        },
         // Preferencias de notificación
         notifyEmail: true,
         notifyNewContent: true,
@@ -52,7 +77,9 @@ export async function GET() {
             favorites: true,
             Order: true,
             Comment: true,
+            PhotoComment: true,
             ForumPost: true,
+            ForumReply: true,
           },
         },
       },
@@ -62,11 +89,39 @@ export async function GET() {
       return NextResponse.json({ error: "User not found" }, { status: 404 })
     }
 
-    // Transform response for frontend compatibility
-    const { SubscriptionPlan, ...rest } = user
+    const now = new Date()
+    const badgeInput = {
+      isPerformer: user.isPerformer,
+      isAdmin: user.isAdmin,
+      isModerator: user.isModerator,
+      isFounder: user.isFounder,
+      relationshipStatus: user.relationshipStatus,
+      communityRole: user.communityRole,
+      subscriptionStart: user.subscriptionStart,
+      subscriptionEnd: user.subscriptionEnd,
+      tenureBonusMonths: user.tenureBonusMonths,
+      subscriptionPlan: user.SubscriptionPlan,
+      subscriptionHistory: user.SubscriptionHistory,
+    }
+
+    const badges = resolveUserBadges(badgeInput, now)
+    const tenureProgress = calculateTenureProgress(badgeInput, now)
+    const canCustomizeBadges = canCustomizeCommunityBadge(badgeInput, now)
+    const totalComments =
+      user._count.Comment +
+      user._count.PhotoComment +
+      user._count.ForumPost +
+      user._count.ForumReply
+
+    const { SubscriptionPlan, SubscriptionHistory: _history, Performer, ...rest } = user
     const transformedUser = {
       ...rest,
+      performerSlug: Performer?.slug ?? null,
       subscriptionPlan: SubscriptionPlan,
+      totalComments,
+      badges,
+      tenureProgress,
+      canCustomizeBadges,
     }
 
     return NextResponse.json({ user: transformedUser })
@@ -79,14 +134,17 @@ export async function GET() {
   }
 }
 
+const communityRoleEnum = z.enum(
+  COMMUNITY_ROLE_KEYS as unknown as [CommunityRoleKey, ...CommunityRoleKey[]]
+)
+
 const updateProfileSchema = z.object({
-  name: z.string().min(1).max(100).optional(),
-  username: z.string().min(3).max(30).regex(/^[a-zA-Z0-9_]+$/).optional(),
+  name: z.string().trim().min(1).max(100).optional(),
+  username: z.string().trim().min(3).max(30).regex(/^[a-zA-Z0-9_]+$/).optional(),
   bio: z.string().max(500).optional().nullable(),
   forumSignature: z.string().max(200).optional().nullable(),
   relationshipStatus: z.enum(["SINGLE", "MARRIED", "IN_RELATIONSHIP"]).optional().nullable(),
-  relationshipRole: z.enum(["BULL", "VOYEUR", "CUCKOLD", "STAG", "HOTWIFE", "OTHER"]).optional().nullable(),
-  image: z.string().min(1).optional().nullable(),
+  communityRole: communityRoleEnum.optional().nullable(),
   // Preferencias de notificación
   notifyEmail: z.boolean().optional(),
   notifyNewContent: z.boolean().optional(),
@@ -97,6 +155,8 @@ const updateProfileSchema = z.object({
 // PATCH - Actualizar perfil del usuario
 export async function PATCH(request: NextRequest) {
   try {
+    await ensureDbSchemaSynced()
+
     const session = await auth()
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
@@ -113,6 +173,52 @@ export async function PATCH(request: NextRequest) {
     }
 
     const data = validatedData.data
+
+    // Enforce server-side active paid subscription eligibility when updating custom community badges
+    const isUpdatingBadges =
+      data.relationshipStatus !== undefined || data.communityRole !== undefined
+
+    if (isUpdatingBadges) {
+      const currentUser = await prisma.user.findUnique({
+        where: { id: session.user.id },
+        select: {
+          isAdmin: true,
+          isModerator: true,
+          isPerformer: true,
+          subscriptionEnd: true,
+          SubscriptionPlan: {
+            select: {
+              slug: true,
+              name: true,
+              level: true,
+              isFree: true,
+            },
+          },
+        },
+      })
+
+      if (!currentUser) {
+        return NextResponse.json({ error: "User not found" }, { status: 404 })
+      }
+
+      const eligible = canCustomizeCommunityBadge({
+        isAdmin: currentUser.isAdmin,
+        isModerator: currentUser.isModerator,
+        isPerformer: currentUser.isPerformer,
+        subscriptionEnd: currentUser.subscriptionEnd,
+        subscriptionPlan: currentUser.SubscriptionPlan,
+      })
+
+      if (!eligible) {
+        return NextResponse.json(
+          {
+            error:
+              "An active paid membership is required to set or change custom community badges.",
+          },
+          { status: 403 }
+        )
+      }
+    }
 
     // Check if username is taken (if updating username)
     if (data.username) {
@@ -139,8 +245,7 @@ export async function PATCH(request: NextRequest) {
         ...(data.bio !== undefined && { bio: data.bio }),
         ...(data.forumSignature !== undefined && { forumSignature: data.forumSignature }),
         ...(data.relationshipStatus !== undefined && { relationshipStatus: data.relationshipStatus }),
-        ...(data.relationshipRole !== undefined && { relationshipRole: data.relationshipRole }),
-        ...(data.image !== undefined && { image: data.image }),
+        ...(data.communityRole !== undefined && { communityRole: data.communityRole }),
         ...(data.notifyEmail !== undefined && { notifyEmail: data.notifyEmail }),
         ...(data.notifyNewContent !== undefined && { notifyNewContent: data.notifyNewContent }),
         ...(data.notifySubscription !== undefined && { notifySubscription: data.notifySubscription }),
@@ -151,11 +256,24 @@ export async function PATCH(request: NextRequest) {
         email: true,
         name: true,
         username: true,
-        image: true,
         bio: true,
         forumSignature: true,
         relationshipStatus: true,
-        relationshipRole: true,
+        communityRole: true,
+        isPerformer: true,
+        isAdmin: true,
+        isModerator: true,
+        isFounder: true,
+        subscriptionStart: true,
+        subscriptionEnd: true,
+        tenureBonusMonths: true,
+        SubscriptionPlan: {
+          select: { slug: true, name: true, level: true, isFree: true },
+        },
+        SubscriptionHistory: {
+          select: { startDate: true, endDate: true, amount: true },
+          orderBy: { startDate: "asc" },
+        },
         notifyEmail: true,
         notifyNewContent: true,
         notifySubscription: true,
@@ -163,7 +281,28 @@ export async function PATCH(request: NextRequest) {
       },
     })
 
-    return NextResponse.json({ user: updatedUser })
+    const badges = resolveUserBadges({
+      isPerformer: updatedUser.isPerformer,
+      isAdmin: updatedUser.isAdmin,
+      isModerator: updatedUser.isModerator,
+      isFounder: updatedUser.isFounder,
+      relationshipStatus: updatedUser.relationshipStatus,
+      communityRole: updatedUser.communityRole,
+      subscriptionStart: updatedUser.subscriptionStart,
+      subscriptionEnd: updatedUser.subscriptionEnd,
+      tenureBonusMonths: updatedUser.tenureBonusMonths,
+      subscriptionPlan: updatedUser.SubscriptionPlan,
+      subscriptionHistory: updatedUser.SubscriptionHistory,
+    })
+
+    const { SubscriptionPlan: _sp, SubscriptionHistory: _sh, ...safeUser } = updatedUser
+
+    return NextResponse.json({
+      user: {
+        ...safeUser,
+        badges,
+      },
+    })
   } catch (error) {
     console.error("Error updating user:", error)
     return NextResponse.json(

@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
 
     response.cookies.set(COOKIE_NAME, "true", {
       httpOnly: true,
-      secure: true,
+      secure: process.env.NODE_ENV === "production",
       sameSite: "lax", // Required: redirect comes from external domain (OkySafe)
       maxAge: COOKIE_MAX_AGE,
       path: "/",

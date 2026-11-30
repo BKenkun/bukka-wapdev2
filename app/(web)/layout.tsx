@@ -1,3 +1,4 @@
+import { cookies } from "next/headers"
 import { TopBar } from "@/components/top-bar"
 import { MainHeader } from "@/components/main-header"
 import { Footer } from "@/components/footer"
@@ -7,6 +8,10 @@ import { ThemeStylesProvider } from "@/components/theme-styles-provider"
 import { StickyHeader } from "@/components/sticky-header"
 import { DiscountBanner } from "@/components/discount-banner"
 import { prisma } from "@/lib/prisma"
+import {
+  AGE_VERIFIED_COOKIE_NAME,
+  getAgeVerificationSettings,
+} from "@/lib/age-verification"
 
 async function getThemeSettings(): Promise<Record<string, unknown> | undefined> {
   try {
@@ -37,11 +42,22 @@ interface WebLayoutProps {
 }
 
 export default async function WebLayout({ children }: WebLayoutProps) {
-  const initialTheme = await getThemeSettings()
+  const [initialTheme, ageSettings, cookieStore] = await Promise.all([
+    getThemeSettings(),
+    getAgeVerificationSettings(),
+    cookies(),
+  ])
+
+  const initialVerified =
+    !ageSettings.enabled ||
+    cookieStore.get(AGE_VERIFIED_COOKIE_NAME)?.value === "true"
 
   return (
-    <AgeVerificationProvider>
-      <ThemeStylesProvider initialTheme={initialTheme}>
+    <ThemeStylesProvider initialTheme={initialTheme}>
+      <AgeVerificationProvider
+        initialSettings={ageSettings}
+        initialVerified={initialVerified}
+      >
         <StickyHeader
           topBar={<TopBar />}
           discountBanner={<DiscountBanner />}
@@ -51,7 +67,7 @@ export default async function WebLayout({ children }: WebLayoutProps) {
         <ReferralBanner />
         {children}
         <Footer />
-      </ThemeStylesProvider>
-    </AgeVerificationProvider>
+      </AgeVerificationProvider>
+    </ThemeStylesProvider>
   )
 }

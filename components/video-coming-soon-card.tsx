@@ -29,14 +29,15 @@ function formatScheduledDate(dateStr?: string | null): string | null {
   if (!dateStr) return null
   const d = new Date(dateStr)
   if (Number.isNaN(d.getTime())) return null
-  const months = [
-    "enero", "febrero", "marzo", "abril", "mayo", "junio",
-    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
-  ]
-  const day = d.getUTCDate()
-  const month = months[d.getUTCMonth()]
-  const year = d.getUTCFullYear()
-  return `${day} de ${month} de ${year}`
+  try {
+    return new Intl.DateTimeFormat("en-GB", {
+      day: "2-digit",
+      month: "long",
+      year: "numeric",
+    }).format(d)
+  } catch {
+    return d.toUTCString()
+  }
 }
 
 export function VideoComingSoonCard({

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { auth } from "@/auth"
 import { getUserPlan, canUserAccessForum } from "@/lib/subscription-guard"
 import { createAdminNotification } from "@/lib/admin-notifications"
+import { sanitizeForumHtml, stripForumHtmlToText } from "@/lib/forum-rich-text"
 
 // GET - List forum posts
 export async function GET(request: NextRequest) {
@@ -82,9 +83,40 @@ export async function POST(request: NextRequest) {
     const body = await request.json()
     const { title, content, categoryId, poll } = body
 
-    if (!title || !content || !categoryId) {
+    if (
+      typeof title !== "string" ||
+      typeof content !== "string" ||
+      typeof categoryId !== "string" ||
+      !title.trim() ||
+      !content.trim() ||
+      !categoryId.trim()
+    ) {
       return NextResponse.json(
         { error: "Title, content and category are required" },
+        { status: 400 }
+      )
+    }
+
+    const cleanTitle = title.trim()
+    if (cleanTitle.length < 5 || cleanTitle.length > 200) {
+      return NextResponse.json(
+        { error: "Title must be between 5 and 200 characters" },
+        { status: 400 }
+      )
+    }
+
+    if (content.length > 50000) {
+      return NextResponse.json(
+        { error: "Content exceeds maximum length" },
+        { status: 400 }
+      )
+    }
+
+    const sanitizedContent = sanitizeForumHtml(content)
+    const plainTextLength = stripForumHtmlToText(sanitizedContent).length
+    if (plainTextLength < 20) {
+      return NextResponse.json(
+        { error: "Content must be at least 20 characters" },
         { status: 400 }
       )
     }
@@ -153,8 +185,8 @@ export async function POST(request: NextRequest) {
 
     const post = await prisma.forumPost.create({
       data: {
-        title,
-        content,
+        title: cleanTitle,
+        content: sanitizedContent,
         authorId: session.user.id,
         categoryId,
         ...(pollData

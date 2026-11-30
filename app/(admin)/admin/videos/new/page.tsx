@@ -10,7 +10,16 @@ export default async function NewVideoPage() {
     await Promise.all([
       prisma.performer.findMany({
         orderBy: { name: "asc" },
-        select: { id: true, name: true, slug: true },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          galleryImages: true,
+          PerformerPhoto: {
+            orderBy: { order: "asc" },
+            select: { id: true, imageUrl: true, caption: true },
+          },
+        },
       }),
       prisma.videoCategory.findMany({
         orderBy: { name: "asc" },

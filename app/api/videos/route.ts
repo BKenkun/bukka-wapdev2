@@ -2,9 +2,49 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/auth"
 import { releaseDueVideos } from "@/lib/video-release"
+import { broadcastVideoRelease } from "@/lib/release-broadcast"
 import { getPublicVideoPoolWhere, isVideoNew, isVideoScheduled } from "@/lib/video-status"
 import { setVideoDownloadOverride } from "@/lib/get-video-download-policy"
 import { getVideoToken, getVideoPreviewUrl, isMuxSigningConfigured } from "@/lib/mux/client"
+
+interface SanitizedGalleryItem {
+  id?: string
+  url: string
+  order: number
+}
+
+function isSafeMediaUrl(url: string): boolean {
+  const trimmed = url.trim()
+  if (!trimmed || trimmed.length > 2048) return false
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return true
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.protocol === "https:" || parsed.protocol === "http:"
+  } catch {
+    return false
+  }
+}
+
+function sanitizeVideoGalleryImages(raw: unknown): SanitizedGalleryItem[] | null {
+  if (!Array.isArray(raw)) return null
+  const seenUrls = new Set<string>()
+  const result: SanitizedGalleryItem[] = []
+
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue
+    const record = item as { id?: unknown; url?: unknown }
+    if (typeof record.url !== "string") continue
+    const url = record.url.trim()
+    if (!isSafeMediaUrl(url) || seenUrls.has(url)) continue
+    seenUrls.add(url)
+    result.push({
+      url,
+      order: result.length,
+    })
+  }
+
+  return result
+}
 
 // POST - Crear video (admin only)
 export async function POST(request: NextRequest) {
@@ -46,6 +86,7 @@ export async function POST(request: NextRequest) {
       categoryIds,
       productIds,
       tagIds,
+      galleryImages,
       // Mux video IDs
       muxUploadId,
       muxAssetId,
@@ -53,6 +94,16 @@ export async function POST(request: NextRequest) {
       // Optional per-video download schedule override
       downloadOverride,
     } = body
+
+    if (galleryImages !== undefined && !Array.isArray(galleryImages)) {
+      return NextResponse.json(
+        { error: "Invalid galleryImages format" },
+        { status: 400 }
+      )
+    }
+
+    const sanitizedGallery =
+      galleryImages !== undefined ? sanitizeVideoGalleryImages(galleryImages) : null
 
     // Verificar slug único
     const existingVideo = await prisma.video.findUnique({
@@ -117,17 +168,51 @@ export async function POST(request: NextRequest) {
               })),
             }
           : undefined,
+        gallery: sanitizedGallery?.length
+          ? {
+              create: sanitizedGallery.map((item) => ({
+                url: item.url,
+                order: item.order,
+              })),
+            }
+          : undefined,
       },
       include: {
         performers: { include: { performer: true } },
         categories: { include: { category: true } },
         relatedProducts: { include: { product: true } },
         tags: { include: { tag: true } },
+        gallery: { orderBy: { order: "asc" } },
       },
     })
 
     if (downloadOverride !== undefined) {
       await setVideoDownloadOverride(video.id, downloadOverride)
+    }
+
+    const isImmediatelyLive =
+      video.status === "PUBLISHED" &&
+      (!video.releaseDate || video.releaseDate.getTime() <= Date.now())
+
+    if (isImmediatelyLive) {
+      const performerNames =
+        video.performers.map((p) => p.performer.name).join(" & ") || null
+      const categoryName = video.categories[0]?.category.name || null
+
+      void broadcastVideoRelease(
+        {
+          id: video.id,
+          slug: video.slug,
+          title: video.title,
+          description: video.description,
+          thumbnailUrl: video.thumbnailUrl,
+          performerNames,
+          categoryName,
+        },
+        { authorUserId: session.user.id }
+      ).catch((err) => {
+        console.error(`Error broadcasting new video ${video.slug}:`, err)
+      })
     }
 
     return NextResponse.json(video, { status: 201 })

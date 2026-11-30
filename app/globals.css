@@ -331,6 +331,97 @@
   padding: 0;
 }
 
+/* Bukkakery Forum Rich Text Editor (light/dark CSS variable aware) */
+.forum-editor-prose {
+  color: var(--text-primary);
+}
+
+.forum-editor-prose p.is-editor-empty:first-child::before {
+  color: var(--text-muted);
+}
+
+.forum-editor-prose p {
+  margin-bottom: 0.75rem;
+}
+
+.forum-editor-prose p:last-child {
+  margin-bottom: 0;
+}
+
+.forum-editor-prose h1 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.3;
+  margin-top: 1.25rem;
+  margin-bottom: 0.65rem;
+}
+
+.forum-editor-prose h2 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.35;
+  margin-top: 1.1rem;
+  margin-bottom: 0.55rem;
+}
+
+.forum-editor-prose h3 {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.4;
+  margin-top: 0.9rem;
+  margin-bottom: 0.45rem;
+}
+
+.forum-editor-prose h1:first-child,
+.forum-editor-prose h2:first-child,
+.forum-editor-prose h3:first-child {
+  margin-top: 0;
+}
+
+.forum-editor-prose a {
+  color: var(--brand-color);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.forum-editor-prose blockquote {
+  border: 1px solid var(--border-color);
+  background-color: var(--surface-bg);
+  padding: 0.75rem 1rem;
+  margin: 0.85rem 0;
+  font-style: italic;
+  color: var(--text-secondary);
+}
+
+.forum-editor-prose hr {
+  border: none;
+  border-top: 1px solid var(--border-color);
+  margin: 1.25rem 0;
+}
+
+.forum-editor-prose code {
+  background-color: var(--surface-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 0;
+  padding: 0.125rem 0.35rem;
+  font-size: 0.875em;
+}
+
+.forum-editor-prose pre {
+  background-color: var(--surface-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 0;
+  padding: 0.85rem 1rem;
+  margin: 0.85rem 0;
+}
+
+.forum-editor-prose pre code {
+  border: none;
+  background: none;
+  padding: 0;
+}
+
+
 @keyframes ring {
   0% { transform: rotate(0deg); }
   20% { transform: rotate(15deg); }

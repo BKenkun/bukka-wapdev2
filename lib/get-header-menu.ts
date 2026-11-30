@@ -13,7 +13,7 @@ const DEFAULT_NAV_LINKS: NavItemWithMegamenu[] = [
   { id: "default-3", label: "Categories", url: "#", hasMegamenu: false },
   { id: "default-4", label: "Shop Live", url: "/shop", hasMegamenu: false },
   { id: "default-5", label: "Casting", url: "/casting", hasMegamenu: false },
-  { id: "default-6", label: "Blog", url: "/news", hasMegamenu: false },
+  { id: "default-6", label: "News", url: "/news", hasMegamenu: false },
 ]
 
 export async function getHeaderMenu({ userTierLevel }: GetHeaderMenuOptions): Promise<NavItemWithMegamenu[]> {

@@ -93,7 +93,7 @@ export function BlogForm({ post, categories }: BlogFormProps) {
       content: post?.content || "",
       featuredImage: post?.featuredImage || "",
       categoryId: post?.categoryId || null,
-      type: post?.type || "ARTICLE",
+      type: post?.type || "NEWS",
       status: post?.status || "DRAFT",
     },
   })
@@ -190,8 +190,8 @@ export function BlogForm({ post, categories }: BlogFormProps) {
         throw new Error(error.error || "Error al guardar")
       }
 
-      toast.success(post ? "Artículo actualizado" : "Artículo creado")
-      router.push("/admin/blog")
+      toast.success(post ? "Noticia actualizada" : "Noticia creada")
+      router.push("/admin/news")
       router.refresh()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Error al guardar")
@@ -209,7 +209,7 @@ export function BlogForm({ post, categories }: BlogFormProps) {
             {/* Basic Info Card */}
             <Card>
               <CardHeader>
-                <CardTitle>Información del artículo</CardTitle>
+                <CardTitle>Información de la publicación</CardTitle>
                 <CardDescription>
                   Título, subtítulo y contenido principal
                 </CardDescription>
@@ -223,7 +223,7 @@ export function BlogForm({ post, categories }: BlogFormProps) {
                       <FormLabel>Título *</FormLabel>
                       <FormControl>
                         <Input
-                          placeholder="Título del artículo"
+                          placeholder="Título de la noticia"
                           className="text-lg font-medium"
                           {...field}
                         />
@@ -240,7 +240,7 @@ export function BlogForm({ post, categories }: BlogFormProps) {
                     <FormItem>
                       <FormLabel>Slug</FormLabel>
                       <FormControl>
-                        <Input placeholder="url-del-articulo" {...field} />
+                        <Input placeholder="url-de-la-noticia" {...field} />
                       </FormControl>
                       <FormDescription>
                         URL amigable (se genera automáticamente)
@@ -258,7 +258,7 @@ export function BlogForm({ post, categories }: BlogFormProps) {
                       <FormLabel>Subtítulo / Extracto</FormLabel>
                       <FormControl>
                         <Textarea
-                          placeholder="Breve descripción o subtítulo del artículo..."
+                          placeholder="Breve descripción o subtítulo de la noticia..."
                           rows={3}
                           {...field}
                         />
@@ -291,7 +291,7 @@ export function BlogForm({ post, categories }: BlogFormProps) {
                         <RichTextEditor
                           content={field.value}
                           onChange={field.onChange}
-                          placeholder="Escribe el contenido del artículo..."
+                          placeholder="Escribe el contenido de la noticia..."
                         />
                       </FormControl>
                       <FormMessage />
@@ -458,12 +458,12 @@ export function BlogForm({ post, categories }: BlogFormProps) {
                     ) : (
                       <IconDeviceFloppy className="mr-2 size-4" />
                     )}
-                    {post ? "Guardar Cambios" : "Crear Artículo"}
+                    {post ? "Guardar Cambios" : "Crear Noticia"}
                   </Button>
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() => router.push("/admin/blog")}
+                    onClick={() => router.push("/admin/news")}
                     className="w-full"
                   >
                     Cancelar

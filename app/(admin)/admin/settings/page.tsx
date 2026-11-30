@@ -14,6 +14,7 @@ import { SearchSettings } from "./search-settings"
 import { DiscountBannerSettings } from "./discount-banner-settings"
 import { ContactSettings } from "./contact-settings"
 import { PaymentProcessorSettings } from "./payment-processor-settings"
+import { ReleaseAutomationSettingsPanel } from "./release-automation-settings"
 
 export default function SettingsPage() {
   return (
@@ -75,6 +76,10 @@ export default function SettingsPage() {
             <IconPlaylist className="size-4" />
             Colecciones
           </TabsTrigger>
+          <TabsTrigger value="release-automation" className="gap-2">
+            <IconSpeakerphone className="size-4" />
+            Difusión
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="general">
@@ -123,6 +128,10 @@ export default function SettingsPage() {
 
         <TabsContent value="collections">
           <SystemCollectionsSettings />
+        </TabsContent>
+
+        <TabsContent value="release-automation">
+          <ReleaseAutomationSettingsPanel />
         </TabsContent>
       </Tabs>
     </div>

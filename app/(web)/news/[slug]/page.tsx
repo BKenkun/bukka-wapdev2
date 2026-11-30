@@ -15,7 +15,7 @@ export async function generateMetadata({ params }: BlogDetailPageProps) {
     select: { title: true, excerpt: true, featuredImage: true },
   })
 
-  if (!post) return { title: "Article not found" }
+  if (!post) return { title: "News not found" }
 
   return {
     title: post.title,
@@ -90,10 +90,11 @@ export default async function BlogDetailPage({ params }: BlogDetailPageProps) {
       <div className="pt-[100px] px-4 md:px-8">
         <Link
           href="/news"
-          className="inline-flex items-center gap-2 text-white/60 hover:text-white transition-colors font-['Montserrat'] text-sm mb-6"
+          className="inline-flex items-center gap-2 hover:opacity-75 transition-opacity font-['Montserrat'] text-sm mb-6"
+          style={{ color: "var(--text-muted)" }}
         >
           <ArrowLeft className="w-4 h-4" />
-          Back to Blog
+          Back to News
         </Link>
       </div>
 
@@ -212,7 +213,7 @@ export default async function BlogDetailPage({ params }: BlogDetailPageProps) {
         <section className="px-4 md:px-8 pb-12">
           <div className="max-w-6xl mx-auto">
             <h2 className="font-['Montserrat'] text-2xl font-bold mb-8" style={{ color: "var(--text-primary)" }}>
-              Related Articles
+              Related News
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               {relatedPosts.map((relatedPost) => (

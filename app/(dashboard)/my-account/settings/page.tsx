@@ -1,27 +1,38 @@
 "use client"
 
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect, useMemo } from "react"
+import Link from "next/link"
 import { useSession } from "next-auth/react"
 import { useRouter } from "next/navigation"
 import { AccountNav } from "@/components/account-nav"
 import { toast } from "sonner"
 import { z } from "zod"
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+  Award,
+  Bell,
+  Check,
+  Clock,
+  Lock,
+  RefreshCw,
+  Shield,
+  X,
+} from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
-import { IconCamera, IconCheck, IconX, IconLoader2, IconBell, IconRefresh } from "@tabler/icons-react"
+import {
+  COMMUNITY_ROLE_OPTIONS,
+  RELATIONSHIP_STATUS_OPTIONS,
+  TENURE_GRACE_PERIOD_DAYS,
+  TENURE_TIERS,
+  resolveUserBadges,
+  type CommunityRoleKey,
+  type RelationshipStatusKey,
+  type ResolvedUserBadges,
+  type TenureProgress,
+} from "@/lib/user-badges"
+import { CommunityAuthorHeader } from "@/components/user-badge-strip"
 
-// Validation schemas with Zod
 const profileSchema = z.object({
   nombre: z
     .string()
@@ -62,14 +73,24 @@ interface UserData {
   email: string
   name: string | null
   username: string | null
-  image: string | null
   bio: string | null
+  isFounder: boolean
+  isPerformer: boolean
+  isAdmin: boolean
+  isModerator: boolean
+  performerSlug: string | null
+  relationshipStatus: RelationshipStatusKey | null
+  communityRole: CommunityRoleKey | null
+  totalComments: number
+  badges: ResolvedUserBadges
+  tenureProgress: TenureProgress
+  canCustomizeBadges: boolean
   subscriptionPlan: {
     id: string
     slug: string
     name: string
     level: number
-    color: string
+    isFree?: boolean
   } | null
   subscriptionStart: string | null
   subscriptionEnd: string | null
@@ -94,14 +115,13 @@ interface PasswordErrors {
 export default function ConfiguracionPage() {
   const { data: session, status, update } = useSession()
   const router = useRouter()
+  const userId = session?.user?.id ?? null
+
   const [saving, setSaving] = useState(false)
+  const [savingBadges, setSavingBadges] = useState(false)
   const [savingPassword, setSavingPassword] = useState(false)
   const [savingNotifications, setSavingNotifications] = useState(false)
-  const [photoModalOpen, setPhotoModalOpen] = useState(false)
-  const [previewImage, setPreviewImage] = useState<string | null>(null)
-  const [selectedFile, setSelectedFile] = useState<File | null>(null)
-  const [uploadingPhoto, setUploadingPhoto] = useState(false)
-  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [loadingUser, setLoadingUser] = useState(true)
 
   const [formErrors, setFormErrors] = useState<FormErrors>({})
   const [passwordErrors, setPasswordErrors] = useState<PasswordErrors>({})
@@ -112,6 +132,27 @@ export default function ConfiguracionPage() {
     username: "",
     bio: "",
   })
+
+  const [badgeConfig, setBadgeConfig] = useState<{
+    relationshipStatus: RelationshipStatusKey | ""
+    communityRole: CommunityRoleKey | ""
+  }>({
+    relationshipStatus: "",
+    communityRole: "",
+  })
+
+  const [userMeta, setUserMeta] = useState<{
+    id: string
+    isFounder: boolean
+    isPerformer: boolean
+    isAdmin: boolean
+    isModerator: boolean
+    performerSlug: string | null
+    totalComments: number
+    badges: ResolvedUserBadges
+    tenureProgress: TenureProgress
+    canCustomizeBadges: boolean
+  } | null>(null)
 
   const [passwordData, setPasswordData] = useState({
     actual: "",
@@ -139,9 +180,13 @@ export default function ConfiguracionPage() {
   }, [status, router])
 
   useEffect(() => {
+    if (!userId) return
+    const controller = new AbortController()
+
     const fetchUserData = async () => {
+      setLoadingUser(true)
       try {
-        const res = await fetch("/api/user")
+        const res = await fetch("/api/user", { signal: controller.signal })
         if (res.ok) {
           const data = await res.json()
           const user: UserData = data.user
@@ -150,6 +195,22 @@ export default function ConfiguracionPage() {
             email: user.email || "",
             username: user.username || "",
             bio: user.bio || "",
+          })
+          setBadgeConfig({
+            relationshipStatus: user.relationshipStatus || "",
+            communityRole: user.communityRole || "",
+          })
+          setUserMeta({
+            id: user.id,
+            isFounder: user.isFounder,
+            isPerformer: user.isPerformer,
+            isAdmin: user.isAdmin,
+            isModerator: user.isModerator,
+            performerSlug: user.performerSlug,
+            totalComments: user.totalComments ?? 0,
+            badges: user.badges,
+            tenureProgress: user.tenureProgress,
+            canCustomizeBadges: user.canCustomizeBadges,
           })
           setNotifications({
             email: user.notifyEmail,
@@ -164,14 +225,30 @@ export default function ConfiguracionPage() {
           })
         }
       } catch (error) {
-        console.error("Error fetching user data:", error)
+        if ((error as { name?: string })?.name !== "AbortError") {
+          console.error("Error fetching user data:", error)
+        }
+      } finally {
+        setLoadingUser(false)
       }
     }
 
-    if (session?.user) {
-      fetchUserData()
+    void fetchUserData()
+    return () => controller.abort()
+  }, [userId])
+
+  // Live preview of badges reflecting unsaved dropdown changes immediately
+  const previewBadges = useMemo<ResolvedUserBadges>(() => {
+    if (!userMeta) return { primary: null, custom: null }
+    const customResolved = resolveUserBadges({
+      relationshipStatus: badgeConfig.relationshipStatus || null,
+      communityRole: badgeConfig.communityRole || null,
+    })
+    return {
+      primary: userMeta.badges.primary,
+      custom: customResolved.custom,
     }
-  }, [session])
+  }, [userMeta, badgeConfig.relationshipStatus, badgeConfig.communityRole])
 
   const passwordRequirements = [
     { text: "At least 8 characters", met: passwordData.nueva.length >= 8 },
@@ -250,6 +327,42 @@ export default function ConfiguracionPage() {
     }
   }
 
+  const handleSaveBadges = async () => {
+    if (!userMeta?.canCustomizeBadges) {
+      toast.error("An active paid subscription is required to customize badges")
+      return
+    }
+
+    setSavingBadges(true)
+    try {
+      const res = await fetch("/api/user", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          relationshipStatus: badgeConfig.relationshipStatus || null,
+          communityRole: badgeConfig.communityRole || null,
+        }),
+      })
+
+      const data = await res.json().catch(() => ({}))
+      if (res.ok) {
+        if (data.user?.badges) {
+          setUserMeta((prev) =>
+            prev ? { ...prev, badges: data.user.badges } : prev
+          )
+        }
+        toast.success("Your badge has been set!")
+      } else {
+        toast.error(data.error || "Could not update badge")
+      }
+    } catch (error) {
+      console.error("Error saving badges:", error)
+      toast.error("Error saving community badge")
+    } finally {
+      setSavingBadges(false)
+    }
+  }
+
   const handleChangePassword = async () => {
     if (!validatePassword()) {
       toast.error("Please fix the form errors")
@@ -316,106 +429,6 @@ export default function ConfiguracionPage() {
     }
   }
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (file) {
-      if (file.size > 2 * 1024 * 1024) {
-        toast.error("Image cannot exceed 2MB")
-        return
-      }
-      setSelectedFile(file)
-      const reader = new FileReader()
-      reader.onload = (e) => {
-        setPreviewImage(e.target?.result as string)
-      }
-      reader.readAsDataURL(file)
-    }
-  }
-
-  const handleUploadPhoto = async () => {
-    if (!selectedFile) return
-
-    setUploadingPhoto(true)
-    try {
-      // Upload to local storage
-      const formData = new FormData()
-      formData.append("file", selectedFile)
-      formData.append("folder", "avatars")
-
-      const uploadRes = await fetch("/api/upload", {
-        method: "POST",
-        body: formData,
-      })
-
-      if (!uploadRes.ok) {
-        const errorData = await uploadRes.json().catch(() => ({}))
-        throw new Error(errorData.error || "Error uploading image")
-      }
-
-      const uploadResult = await uploadRes.json()
-
-      if (uploadResult?.url) {
-        const res = await fetch("/api/user", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ image: uploadResult.url }),
-        })
-
-        if (res.ok) {
-          toast.success("Profile photo updated")
-          await update()
-          setPhotoModalOpen(false)
-          setPreviewImage(null)
-          setSelectedFile(null)
-        } else {
-          toast.error("Error saving image")
-        }
-      }
-    } catch (error) {
-      console.error("Error uploading photo:", error)
-      toast.error("Error uploading image")
-    } finally {
-      setUploadingPhoto(false)
-    }
-  }
-
-  const handleRemovePhoto = async () => {
-    setUploadingPhoto(true)
-    try {
-      const res = await fetch("/api/user", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ image: null }),
-      })
-
-      if (res.ok) {
-        toast.success("Profile photo removed")
-        await update()
-        setPhotoModalOpen(false)
-        setPreviewImage(null)
-        setSelectedFile(null)
-      } else {
-        toast.error("Error removing image")
-      }
-    } catch (error) {
-      console.error("Error removing photo:", error)
-      toast.error("Error removing image")
-    } finally {
-      setUploadingPhoto(false)
-    }
-  }
-
-  const closePhotoModal = () => {
-    setPhotoModalOpen(false)
-    setPreviewImage(null)
-    setSelectedFile(null)
-  }
-
-  const getUserInitials = () => {
-    const name = session?.user?.name || formData.nombre || "U"
-    return name.slice(0, 2).toUpperCase()
-  }
-
   const handleFormChange = (field: keyof typeof formData, value: string) => {
     setFormData({ ...formData, [field]: value })
     if (formErrors[field as keyof FormErrors]) {
@@ -440,222 +453,478 @@ export default function ConfiguracionPage() {
   }
 
   const inputBaseStyles =
-    "w-full border bg-white text-black text-base px-4 py-3 placeholder:text-zinc-400 outline-none transition-colors rounded-none"
+    "w-full border text-sm px-4 py-3 outline-none transition-colors rounded-none"
   const inputErrorStyles = "border-red-500 focus:border-red-500"
-  const inputNormalStyles = "border-zinc-300 focus:border-[#FA4860]"
+  const inputNormalStyles = "focus:border-[var(--brand-color)]"
+
+  const inputThemeStyle: React.CSSProperties = {
+    backgroundColor: "var(--form-input-bg, var(--global-bg))",
+    borderColor: "var(--form-input-border, var(--border-color))",
+    color: "var(--form-input-text, var(--text-primary))",
+  }
+
+  const displayName =
+    formData.username.trim() ||
+    formData.nombre.trim() ||
+    session?.user?.name ||
+    "member"
+
+  const selectedRoleOption = COMMUNITY_ROLE_OPTIONS.find(
+    (r) => r.key === badgeConfig.communityRole
+  )
 
   return (
-    <div className="flex-1 flex flex-col font-sans" style={{ backgroundColor: "var(--global-bg)", color: "var(--text-primary)" }}>
-      <div className="flex flex-col flex-1 pt-8 pb-12">
+    <div
+      className="flex-1 flex flex-col font-sans"
+      style={{ backgroundColor: "var(--global-bg)", color: "var(--text-primary)" }}
+    >
+      <div className="flex flex-col flex-1 pt-8 pb-16">
         <AccountNav />
 
         {/* Personal Information */}
-        <div className="mt-8 w-full">
-          <h2 className="font-[Montserrat] text-[20px] font-semibold leading-[28px] mb-2" style={{ color: "var(--text-primary)" }}>
+        <section className="mt-8 w-full">
+          <h2
+            className="font-montserrat text-[20px] font-semibold leading-[28px] mb-1.5"
+            style={{ color: "var(--text-primary)" }}
+          >
             Personal Information
           </h2>
-          <p className="font-[Montserrat] text-[16px] font-normal leading-[24px] mb-8" style={{ color: "var(--text-primary)" }}>
-            Update your personal details and profile information
+          <p
+            className="font-montserrat text-[14px] font-normal leading-[22px] mb-6"
+            style={{ color: "var(--text-muted)" }}
+          >
+            Update your public username and account details. Community identity is powered by badges rather than profile photos.
           </p>
 
-          <div className="border border-white p-8">
-            <div className="flex gap-8 items-start">
-              <div className="flex-shrink-0 flex flex-col items-center gap-3">
-                <Avatar className="w-[100px] h-[100px] border-[3px] border-[#00B1DE]">
-                  <AvatarImage
-                    src={session?.user?.image || undefined}
-                    alt="Profile photo"
-                  />
-                  <AvatarFallback className="bg-zinc-800 text-white text-2xl">
-                    {getUserInitials()}
-                  </AvatarFallback>
-                </Avatar>
-
-                <Dialog open={photoModalOpen} onOpenChange={setPhotoModalOpen}>
-                  <DialogTrigger asChild>
-                    <Button
-                      variant="link"
-                      className="text-[#FA4860] hover:text-[#FA4860]/80 p-0 h-auto font-[Montserrat] text-[14px]"
-                    >
-                      Change Photo
-                    </Button>
-                  </DialogTrigger>
-                  <DialogContent className="bg-zinc-900 border-zinc-700 text-white sm:max-w-md rounded-none">
-                    <DialogHeader>
-                      <DialogTitle style={{ color: "var(--text-primary)" }}>Change profile photo</DialogTitle>
-                      <DialogDescription style={{ color: "var(--text-muted)" }}>
-                        Upload a new image or remove the current one
-                      </DialogDescription>
-                    </DialogHeader>
-
-                    <div className="flex flex-col items-center gap-6 py-4">
-                      <Avatar className="w-32 h-32 border-4 border-[#00B1DE]">
-                        <AvatarImage
-                          src={previewImage || session?.user?.image || undefined}
-                          alt="Preview"
-                        />
-                        <AvatarFallback className="bg-zinc-800 text-white text-3xl">
-                          {getUserInitials()}
-                        </AvatarFallback>
-                      </Avatar>
-
-                      <input
-                        type="file"
-                        ref={fileInputRef}
-                        accept="image/*"
-                        onChange={handleFileSelect}
-                        className="hidden"
-                      />
-
-                      <div className="flex flex-col gap-3 w-full">
-                        <Button
-                          variant="outline"
-                          onClick={() => fileInputRef.current?.click()}
-                          className="w-full bg-transparent border-zinc-600 text-white hover:bg-zinc-800 rounded-none"
-                          disabled={uploadingPhoto}
-                        >
-                          <IconCamera className="w-4 h-4 mr-2" />
-                          Select image
-                        </Button>
-
-                        {session?.user?.image && !previewImage && (
-                          <Button
-                            variant="destructive"
-                            onClick={handleRemovePhoto}
-                            className="w-full rounded-none"
-                            disabled={uploadingPhoto}
-                          >
-                            {uploadingPhoto ? (
-                              <IconLoader2 className="w-4 h-4 mr-2 animate-spin" />
-                            ) : (
-                              <IconX className="w-4 h-4 mr-2" />
-                            )}
-                            Remove current photo
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-
-                    <DialogFooter className="gap-2 sm:gap-0">
-                      <Button
-                        variant="outline"
-                        onClick={closePhotoModal}
-                        className="bg-transparent border-zinc-600 text-white hover:bg-zinc-800 rounded-none"
-                        disabled={uploadingPhoto}
-                      >
-                        Cancel
-                      </Button>
-                      {previewImage && (
-                        <Button
-                          onClick={handleUploadPhoto}
-                          className="bg-[#FA4860] hover:bg-[#e8415a] text-white rounded-none"
-                          disabled={uploadingPhoto}
-                        >
-                          {uploadingPhoto ? (
-                            <IconLoader2 className="w-4 h-4 mr-2 animate-spin" />
-                          ) : (
-                            <IconCheck className="w-4 h-4 mr-2" />
-                          )}
-                          Save
-                        </Button>
-                      )}
-                    </DialogFooter>
-                  </DialogContent>
-                </Dialog>
-              </div>
-
-              <div className="flex-1 flex flex-col gap-6">
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="nombre" style={{ color: "var(--text-primary)" }}>
-                      Name
-                    </Label>
-                    <input
-                      id="nombre"
-                      type="text"
-                      value={formData.nombre}
-                      onChange={(e) => handleFormChange("nombre", e.target.value)}
-                      className={`${inputBaseStyles} ${formErrors.nombre ? inputErrorStyles : inputNormalStyles}`}
-                      placeholder="Your name"
-                    />
-                    {formErrors.nombre && (
-                      <span className="text-red-500 text-xs">{formErrors.nombre}</span>
-                    )}
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="username" style={{ color: "var(--text-primary)" }}>
-                      Username
-                    </Label>
-                    <input
-                      id="username"
-                      type="text"
-                      value={formData.username}
-                      onChange={(e) => handleFormChange("username", e.target.value)}
-                      className={`${inputBaseStyles} ${formErrors.username ? inputErrorStyles : inputNormalStyles}`}
-                      placeholder="Your username"
-                    />
-                    {formErrors.username && (
-                      <span className="text-red-500 text-xs">{formErrors.username}</span>
-                    )}
-                  </div>
-                </div>
-
+          <div
+            className="p-6 md:p-8"
+            style={{
+              backgroundColor: "var(--surface-bg)",
+              border: "1px solid var(--border-color)",
+            }}
+          >
+            <div className="flex flex-col gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor="email" style={{ color: "var(--text-primary)" }}>
-                    Email
+                  <Label htmlFor="nombre" style={{ color: "var(--text-primary)" }}>
+                    Name
                   </Label>
                   <input
-                    id="email"
-                    type="email"
-                    value={formData.email}
-                    disabled
-                    className={`${inputBaseStyles} bg-zinc-200 text-zinc-500 cursor-not-allowed border-zinc-300`}
+                    id="nombre"
+                    type="text"
+                    value={formData.nombre}
+                    onChange={(e) => handleFormChange("nombre", e.target.value)}
+                    className={`${inputBaseStyles} ${formErrors.nombre ? inputErrorStyles : inputNormalStyles}`}
+                    style={inputThemeStyle}
+                    placeholder="Your name"
                   />
-                  <span className="text-xs" style={{ color: "var(--text-muted)" }}>Email cannot be changed</span>
+                  {formErrors.nombre && (
+                    <span className="text-red-500 text-xs">{formErrors.nombre}</span>
+                  )}
                 </div>
 
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor="bio" style={{ color: "var(--text-primary)" }}>
-                    Bio
+                  <Label htmlFor="username" style={{ color: "var(--text-primary)" }}>
+                    Username
                   </Label>
-                  <textarea
-                    id="bio"
-                    value={formData.bio}
-                    onChange={(e) => handleFormChange("bio", e.target.value)}
-                    className={`${inputBaseStyles} resize-none ${formErrors.bio ? inputErrorStyles : inputNormalStyles}`}
-                    placeholder="Tell us about yourself..."
-                    rows={3}
+                  <input
+                    id="username"
+                    type="text"
+                    value={formData.username}
+                    onChange={(e) => handleFormChange("username", e.target.value)}
+                    className={`${inputBaseStyles} ${formErrors.username ? inputErrorStyles : inputNormalStyles}`}
+                    style={inputThemeStyle}
+                    placeholder="Your public username"
                   />
-                  {formErrors.bio && (
-                    <span className="text-red-500 text-xs">{formErrors.bio}</span>
+                  {formErrors.username && (
+                    <span className="text-red-500 text-xs">{formErrors.username}</span>
                   )}
-                  <span className="text-xs" style={{ color: "var(--text-muted)" }}>{formData.bio.length}/500 characters</span>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="email" style={{ color: "var(--text-primary)" }}>
+                  Email
+                </Label>
+                <input
+                  id="email"
+                  type="email"
+                  value={formData.email}
+                  disabled
+                  className={`${inputBaseStyles} opacity-65 cursor-not-allowed`}
+                  style={inputThemeStyle}
+                />
+                <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+                  Email cannot be changed
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="bio" style={{ color: "var(--text-primary)" }}>
+                  Bio
+                </Label>
+                <textarea
+                  id="bio"
+                  value={formData.bio}
+                  onChange={(e) => handleFormChange("bio", e.target.value)}
+                  className={`${inputBaseStyles} resize-none ${formErrors.bio ? inputErrorStyles : inputNormalStyles}`}
+                  style={inputThemeStyle}
+                  placeholder="Tell the community about yourself..."
+                  rows={3}
+                />
+                {formErrors.bio && (
+                  <span className="text-red-500 text-xs">{formErrors.bio}</span>
+                )}
+                <span className="text-xs tabular-nums" style={{ color: "var(--text-muted)" }}>
+                  {formData.bio.length}/500 characters
+                </span>
+              </div>
+
+              <Button
+                onClick={handleSaveProfile}
+                disabled={saving}
+                className="self-start bg-[var(--brand-color)] hover:opacity-90 text-white px-8 rounded-none cursor-pointer"
+              >
+                {saving ? "Saving..." : "Save Changes"}
+              </Button>
+            </div>
+          </div>
+        </section>
+
+        {/* Community Badges */}
+        <section id="badges" className="mt-10 w-full scroll-mt-24">
+          <div className="flex items-center gap-2.5 mb-1.5">
+            <Award className="w-5 h-5" style={{ color: "var(--brand-color)" }} />
+            <h2
+              className="font-montserrat text-[20px] font-semibold leading-[28px]"
+              style={{ color: "var(--text-primary)" }}
+            >
+              Community Badges
+            </h2>
+          </div>
+          <p
+            className="font-montserrat text-[14px] font-normal leading-[22px] mb-6"
+            style={{ color: "var(--text-muted)" }}
+          >
+            Stand out in video comments, photo galleries, and the forum with your loyalty rank and Bukkakery identity badge.
+          </p>
+
+          <div
+            className="p-6 md:p-8 flex flex-col gap-8"
+            style={{
+              backgroundColor: "var(--surface-bg)",
+              border: "1px solid var(--border-color)",
+            }}
+          >
+            {/* Live Comment Preview */}
+            <div>
+              <p
+                className="font-montserrat text-[11px] font-bold uppercase tracking-[0.14em] mb-3"
+                style={{ color: "var(--text-muted)" }}
+              >
+                Live Comment Preview
+              </p>
+              <div
+                className="p-5"
+                style={{
+                  backgroundColor: "var(--global-bg)",
+                  border: "1px solid var(--border-color)",
+                }}
+              >
+                <CommunityAuthorHeader
+                  author={{
+                    id: userMeta?.id || "preview",
+                    name: displayName,
+                    isPerformer: userMeta?.isPerformer ?? false,
+                    isFounder: userMeta?.isFounder ?? false,
+                    performerSlug: userMeta?.performerSlug ?? null,
+                    totalComments: userMeta?.totalComments ?? 0,
+                    badges: previewBadges,
+                  }}
+                  timestamp="Just now"
+                  size="sm"
+                  interactive={false}
+                />
+                <p
+                  className="font-montserrat text-[14px] leading-[22px] mt-3"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  This is how your name, loyalty badge, and community role will appear across Bukkakery comments and discussions.
+                </p>
+              </div>
+            </div>
+
+            {/* Loyalty Tenure Progress */}
+            {!loadingUser && userMeta && (
+              <div
+                className="pt-6"
+                style={{ borderTop: "1px solid var(--border-color)" }}
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                  <div>
+                    <h3
+                      className="font-montserrat text-[15px] font-semibold"
+                      style={{ color: "var(--text-primary)" }}
+                    >
+                      Membership Loyalty Rank
+                    </h3>
+                    <p
+                      className="font-montserrat text-[13px] mt-0.5"
+                      style={{ color: "var(--text-muted)" }}
+                    >
+                      {userMeta.badges.primary
+                        ? userMeta.badges.primary.tooltip
+                        : "Stay subscribed continuously for 3 months to unlock your first loyalty badge."}
+                    </p>
+                  </div>
+                  <span
+                    className="font-montserrat text-[13px] font-semibold tabular-nums whitespace-nowrap shrink-0"
+                    style={{ color: "var(--text-primary)" }}
+                  >
+                    {userMeta.tenureProgress.activeMonths}{" "}
+                    {userMeta.tenureProgress.activeMonths === 1 ? "month" : "months"} active
+                  </span>
                 </div>
 
-                <Button
-                  onClick={handleSaveProfile}
-                  disabled={saving}
-                  className="self-start bg-[#FA4860] hover:bg-[#e8415a] text-white px-8 rounded-none"
+                {/* Progress Bar */}
+                <div
+                  className="w-full h-2 overflow-hidden mb-3"
+                  style={{ backgroundColor: "var(--border-color)" }}
                 >
-                  {saving ? "Saving..." : "Save Changes"}
+                  <div
+                    className="h-full transition-all duration-300"
+                    style={{
+                      width: `${userMeta.tenureProgress.progressPercent}%`,
+                      backgroundColor: "var(--brand-color)",
+                    }}
+                  />
+                </div>
+
+                {/* Tier Milestones */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4">
+                  {TENURE_TIERS.map((tier) => {
+                    const unlocked = userMeta.tenureProgress.activeMonths >= tier.minMonths
+                    return (
+                      <div
+                        key={tier.kind}
+                        className="p-3"
+                        style={{
+                          backgroundColor: "var(--global-bg)",
+                          border: unlocked
+                            ? "1px solid var(--brand-color)"
+                            : "1px solid var(--border-color)",
+                          opacity: unlocked ? 1 : 0.72,
+                        }}
+                      >
+                        <div className="flex items-center justify-between gap-1 mb-1">
+                          <span
+                            className="font-montserrat text-[11px] font-bold uppercase tracking-[0.08em]"
+                            style={{
+                              color: unlocked ? "var(--brand-color)" : "var(--text-primary)",
+                            }}
+                          >
+                            {tier.label}
+                          </span>
+                          {unlocked && (
+                            <Check className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--brand-color)" }} />
+                          )}
+                        </div>
+                        <span
+                          className="font-montserrat text-[12px] tabular-nums block"
+                          style={{ color: "var(--text-muted)" }}
+                        >
+                          {tier.minMonths}+ months
+                        </span>
+                      </div>
+                    )
+                  })}
+                </div>
+
+                <p
+                  className="font-montserrat text-[12px] mt-3 flex items-center gap-1.5"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  <Clock className="w-3.5 h-3.5 shrink-0" />
+                  Includes a {TENURE_GRACE_PERIOD_DAYS}-day billing grace period so short card renewal issues never reset your loyalty streak.
+                </p>
+              </div>
+            )}
+
+            {/* Custom Community Role & Status Configurator */}
+            <div
+              className="pt-6"
+              style={{ borderTop: "1px solid var(--border-color)" }}
+            >
+              <div className="mb-4">
+                <h3
+                  className="font-montserrat text-[15px] font-semibold"
+                  style={{ color: "var(--text-primary)" }}
+                >
+                  Custom Identity Badge
+                </h3>
+                <p
+                  className="font-montserrat text-[13px] mt-0.5"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  Optional status icon and Bukkakery role displayed beside your username. You can update or clear it at any time while subscribed.
+                </p>
+              </div>
+
+              {!loadingUser && userMeta && !userMeta.canCustomizeBadges && (
+                <div
+                  className="p-4 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  style={{
+                    backgroundColor: "var(--global-bg)",
+                    border: "1px solid var(--border-color)",
+                  }}
+                >
+                  <div className="flex items-start gap-3">
+                    <Lock
+                      className="w-5 h-5 mt-0.5 shrink-0"
+                      style={{ color: "var(--brand-color)" }}
+                    />
+                    <div>
+                      <p
+                        className="font-montserrat text-[14px] font-semibold"
+                        style={{ color: "var(--text-primary)" }}
+                      >
+                        Active paid membership required to set or edit custom badges
+                      </p>
+                      <p
+                        className="font-montserrat text-[12px] mt-1"
+                        style={{ color: "var(--text-muted)" }}
+                      >
+                        Upgrade to Premium, Gold, Platinum, or Diamond to customize your community identity badge. Previously set badges remain visible on your past comments.
+                      </p>
+                    </div>
+                  </div>
+                  <Link
+                    href="/my-account/subscription"
+                    className="btn-primary text-[13px] px-5 py-2.5 whitespace-nowrap shrink-0 text-center"
+                  >
+                    Upgrade Plan
+                  </Link>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="relationship-status" style={{ color: "var(--text-primary)" }}>
+                    Relationship Status (optional icon)
+                  </Label>
+                  <select
+                    id="relationship-status"
+                    value={badgeConfig.relationshipStatus}
+                    disabled={!userMeta?.canCustomizeBadges || savingBadges}
+                    onChange={(e) =>
+                      setBadgeConfig((prev) => ({
+                        ...prev,
+                        relationshipStatus: e.target.value as RelationshipStatusKey | "",
+                      }))
+                    }
+                    className={`${inputBaseStyles} disabled:opacity-55 disabled:cursor-not-allowed`}
+                    style={inputThemeStyle}
+                  >
+                    <option value="">None</option>
+                    {RELATIONSHIP_STATUS_OPTIONS.map((opt) => (
+                      <option key={opt.key} value={opt.key}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="community-role" style={{ color: "var(--text-primary)" }}>
+                    Bukkakery Community Role
+                  </Label>
+                  <select
+                    id="community-role"
+                    value={badgeConfig.communityRole}
+                    disabled={!userMeta?.canCustomizeBadges || savingBadges}
+                    onChange={(e) =>
+                      setBadgeConfig((prev) => ({
+                        ...prev,
+                        communityRole: e.target.value as CommunityRoleKey | "",
+                      }))
+                    }
+                    className={`${inputBaseStyles} disabled:opacity-55 disabled:cursor-not-allowed`}
+                    style={inputThemeStyle}
+                  >
+                    <option value="">None (hide custom badge)</option>
+                    {COMMUNITY_ROLE_OPTIONS.map((opt) => (
+                      <option key={opt.key} value={opt.key}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  {selectedRoleOption && (
+                    <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+                      {selectedRoleOption.description}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 mt-6">
+                <Button
+                  onClick={handleSaveBadges}
+                  disabled={!userMeta?.canCustomizeBadges || savingBadges}
+                  className="bg-[var(--brand-color)] hover:opacity-90 text-white px-8 rounded-none cursor-pointer disabled:opacity-50"
+                >
+                  {savingBadges ? "Saving..." : "Save Badge"}
                 </Button>
+
+                {userMeta?.canCustomizeBadges &&
+                  (badgeConfig.relationshipStatus || badgeConfig.communityRole) && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={savingBadges}
+                      onClick={() =>
+                        setBadgeConfig({ relationshipStatus: "", communityRole: "" })
+                      }
+                      className="rounded-none bg-transparent cursor-pointer"
+                      style={{
+                        borderColor: "var(--border-color)",
+                        color: "var(--text-secondary)",
+                      }}
+                    >
+                      Clear Selection
+                    </Button>
+                  )}
               </div>
             </div>
           </div>
-        </div>
+        </section>
 
         {/* Password & Security */}
-        <div className="mt-8 w-full">
-          <h2 className="font-[Montserrat] text-[20px] font-semibold leading-[28px] mb-2" style={{ color: "var(--text-primary)" }}>
-            Password & Security
-          </h2>
-          <p className="font-[Montserrat] text-[16px] font-normal leading-[24px] mb-8" style={{ color: "var(--text-primary)" }}>
-            Manage your password and security settings
+        <section className="mt-10 w-full">
+          <div className="flex items-center gap-2.5 mb-1.5">
+            <Shield className="w-5 h-5" style={{ color: "var(--accent-color)" }} />
+            <h2
+              className="font-montserrat text-[20px] font-semibold leading-[28px]"
+              style={{ color: "var(--text-primary)" }}
+            >
+              Password & Security
+            </h2>
+          </div>
+          <p
+            className="font-montserrat text-[14px] font-normal leading-[22px] mb-6"
+            style={{ color: "var(--text-muted)" }}
+          >
+            Manage your password and account security settings
           </p>
 
-          <div className="border border-zinc-700 p-8">
+          <div
+            className="p-6 md:p-8"
+            style={{
+              backgroundColor: "var(--surface-bg)",
+              border: "1px solid var(--border-color)",
+            }}
+          >
             <div className="flex flex-col gap-6">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="password-actual" style={{ color: "var(--text-primary)" }}>
                     Current Password
@@ -666,6 +935,7 @@ export default function ConfiguracionPage() {
                     value={passwordData.actual}
                     onChange={(e) => handlePasswordChange("actual", e.target.value)}
                     className={`${inputBaseStyles} ${passwordErrors.actual ? inputErrorStyles : inputNormalStyles}`}
+                    style={inputThemeStyle}
                     placeholder="Enter current password"
                   />
                   {passwordErrors.actual && (
@@ -674,7 +944,7 @@ export default function ConfiguracionPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="password-nueva" style={{ color: "var(--text-primary)" }}>
                     New Password
@@ -685,15 +955,14 @@ export default function ConfiguracionPage() {
                     value={passwordData.nueva}
                     onChange={(e) => handlePasswordChange("nueva", e.target.value)}
                     className={`${inputBaseStyles} ${passwordErrors.nueva ? inputErrorStyles : inputNormalStyles}`}
+                    style={inputThemeStyle}
                     placeholder="Enter new password"
                   />
                   {passwordErrors.nueva && (
                     <span className="text-red-500 text-xs">{passwordErrors.nueva}</span>
                   )}
                 </div>
-              </div>
 
-              <div className="grid grid-cols-1 gap-4">
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="password-confirmar" style={{ color: "var(--text-primary)" }}>
                     Confirm Password
@@ -704,6 +973,7 @@ export default function ConfiguracionPage() {
                     value={passwordData.confirmar}
                     onChange={(e) => handlePasswordChange("confirmar", e.target.value)}
                     className={`${inputBaseStyles} ${passwordErrors.confirmar ? inputErrorStyles : inputNormalStyles}`}
+                    style={inputThemeStyle}
                     placeholder="Confirm new password"
                   />
                   {passwordErrors.confirmar && (
@@ -712,19 +982,25 @@ export default function ConfiguracionPage() {
                 </div>
               </div>
 
-              <div className="mt-4">
-                <h4 className="font-[Montserrat] text-[16px] font-medium mb-4" style={{ color: "var(--text-primary)" }}>
+              <div>
+                <h4
+                  className="font-montserrat text-[14px] font-semibold mb-3"
+                  style={{ color: "var(--text-primary)" }}
+                >
                   Password Requirements:
                 </h4>
                 <ul className="flex flex-col gap-2">
                   {passwordRequirements.map((req, index) => (
-                    <li key={index} className="flex items-center gap-3">
+                    <li key={index} className="flex items-center gap-2.5">
                       {req.met ? (
-                        <IconCheck className="w-4 h-4 text-green-500" />
+                        <Check className="w-4 h-4 text-emerald-500 shrink-0" />
                       ) : (
-                        <IconX className="w-4 h-4 text-[#FA4860]" />
+                        <X className="w-4 h-4 shrink-0" style={{ color: "var(--brand-color)" }} />
                       )}
-                      <span className="font-[Montserrat] text-[14px] font-normal leading-[20px]" style={{ color: "var(--text-primary)" }}>
+                      <span
+                        className="font-montserrat text-[13px]"
+                        style={{ color: "var(--text-secondary)" }}
+                      >
                         {req.text}
                       </span>
                     </li>
@@ -734,114 +1010,185 @@ export default function ConfiguracionPage() {
 
               <Button
                 onClick={handleChangePassword}
-                disabled={savingPassword || !passwordData.actual || !passwordData.nueva || !passwordData.confirmar}
-                className="self-start bg-[#FA4860] hover:bg-[#e8415a] text-white px-8 rounded-none"
+                disabled={
+                  savingPassword ||
+                  !passwordData.actual ||
+                  !passwordData.nueva ||
+                  !passwordData.confirmar
+                }
+                className="self-start bg-[var(--brand-color)] hover:opacity-90 text-white px-8 rounded-none cursor-pointer"
               >
                 {savingPassword ? "Changing..." : "Change Password"}
               </Button>
             </div>
           </div>
-        </div>
+        </section>
 
         {/* Subscription Management */}
-        <div className="mt-8 w-full">
-          <h2 className="font-[Montserrat] text-[20px] font-semibold leading-normal mb-8" style={{ color: "var(--text-primary)" }}>
+        <section className="mt-10 w-full">
+          <h2
+            className="font-montserrat text-[20px] font-semibold leading-normal mb-6"
+            style={{ color: "var(--text-primary)" }}
+          >
             Subscription Management
           </h2>
 
           {subscriptionData?.plan && (
-            <div className="border border-zinc-700 p-6 mb-6">
-              <div className="flex items-center justify-between">
+            <div
+              className="p-6 mb-6"
+              style={{
+                backgroundColor: "var(--surface-bg)",
+                border: "1px solid var(--border-color)",
+              }}
+            >
+              <div className="flex items-center justify-between gap-4">
                 <div>
-                  <p className="text-zinc-400 text-sm">Current plan</p>
-                  <p className="text-xl font-semibold text-[#FA4860]">
+                  <p className="text-sm" style={{ color: "var(--text-muted)" }}>
+                    Current plan
+                  </p>
+                  <p className="text-xl font-semibold" style={{ color: "var(--brand-color)" }}>
                     {subscriptionData.plan.name}
                   </p>
                 </div>
                 <div className="text-right">
-                  <p className="text-zinc-400 text-sm">Valid until</p>
-                  <p className="text-white font-medium" style={{ color: "var(--text-primary)" }}>{formatDate(subscriptionData.end)}</p>
+                  <p className="text-sm" style={{ color: "var(--text-muted)" }}>
+                    Valid until
+                  </p>
+                  <p className="font-medium" style={{ color: "var(--text-primary)" }}>
+                    {formatDate(subscriptionData.end)}
+                  </p>
                 </div>
               </div>
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-6">
-            <div className="border border-zinc-700 p-8">
-              <div className="flex items-start gap-4 mb-4">
-                <div className="w-[48px] h-[48px] bg-[#E0F7FA] flex items-center justify-center flex-shrink-0">
-                  <IconRefresh className="w-6 h-6 text-[#00B1DE]" />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div
+              className="p-6 md:p-8 flex flex-col justify-between"
+              style={{
+                backgroundColor: "var(--surface-bg)",
+                border: "1px solid var(--border-color)",
+              }}
+            >
+              <div>
+                <div className="flex items-start gap-4 mb-4">
+                  <div
+                    className="w-[44px] h-[44px] flex items-center justify-center flex-shrink-0"
+                    style={{
+                      backgroundColor: "color-mix(in srgb, var(--accent-color) 15%, transparent)",
+                    }}
+                  >
+                    <RefreshCw className="w-5 h-5" style={{ color: "var(--accent-color)" }} />
+                  </div>
+                  <div>
+                    <h3
+                      className="font-montserrat text-[16px] font-semibold leading-[24px]"
+                      style={{ color: "var(--text-primary)" }}
+                    >
+                      Renew early
+                    </h3>
+                    <p className="font-montserrat text-[13px]" style={{ color: "var(--text-muted)" }}>
+                      Extend your subscription now
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <h3 className="font-[Montserrat] text-[16px] font-semibold leading-[24px]" style={{ color: "var(--text-primary)" }}>
-                    Renew early
-                  </h3>
-                  <p className="font-[Montserrat] text-[14px] font-normal leading-[20px] text-zinc-400">
-                    Extend your subscription now
-                  </p>
-                </div>
+                <p
+                  className="font-montserrat text-[14px] leading-[21px] mb-6"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Renew your subscription early to ensure uninterrupted service and keep your continuous loyalty badge streak active.
+                </p>
               </div>
-              <p className="font-[Montserrat] text-[14px] font-normal leading-[20px] text-zinc-300 mb-6">
-                Renew your subscription early to ensure uninterrupted service. Your new billing cycle
-                will start immediately.
-              </p>
               <Button
-                className="w-full bg-[#FA4860] text-white font-semibold py-3 hover:bg-[#e8415a] rounded-none"
+                className="w-full bg-[var(--brand-color)] text-white font-semibold py-3 hover:opacity-90 rounded-none cursor-pointer"
                 onClick={() => router.push("/my-account/subscription")}
               >
                 Renew Now
               </Button>
             </div>
 
-            <div className="border border-zinc-700 p-8">
-              <div className="flex items-start gap-4 mb-4">
-                <div className="w-[48px] h-[48px] bg-[#FEE2E2] flex items-center justify-center flex-shrink-0">
-                  <IconX className="w-6 h-6 text-red-600" />
+            <div
+              className="p-6 md:p-8 flex flex-col justify-between"
+              style={{
+                backgroundColor: "var(--surface-bg)",
+                border: "1px solid var(--border-color)",
+              }}
+            >
+              <div>
+                <div className="flex items-start gap-4 mb-4">
+                  <div
+                    className="w-[44px] h-[44px] flex items-center justify-center flex-shrink-0"
+                    style={{
+                      backgroundColor: "color-mix(in srgb, var(--brand-color) 14%, transparent)",
+                    }}
+                  >
+                    <X className="w-5 h-5" style={{ color: "var(--brand-color)" }} />
+                  </div>
+                  <div>
+                    <h3
+                      className="font-montserrat text-[16px] font-semibold leading-[24px]"
+                      style={{ color: "var(--text-primary)" }}
+                    >
+                      Cancel subscription
+                    </h3>
+                    <p className="font-montserrat text-[13px]" style={{ color: "var(--text-muted)" }}>
+                      End your subscription
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <h3 className="font-[Montserrat] text-[16px] font-semibold leading-[24px]" style={{ color: "var(--text-primary)" }}>
-                    Cancel subscription
-                  </h3>
-                  <p className="font-[Montserrat] text-[14px] font-normal leading-[20px] text-zinc-400">
-                    End your subscription
-                  </p>
-                </div>
+                <p
+                  className="font-montserrat text-[14px] leading-[21px] mb-6"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Cancel your subscription at any time. You will continue to have access until the end of your current billing period.
+                </p>
               </div>
-              <p className="font-[Montserrat] text-[14px] font-normal leading-[20px] text-zinc-300 mb-6">
-                Cancel your subscription at any time. You will continue to have access until the end of your current
-                billing period.
-              </p>
               <Button
                 variant="outline"
-                className="w-full border-[#FA4860] bg-transparent text-[#FA4860] font-semibold py-3 hover:bg-[#FA4860]/10 rounded-none"
+                className="w-full border-[var(--brand-color)] bg-transparent text-[var(--brand-color)] font-semibold py-3 hover:bg-[var(--brand-color)]/10 rounded-none cursor-pointer"
                 onClick={() => toast.info("Contact support to cancel your subscription")}
               >
                 Cancel Subscription
               </Button>
             </div>
           </div>
-        </div>
+        </section>
 
         {/* Notification Preferences */}
-        <div className="mt-8 w-full">
-          <div className="flex items-center gap-3 mb-2">
-            <IconBell className="w-6 h-6 text-[#00B1DE]" />
-            <h2 className="font-[Montserrat] text-[20px] font-semibold leading-[28px]" style={{ color: "var(--text-primary)" }}>
+        <section className="mt-10 w-full">
+          <div className="flex items-center gap-2.5 mb-1.5">
+            <Bell className="w-5 h-5" style={{ color: "var(--accent-color)" }} />
+            <h2
+              className="font-montserrat text-[20px] font-semibold leading-[28px]"
+              style={{ color: "var(--text-primary)" }}
+            >
               Notification Preferences
             </h2>
           </div>
-          <p className="font-[Montserrat] text-[16px] font-normal leading-[24px] mb-8" style={{ color: "var(--text-primary)" }}>
+          <p
+            className="font-montserrat text-[14px] font-normal leading-[22px] mb-6"
+            style={{ color: "var(--text-muted)" }}
+          >
             Choose how you want to be notified
           </p>
 
-          <div className="border border-zinc-700 p-8">
+          <div
+            className="p-6 md:p-8"
+            style={{
+              backgroundColor: "var(--surface-bg)",
+              border: "1px solid var(--border-color)",
+            }}
+          >
             <div className="flex flex-col gap-6">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-4">
                 <div>
-                  <h4 className="font-[Montserrat] text-[16px] font-medium leading-[24px]" style={{ color: "var(--text-primary)" }}>
+                  <h4
+                    className="font-montserrat text-[15px] font-medium leading-[22px]"
+                    style={{ color: "var(--text-primary)" }}
+                  >
                     Email Notifications
                   </h4>
-                  <p className="font-[Montserrat] text-[14px] font-normal leading-[20px] text-zinc-400">
+                  <p className="font-montserrat text-[13px]" style={{ color: "var(--text-muted)" }}>
                     Receive updates via email
                   </p>
                 </div>
@@ -851,12 +1198,15 @@ export default function ConfiguracionPage() {
                 />
               </div>
 
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-4">
                 <div>
-                  <h4 className="font-[Montserrat] text-[16px] font-medium leading-[24px]" style={{ color: "var(--text-primary)" }}>
+                  <h4
+                    className="font-montserrat text-[15px] font-medium leading-[22px]"
+                    style={{ color: "var(--text-primary)" }}
+                  >
                     New Content Alerts
                   </h4>
-                  <p className="font-[Montserrat] text-[14px] font-normal leading-[20px] text-zinc-400">
+                  <p className="font-montserrat text-[13px]" style={{ color: "var(--text-muted)" }}>
                     Get notified when new content is available
                   </p>
                 </div>
@@ -866,12 +1216,15 @@ export default function ConfiguracionPage() {
                 />
               </div>
 
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-4">
                 <div>
-                  <h4 className="font-[Montserrat] text-[16px] font-medium leading-[24px]" style={{ color: "var(--text-primary)" }}>
+                  <h4
+                    className="font-montserrat text-[15px] font-medium leading-[22px]"
+                    style={{ color: "var(--text-primary)" }}
+                  >
                     Subscription Reminders
                   </h4>
-                  <p className="font-[Montserrat] text-[14px] font-normal leading-[20px] text-zinc-400">
+                  <p className="font-montserrat text-[13px]" style={{ color: "var(--text-muted)" }}>
                     Reminders about subscription renewals
                   </p>
                 </div>
@@ -881,12 +1234,15 @@ export default function ConfiguracionPage() {
                 />
               </div>
 
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-4">
                 <div>
-                  <h4 className="font-[Montserrat] text-[16px] font-medium leading-[24px]" style={{ color: "var(--text-primary)" }}>
+                  <h4
+                    className="font-montserrat text-[15px] font-medium leading-[22px]"
+                    style={{ color: "var(--text-primary)" }}
+                  >
                     Marketing Communications
                   </h4>
-                  <p className="font-[Montserrat] text-[14px] font-normal leading-[20px] text-zinc-400">
+                  <p className="font-montserrat text-[13px]" style={{ color: "var(--text-muted)" }}>
                     Promotional offers and updates
                   </p>
                 </div>
@@ -899,13 +1255,13 @@ export default function ConfiguracionPage() {
               <Button
                 onClick={handleSaveNotifications}
                 disabled={savingNotifications}
-                className="self-start bg-[#FA4860] hover:bg-[#e8415a] text-white px-8 rounded-none mt-4"
+                className="self-start bg-[var(--brand-color)] hover:opacity-90 text-white px-8 rounded-none mt-2 cursor-pointer"
               >
                 {savingNotifications ? "Saving..." : "Save Preferences"}
               </Button>
             </div>
           </div>
-        </div>
+        </section>
       </div>
     </div>
   )

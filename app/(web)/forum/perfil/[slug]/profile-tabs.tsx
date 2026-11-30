@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import Link from "next/link"
+import { Heart, MessageSquare } from "lucide-react"
 
 interface Post {
   id: string
@@ -25,74 +26,95 @@ interface ProfileTabsProps {
   replies: Reply[]
 }
 
-const tabs = ["Topics Created", "Replies"]
+const tabs = ["Topics Created", "Replies"] as const
 
 export function ProfileTabs({ posts, replies }: ProfileTabsProps) {
-  const [activeTab, setActiveTab] = useState("Topics Created")
+  const [activeTab, setActiveTab] = useState<(typeof tabs)[number]>("Topics Created")
 
   return (
-    <div className="p-6" style={{ background: "rgba(107, 114, 128, 0.38)" }}>
+    <div
+      className="p-5 md:p-6"
+      style={{
+        backgroundColor: "var(--surface-bg)",
+        border: "1px solid var(--border-color)",
+      }}
+    >
       {/* Tabs */}
-      <div className="flex items-center gap-8 mb-6 border-b border-[#E5E7EB] pb-4">
-        {tabs.map((tab) => (
-          <button
-            key={tab}
-            onClick={() => setActiveTab(tab)}
-            className={`font-montserrat text-[16px] font-medium transition-colors ${
-              activeTab === tab ? "text-[#00B1DE]" : "text-white hover:text-[#00B1DE]"
-            }`}
-          >
-            {tab}
-          </button>
-        ))}
+      <div
+        className="flex items-center gap-6 mb-5"
+        style={{ borderBottom: "1px solid var(--border-color)" }}
+      >
+        {tabs.map((tab) => {
+          const isActive = activeTab === tab
+          const count = tab === "Topics Created" ? posts.length : replies.length
+          return (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setActiveTab(tab)}
+              className="pb-3 font-montserrat text-[14px] font-semibold transition-colors cursor-pointer -mb-px tabular-nums"
+              style={{
+                color: isActive ? "var(--brand-color)" : "var(--text-muted)",
+                borderBottom: isActive
+                  ? "2px solid var(--brand-color)"
+                  : "2px solid transparent",
+              }}
+            >
+              {tab} ({count})
+            </button>
+          )
+        })}
       </div>
 
       {/* Posts List */}
       {activeTab === "Topics Created" && (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col divide-y" style={{ borderColor: "var(--border-color)" }}>
           {posts.length === 0 ? (
-            <p className="text-white/60 font-montserrat text-center py-8">
-              This user has not created any topics yet.
+            <p
+              className="font-montserrat text-[14px] text-center py-10"
+              style={{ color: "var(--text-muted)" }}
+            >
+              This member has not created any topics yet.
             </p>
           ) : (
             posts.map((post) => (
-              <Link key={post.id} href={`/foro/${post.id}`}>
-                <div className="border-l-4 border-[#FA4860] pl-4 py-2 hover:bg-white/5 transition-colors cursor-pointer">
-                  <h3 className="font-montserrat text-white text-[16px] font-semibold leading-[24px] mb-1">
-                    {post.title}
-                  </h3>
-                  <p className="font-montserrat text-white/70 text-[14px] font-normal leading-[20px] mb-2">
-                    {post.description}
-                  </p>
-                  <div className="flex items-center gap-4 text-[14px]">
-                    <span className="flex items-center gap-1 text-[#FA4860]">
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="14"
-                        height="14"
-                        viewBox="0 0 24 24"
-                        fill="currentColor"
-                      >
-                        <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
-                      </svg>
-                      {post.likes} likes
-                    </span>
-                    <span className="flex items-center gap-1 text-white">
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="14"
-                        height="14"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                      >
-                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                      </svg>
-                      {post.responses} replies
-                    </span>
-                    <span className="text-white/60">{post.timeAgo}</span>
-                  </div>
+              <Link
+                key={post.id}
+                href={`/forum/${post.id}`}
+                className="group block py-4 first:pt-0 last:pb-0 transition-opacity hover:opacity-80"
+                style={{ borderColor: "var(--border-color)" }}
+              >
+                <h3
+                  className="font-montserrat text-[15px] md:text-[16px] font-semibold leading-[24px] mb-1"
+                  style={{ color: "var(--text-primary)" }}
+                >
+                  {post.title}
+                </h3>
+                <p
+                  className="font-montserrat text-[13px] md:text-[14px] leading-[21px] mb-2.5 line-clamp-2"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  {post.description}
+                </p>
+                <div
+                  className="flex items-center gap-4 font-montserrat text-[12px] tabular-nums"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  <span
+                    className="inline-flex items-center gap-1 font-medium"
+                    style={{ color: post.likes > 0 ? "var(--brand-color)" : "var(--text-muted)" }}
+                  >
+                    <Heart className="w-3.5 h-3.5" />
+                    {post.likes} {post.likes === 1 ? "like" : "likes"}
+                  </span>
+                  <span
+                    className="inline-flex items-center gap-1"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    {post.responses} {post.responses === 1 ? "reply" : "replies"}
+                  </span>
+                  <span>{post.timeAgo}</span>
                 </div>
               </Link>
             ))
@@ -102,23 +124,43 @@ export function ProfileTabs({ posts, replies }: ProfileTabsProps) {
 
       {/* Replies List */}
       {activeTab === "Replies" && (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col divide-y" style={{ borderColor: "var(--border-color)" }}>
           {replies.length === 0 ? (
-            <p className="text-white/60 font-montserrat text-center py-8">
-              This user has not replied to any topics yet.
+            <p
+              className="font-montserrat text-[14px] text-center py-10"
+              style={{ color: "var(--text-muted)" }}
+            >
+              This member has not replied to any topics yet.
             </p>
           ) : (
             replies.map((reply) => (
-              <Link key={reply.id} href={`/foro/${reply.postId}`}>
-                <div className="border-l-4 border-[#00B1DE] pl-4 py-2 hover:bg-white/5 transition-colors cursor-pointer">
-                  <p className="font-montserrat text-white/60 text-[12px] mb-1">
-                    In reply to: <span className="text-white">{reply.postTitle}</span>
-                  </p>
-                  <p className="font-montserrat text-white text-[14px] font-normal leading-[20px] mb-2">
-                    {reply.content}
-                  </p>
-                  <span className="text-white/60 text-[14px]">{reply.timeAgo}</span>
-                </div>
+              <Link
+                key={reply.id}
+                href={`/forum/${reply.postId}`}
+                className="group block py-4 first:pt-0 last:pb-0 transition-opacity hover:opacity-80"
+                style={{ borderColor: "var(--border-color)" }}
+              >
+                <p
+                  className="font-montserrat text-[11px] uppercase tracking-[0.1em] mb-1"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  In reply to:{" "}
+                  <span className="font-semibold" style={{ color: "var(--brand-color)" }}>
+                    {reply.postTitle}
+                  </span>
+                </p>
+                <p
+                  className="font-montserrat text-[14px] leading-[22px] mb-2 line-clamp-2"
+                  style={{ color: "var(--text-primary)" }}
+                >
+                  {reply.content}
+                </p>
+                <span
+                  className="font-montserrat text-[12px]"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  {reply.timeAgo}
+                </span>
               </Link>
             ))
           )}

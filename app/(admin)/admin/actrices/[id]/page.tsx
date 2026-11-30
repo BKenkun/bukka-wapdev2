@@ -2,11 +2,18 @@ import { notFound } from "next/navigation"
 import { prisma } from "@/lib/prisma"
 import { PerformerForm } from "../performer-form"
 import Link from "next/link"
-import { IconArrowLeft, IconEye, IconTrash, IconVideo } from "@tabler/icons-react"
+import {
+  IconArrowLeft,
+  IconChartBar,
+  IconEye,
+  IconTrash,
+  IconVideo,
+} from "@tabler/icons-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { PerformerPortalCard } from "@/components/admin/performer-portal-card"
 
 interface Props {
   params: Promise<{ id: string }>
@@ -78,6 +85,12 @@ export default async function EditPerformerPage({ params }: Props) {
             </Link>
           </Button>
           <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" asChild>
+              <Link href={`/admin/referidos/actrices/${performer.id}`}>
+                <IconChartBar className="mr-2 size-4" />
+                Referidos 1 a 1
+              </Link>
+            </Button>
             <Button variant="outline" size="sm" asChild>
               <Link href={`/modelos/${performer.slug}`} target="_blank">
                 <IconEye className="mr-2 size-4" />
@@ -190,6 +203,21 @@ export default async function EditPerformerPage({ params }: Props) {
           </CardContent>
         </Card>
       )}
+
+      <PerformerPortalCard
+        performerId={performer.id}
+        performerName={performer.name}
+        initialPortalEmail={performer.portalEmail}
+        initialPortalActive={performer.portalActive}
+        initialHasPassword={Boolean(performer.portalPassword)}
+        initialHasPendingInvite={
+          Boolean(performer.portalInviteToken) &&
+          Boolean(performer.portalInviteExpiresAt) &&
+          performer.portalInviteExpiresAt! > new Date()
+        }
+        initialPayoutMethod={performer.portalPayoutMethod}
+        initialPayoutDetails={performer.portalPayoutDetails}
+      />
 
       <PerformerForm performer={{
         ...performer,

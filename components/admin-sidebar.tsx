@@ -30,11 +30,7 @@ import {
   IconFlag,
   IconShare,
 } from "@tabler/icons-react"
-import { signOut } from "next-auth/react"
-import {
-  clearStoredSessionActivity,
-  markSessionExpiredNotice,
-} from "@/lib/session-timeout"
+import { performClientSignOut } from "@/lib/client-logout"
 
 import {
   Sidebar,
@@ -83,7 +79,7 @@ const navDashboard: NavItem[] = [
   },
 ]
 
-// Contenido (Videos, Modelos, Blog, Categorías, Tags)
+// Contenido (Videos, Modelos, News, Categorías, Tags)
 const navContent: NavItem[] = [
   {
     title: "Vídeos",
@@ -110,8 +106,8 @@ const navContent: NavItem[] = [
     permission: "tags",
   },
   {
-    title: "Blog",
-    url: "/admin/blog",
+    title: "News",
+    url: "/admin/news",
     icon: IconNews,
     permission: "blog",
   },
@@ -197,6 +193,12 @@ const navCommunity: NavItem[] = [
     title: "Foro",
     url: "/admin/forum",
     icon: IconMessage,
+    permission: "forum",
+  },
+  {
+    title: "Perfiles y Comentarios",
+    url: "/admin/comunidad-perfiles",
+    icon: IconUserStar,
     permission: "forum",
   },
   {
@@ -485,10 +487,9 @@ export function AdminSidebar({ user, ...props }: AdminSidebarProps) {
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
-                  onClick={() => {
-                    clearStoredSessionActivity()
-                    markSessionExpiredNotice(null)
-                    signOut({ callbackUrl: "/admin/login" })
+                  onSelect={(e) => {
+                    e.preventDefault()
+                    void performClientSignOut({ redirectTo: "/admin/login" })
                   }}
                   className="text-destructive cursor-pointer"
                 >

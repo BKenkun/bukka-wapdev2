@@ -10,6 +10,11 @@ import {
   SubscriptionPaymentFailedTemplate,
 } from "@/lib/email"
 import { createAdminNotification } from "@/lib/admin-notifications"
+import {
+  attributePaymentReferral,
+  resolveActiveRenewalReferralCode,
+  revertPaymentReferral,
+} from "@/lib/payment-fulfillment"
 
 // EasierPay webhook actions
 type EasierPayAction = "BAJA" | "RENOVACION" | "VENTA" | "DEVOLUCION" | "REEMBOLSO"
@@ -108,7 +113,7 @@ async function handleOrderWebhook(
         })
 
         if (order.referralCodeId) {
-          await attributeReferral({
+          await attributePaymentReferral({
             referralCodeId: order.referralCodeId,
             type: "SHOP_PURCHASE",
             userId: order.userId,
@@ -178,6 +183,9 @@ async function handleOrderWebhook(
           where: { id: orderId },
           data: { paymentStatus: "REFUNDED" },
         })
+        if (order.referralCodeId) {
+          await revertPaymentReferral({ orderId: order.id })
+        }
         console.log(`[EasierPay Webhook] Order ${order.orderNumber} REFUNDED`)
       }
       break
@@ -243,6 +251,7 @@ async function handleSubscriptionWebhook(
             subscriptionStart: now,
             subscriptionEnd,
             easierpaySubscriptionId: String(id_suscripcion || id_transaccion),
+            activeReferralCodeId: custom.referralCodeId || null,
           },
         })
 
@@ -269,9 +278,10 @@ async function handleSubscriptionWebhook(
         })
 
         if (custom.referralCodeId) {
-          await attributeReferral({
+          await attributePaymentReferral({
             referralCodeId: custom.referralCodeId,
             type: "SUBSCRIPTION",
+            isRenewal: false,
             userId,
             subscriptionHistoryId: history.id,
             amount: chargedAmount,
@@ -352,7 +362,11 @@ async function handleSubscriptionWebhook(
           data: { subscriptionEnd: newEnd },
         })
 
-        await prisma.subscriptionHistory.create({
+        const renewalReferralCodeId = await resolveActiveRenewalReferralCode(
+          user.activeReferralCodeId
+        )
+
+        const history = await prisma.subscriptionHistory.create({
           data: {
             userId,
             planId: plan.id,
@@ -362,8 +376,21 @@ async function handleSubscriptionWebhook(
             currency: "EUR",
             paymentGateway: "easierpay",
             transactionId: String(id_transaccion),
+            referralCodeId: renewalReferralCodeId,
           },
         })
+
+        if (renewalReferralCodeId) {
+          await attributePaymentReferral({
+            referralCodeId: renewalReferralCodeId,
+            type: "SUBSCRIPTION",
+            isRenewal: true,
+            userId,
+            subscriptionHistoryId: history.id,
+            amount: monthlyPrice,
+            discountAmount: 0,
+          })
+        }
 
         await sendTemplateEmail({
           to: userEmail,
@@ -454,8 +481,11 @@ async function handleSubscriptionWebhook(
             subscriptionPlanId: defaultPlan?.id || null,
             subscriptionEnd: null,
             easierpaySubscriptionId: null,
+            activeReferralCodeId: null,
           },
         })
+
+        await revertPaymentReferral({ userId })
 
         console.log(
           `[EasierPay Webhook] Subscription refunded and downgraded: user=${userId}`
@@ -468,72 +498,6 @@ async function handleSubscriptionWebhook(
       console.log(
         `[EasierPay Webhook] Unhandled subscription action: ${action}`
       )
-  }
-}
-
-// ─── Referral attribution ────────────────────────────────────────────
-
-interface AttributeReferralInput {
-  referralCodeId: string
-  type: "SHOP_PURCHASE" | "SUBSCRIPTION"
-  userId: string | null
-  orderId?: string
-  subscriptionHistoryId?: string
-  amount: number
-  discountAmount: number
-}
-
-async function attributeReferral(input: AttributeReferralInput) {
-  try {
-    await prisma.$transaction(async (tx) => {
-      // Idempotencia: si ya hay conversión para esta orden/historial, no la repetimos
-      if (input.orderId) {
-        const existing = await tx.referralConversion.findUnique({
-          where: { orderId: input.orderId },
-        })
-        if (existing) return
-      }
-      if (input.subscriptionHistoryId) {
-        const existing = await tx.referralConversion.findUnique({
-          where: { subscriptionHistoryId: input.subscriptionHistoryId },
-        })
-        if (existing) return
-      }
-
-      // Comisión devengada para el creador/partner según el % del código
-      const code = await tx.referralCode.findUnique({
-        where: { id: input.referralCodeId },
-        select: { commissionPercent: true },
-      })
-      const commissionPercent = Number(code?.commissionPercent ?? 0)
-      const commissionAmount =
-        commissionPercent > 0
-          ? Math.round(input.amount * commissionPercent) / 100
-          : 0
-
-      await tx.referralConversion.create({
-        data: {
-          referralCodeId: input.referralCodeId,
-          type: input.type,
-          userId: input.userId,
-          orderId: input.orderId,
-          subscriptionHistoryId: input.subscriptionHistoryId,
-          amount: input.amount,
-          discountAmount: input.discountAmount,
-          commissionAmount,
-        },
-      })
-
-      await tx.referralCode.update({
-        where: { id: input.referralCodeId },
-        data: {
-          usedCount: { increment: 1 },
-          totalRevenue: { increment: input.amount },
-        },
-      })
-    })
-  } catch (err) {
-    console.error("[Referral] attribution error", err)
   }
 }
 

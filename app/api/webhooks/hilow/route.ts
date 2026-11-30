@@ -382,6 +382,7 @@ async function handleSubscriptionEvent(
             ? `Contracargo${payload.disputeReason ? `: ${payload.disputeReason}` : ""}`
             : "Reembolso de suscripción",
         notifyAdmin: true,
+        isRefundOrChargeback: true,
       })
       break
 

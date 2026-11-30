@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { useSession } from "next-auth/react"
 import Link from "next/link"
+import { safeParseJson } from "@/lib/safe-json"
 
 interface BannerSettings {
   enabled: boolean
@@ -11,6 +12,14 @@ interface BannerSettings {
   buttonUrl: string
   backgroundColor: string
   height?: number | null
+}
+
+const DISABLED_BANNER: BannerSettings = {
+  enabled: false,
+  text: "",
+  buttonText: "",
+  buttonUrl: "",
+  backgroundColor: "",
 }
 
 export function DiscountBanner() {
@@ -24,22 +33,37 @@ export function DiscountBanner() {
     // Wait until session status is resolved
     if (status === "loading") return
 
+    let cancelled = false
+
     const fetchSettings = async () => {
       try {
-        const response = await fetch(`/api/settings/discount-banner?planId=${planId}`)
-        if (response.ok) {
-          const data = await response.json()
-          setSettings(data)
+        const response = await fetch(
+          `/api/settings/discount-banner?planId=${encodeURIComponent(planId)}`,
+          { headers: { Accept: "application/json" } }
+        )
+        if (!response.ok) {
+          if (!cancelled) setSettings(DISABLED_BANNER)
+          return
         }
-      } catch (error) {
-        console.error("Error fetching banner settings:", error)
-        setSettings({ enabled: false, text: "", buttonText: "", buttonUrl: "", backgroundColor: "" })
+        const data = await safeParseJson<BannerSettings>(response)
+        if (!cancelled) {
+          setSettings(data ?? DISABLED_BANNER)
+        }
+      } catch {
+        if (!cancelled) {
+          setSettings(DISABLED_BANNER)
+        }
       } finally {
-        setIsLoading(false)
+        if (!cancelled) {
+          setIsLoading(false)
+        }
       }
     }
 
     fetchSettings()
+    return () => {
+      cancelled = true
+    }
   }, [status, planId])
 
   // Don't render while loading or if disabled

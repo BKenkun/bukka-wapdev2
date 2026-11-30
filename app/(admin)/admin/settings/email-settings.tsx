@@ -62,6 +62,15 @@ const EMAIL_CATEGORIES = {
       { key: "casting/campaign-closed", label: "Campaña de casting cerrada" },
     ],
   },
+  releases: {
+    label: "Estrenos",
+    description: "Emails automáticos de Notify Me y Newsletter al liberar vídeos, actrices y productos",
+    templates: [
+      { key: "video/available", label: "Nuevo vídeo disponible" },
+      { key: "performer/available", label: "Nueva actriz disponible" },
+      { key: "product/available", label: "Nuevo producto en tienda" },
+    ],
+  },
 }
 
 export function EmailSettings() {
@@ -240,7 +249,7 @@ export function EmailSettings() {
         </CardHeader>
         <CardContent>
           <Tabs defaultValue="auth" className="w-full">
-            <TabsList className="grid w-full grid-cols-4">
+            <TabsList className="grid w-full grid-cols-2 sm:grid-cols-5 h-auto">
               {Object.entries(EMAIL_CATEGORIES).map(([key, category]) => (
                 <TabsTrigger key={key} value={key}>
                   {category.label}

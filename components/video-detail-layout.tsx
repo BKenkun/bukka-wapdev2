@@ -1,12 +1,24 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useMemo, useRef } from "react"
 import { useSession } from "next-auth/react"
 import Link from "next/link"
 import Image from "next/image"
-import { Lock, Heart, ChevronDown } from "lucide-react"
+import { toast } from "sonner"
+import { Lock, ChevronDown, ThumbsUp, ZoomIn, Play } from "lucide-react"
 import { VideoGrid } from "./video-grid"
 import { useSubscription } from "@/hooks/use-subscription"
+import { useAuthModal } from "@/components/auth/auth-modal-provider"
+import {
+  InteractiveGalleryLightbox,
+  type GalleryLightboxItem,
+  type LightboxCommentItem,
+} from "@/components/interactive-gallery-lightbox"
+import {
+  CommunityAuthorHeader,
+  getHighlightedCommentSurfaceStyle,
+} from "@/components/user-badge-strip"
+import type { CommunityAuthor } from "@/lib/user-badges"
 import {
   Carousel,
   CarouselContent,
@@ -15,12 +27,7 @@ import {
   CarouselNext,
 } from "@/components/ui/carousel"
 
-interface Author {
-  id: string
-  name: string
-  image: string | null
-  tier?: string
-}
+type Author = CommunityAuthor
 
 interface Reply {
   id: string
@@ -37,11 +44,6 @@ interface Comment {
   createdAt: string
   author: Author
   replies: Reply[]
-}
-
-interface GalleryImage {
-  src: string
-  alt: string
 }
 
 interface RelatedVideo {
@@ -69,13 +71,15 @@ interface RelatedVideo {
 }
 
 interface VideoDetailLayoutProps {
-  galleryImages: GalleryImage[]
+  galleryItems: GalleryLightboxItem[]
   videoId: string
   videoSlug: string
   comments: Comment[]
   commentCount: number
   categoryIds: string[]
 }
+
+type GalleryFilter = "all" | "this-video" | "other-videos" | "portfolio"
 
 function formatTimeAgo(dateString: string, useRelative: boolean): string {
   const date = new Date(dateString)
@@ -129,20 +133,26 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 }
 
 export function VideoDetailLayout({
-  galleryImages,
+  galleryItems,
   videoId,
   videoSlug,
   comments: initialComments,
-  commentCount,
+  commentCount: _initialCommentCount,
   categoryIds,
 }: VideoDetailLayoutProps) {
   const { data: session } = useSession()
-  const { canComment, isAuthenticated, planName } = useSubscription()
-  const [activeTab, setActiveTab] = useState<"gallery" | "comments">(
-    galleryImages.length > 0 ? "gallery" : "comments"
-  )
+  const { canComment, isAuthenticated, isLoading: authLoading, planName } = useSubscription()
+  const { openAuthModal } = useAuthModal()
+  const isAdmin = Boolean((session?.user as { isAdmin?: boolean } | undefined)?.isAdmin)
+  const effectiveCanComment = isAuthenticated && (canComment || isAdmin)
+
+  const [galleryFilter, setGalleryFilter] = useState<GalleryFilter>("all")
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
+  const deepLinkHandledRef = useRef(false)
+
   const [commentFilter, setCommentFilter] = useState<"popular" | "new">("popular")
   const [comments, setComments] = useState<Comment[]>(initialComments)
+  const [visibleCommentCount, setVisibleCommentCount] = useState(5)
   const [relatedVideos, setRelatedVideos] = useState<RelatedVideo[]>([])
   const [loadingVideos, setLoadingVideos] = useState(false)
   const [newComment, setNewComment] = useState("")
@@ -150,9 +160,67 @@ export function VideoDetailLayout({
   const [visibleVideoCount, setVisibleVideoCount] = useState(6)
   const [hasMounted, setHasMounted] = useState(false)
 
+  const galleryCounts = useMemo(() => {
+    let thisVideo = 0
+    let otherVideos = 0
+    let portfolio = 0
+    for (const item of galleryItems) {
+      if (item.source === "video" && item.video?.slug === videoSlug) {
+        thisVideo++
+      } else if (item.source === "video" && item.video && item.video.slug !== videoSlug) {
+        otherVideos++
+      } else {
+        portfolio++
+      }
+    }
+    return { thisVideo, otherVideos, portfolio }
+  }, [galleryItems, videoSlug])
+
+  const activeGroupsCount =
+    (galleryCounts.thisVideo > 0 ? 1 : 0) +
+    (galleryCounts.otherVideos > 0 ? 1 : 0) +
+    (galleryCounts.portfolio > 0 ? 1 : 0)
+
+  const filteredGalleryItems = useMemo(() => {
+    if (galleryFilter === "all") return galleryItems
+    if (galleryFilter === "this-video") {
+      return galleryItems.filter(
+        (item) => item.source === "video" && item.video?.slug === videoSlug
+      )
+    }
+    if (galleryFilter === "other-videos") {
+      return galleryItems.filter(
+        (item) => item.source === "video" && item.video && item.video.slug !== videoSlug
+      )
+    }
+    return galleryItems.filter((item) => item.source === "performer")
+  }, [galleryItems, galleryFilter, videoSlug])
+
   useEffect(() => {
     setHasMounted(true)
   }, [])
+
+  // Handle smart deep link ?photo=<id> on initial visit
+  useEffect(() => {
+    if (authLoading || deepLinkHandledRef.current || galleryItems.length === 0) return
+    if (typeof window === "undefined") return
+    const photoParam = new URLSearchParams(window.location.search).get("photo")
+    if (!photoParam) return
+
+    const matchIndex = galleryItems.findIndex((item) => item.id === photoParam)
+    if (matchIndex === -1) return
+
+    deepLinkHandledRef.current = true
+    if (isAuthenticated) {
+      setGalleryFilter("all")
+      setLightboxIndex(matchIndex)
+    } else {
+      openAuthModal({
+        view: "register",
+        callbackUrl: `${window.location.pathname}?photo=${encodeURIComponent(photoParam)}`,
+      })
+    }
+  }, [authLoading, isAuthenticated, galleryItems, openAuthModal])
 
   // Fetch related videos
   useEffect(() => {
@@ -229,6 +297,8 @@ export function VideoDetailLayout({
     return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   })
 
+  const displayedComments = sortedComments.slice(0, visibleCommentCount)
+
   const handleSubmitComment = async () => {
     if (!newComment.trim() || !session?.user || submitting) return
 
@@ -242,7 +312,7 @@ export function VideoDetailLayout({
 
       if (res.ok) {
         const data = await res.json()
-        setComments([data.comment, ...comments])
+        setComments((prev) => [data.comment, ...prev])
         setNewComment("")
       }
     } catch (error) {
@@ -252,121 +322,244 @@ export function VideoDetailLayout({
     }
   }
 
+  const handleGalleryThumbClick = (index: number) => {
+    const clicked = filteredGalleryItems[index]
+    if (!clicked) return
+
+    if (!isAuthenticated) {
+      toast.info("Create a free account or sign in to view the full gallery")
+      openAuthModal({
+        view: "register",
+        callbackUrl:
+          typeof window !== "undefined"
+            ? `${window.location.pathname}?photo=${encodeURIComponent(clicked.id)}`
+            : "/",
+      })
+      return
+    }
+
+    setLightboxIndex(index)
+  }
+
+  const handleLightboxCommentAdded = (created: LightboxCommentItem) => {
+    setComments((prev) => [
+      {
+        id: created.id,
+        content: created.content,
+        likeCount: created.likeCount ?? 0,
+        createdAt: created.createdAt,
+        author: created.author,
+        replies: [],
+      },
+      ...prev,
+    ])
+  }
+
   const displayedVideos = relatedVideos.slice(0, visibleVideoCount)
 
   return (
     <div className="w-full">
-      {/* Content Tabs - uses admin sectionHeaders theme */}
-      <div className="w-full py-2 my-8" style={{ backgroundColor: "var(--sh-bg)" }}>
-        <div className="flex items-center gap-4">
-          <div className="flex-1" style={{ height: "var(--sh-line-height)", backgroundColor: "var(--sh-line-color)" }} />
-          <div className="flex items-center">
-            {galleryImages.length > 0 && (
-              <>
-                <button
-                  onClick={() => setActiveTab("gallery")}
-                  className="whitespace-nowrap leading-6 px-3 py-1 transition-colors bg-transparent border-none cursor-pointer"
+      {/* Section A: Independent Photo Gallery Section (always visible when photos exist) */}
+      {galleryItems.length > 0 && (
+        <section className="w-full">
+          <SectionTitle>Gallery ({galleryItems.length})</SectionTitle>
+
+          <div className="w-full space-y-4">
+            {/* Segmented source filters when multiple sources exist */}
+            <div className="flex items-center justify-between flex-wrap gap-3 px-1 sm:px-12">
+              {activeGroupsCount >= 2 ? (
+                <div
+                  className="inline-flex items-center flex-wrap gap-1 p-1 border"
                   style={{
-                    color: activeTab === "gallery" ? "var(--sh-text)" : "var(--text-muted)",
-                    fontSize: "var(--sh-font-size)",
-                    fontWeight: "var(--sh-font-weight)",
-                    fontFamily: "var(--global-font)",
-                    textTransform: "var(--sh-text-transform)" as React.CSSProperties["textTransform"],
-                    letterSpacing: "var(--sh-letter-spacing)",
+                    backgroundColor: "var(--surface-bg, #141416)",
+                    borderColor: "var(--border-color, #27272A)",
                   }}
                 >
-                  Gallery
-                </button>
-                <div
-                  className="h-4 mx-2"
-                  style={{ width: "var(--sh-line-height)", backgroundColor: "var(--sh-line-color)" }}
+                  <button
+                    type="button"
+                    onClick={() => setGalleryFilter("all")}
+                    className="px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap tabular-nums"
+                    style={{
+                      backgroundColor:
+                        galleryFilter === "all" ? "var(--brand-color, #FA4860)" : "transparent",
+                      color: galleryFilter === "all" ? "#FFFFFF" : "var(--text-muted)",
+                    }}
+                  >
+                    All ({galleryItems.length})
+                  </button>
+                  {galleryCounts.thisVideo > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setGalleryFilter("this-video")}
+                      className="px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap tabular-nums"
+                      style={{
+                        backgroundColor:
+                          galleryFilter === "this-video"
+                            ? "var(--brand-color, #FA4860)"
+                            : "transparent",
+                        color: galleryFilter === "this-video" ? "#FFFFFF" : "var(--text-muted)",
+                      }}
+                    >
+                      This Video ({galleryCounts.thisVideo})
+                    </button>
+                  )}
+                  {galleryCounts.otherVideos > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setGalleryFilter("other-videos")}
+                      className="px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap tabular-nums"
+                      style={{
+                        backgroundColor:
+                          galleryFilter === "other-videos"
+                            ? "var(--brand-color, #FA4860)"
+                            : "transparent",
+                        color: galleryFilter === "other-videos" ? "#FFFFFF" : "var(--text-muted)",
+                      }}
+                    >
+                      Other Videos ({galleryCounts.otherVideos})
+                    </button>
+                  )}
+                  {galleryCounts.portfolio > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setGalleryFilter("portfolio")}
+                      className="px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap tabular-nums"
+                      style={{
+                        backgroundColor:
+                          galleryFilter === "portfolio"
+                            ? "var(--brand-color, #FA4860)"
+                            : "transparent",
+                        color: galleryFilter === "portfolio" ? "#FFFFFF" : "var(--text-muted)",
+                      }}
+                    >
+                      Portfolio ({galleryCounts.portfolio})
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+                  {galleryCounts.thisVideo > 0
+                    ? "Scene photo gallery"
+                    : galleryCounts.otherVideos > 0
+                      ? "More scene photos from the starring performer"
+                      : "Portfolio photos from the starring performer"}
+                </p>
+              )}
+
+              <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+                {isAuthenticated
+                  ? "Click any photo to zoom, comment & share"
+                  : "Sign in to open full-resolution gallery"}
+              </span>
+            </div>
+
+            <div className="w-full px-12">
+              <Carousel
+                key={galleryFilter}
+                opts={{
+                  align: "start",
+                  loop: filteredGalleryItems.length > 3,
+                }}
+                className="w-full"
+              >
+                <CarouselContent className="-ml-4">
+                  {filteredGalleryItems.map((item, index) => {
+                    const isOtherVideo = Boolean(
+                      item.source === "video" && item.video && item.video.slug !== videoSlug
+                    )
+                    return (
+                      <CarouselItem
+                        key={item.id}
+                        className="basis-full sm:basis-1/2 md:basis-1/3 lg:basis-1/4 pl-4"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleGalleryThumbClick(index)}
+                          className="relative w-full aspect-[4/3] cursor-pointer group overflow-hidden block text-left"
+                          style={{ backgroundColor: "var(--surface-bg, #1a1a1a)" }}
+                          aria-label={`Open ${item.alt}`}
+                        >
+                          <Image
+                            src={item.imageUrl || "/placeholder.svg"}
+                            alt={item.alt}
+                            fill
+                            referrerPolicy="no-referrer"
+                            className="object-cover transition-transform duration-300 group-hover:scale-105"
+                            sizes="(max-width: 768px) 100vw, (max-width: 1024px) 33vw, 25vw"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-between p-3">
+                            <div className="flex justify-end">
+                              {!isAuthenticated && (
+                                <span className="inline-flex items-center gap-1 px-2 py-1 bg-black/75 text-white text-[11px] font-medium">
+                                  <Lock className="w-3 h-3" />
+                                  Members
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center justify-center flex-1">
+                              <ZoomIn className="w-7 h-7 text-white" />
+                            </div>
+                            {isOtherVideo && item.video ? (
+                              <div className="flex items-center gap-1.5 text-white text-xs font-medium min-w-0">
+                                <Play className="w-3.5 h-3.5 fill-current text-[#FA4860] shrink-0" />
+                                <span className="truncate">{item.video.title}</span>
+                              </div>
+                            ) : (
+                              <div className="text-[11px] text-zinc-200 truncate">
+                                {item.source === "video"
+                                  ? "Scene photo"
+                                  : item.performers[0]?.name || "Portfolio photo"}
+                              </div>
+                            )}
+                          </div>
+                        </button>
+                      </CarouselItem>
+                    )
+                  })}
+                </CarouselContent>
+                <CarouselPrevious
+                  className="ml-2"
+                  style={{
+                    color: "var(--carousel-arrow-icon)",
+                    backgroundColor: "var(--carousel-arrow-bg)",
+                    borderColor: "var(--carousel-arrow-border)",
+                    borderWidth: "var(--carousel-arrow-border-width)",
+                    width: "var(--carousel-arrow-size)",
+                    height: "var(--carousel-arrow-size)",
+                    borderRadius: "var(--carousel-arrow-radius)",
+                  }}
                 />
-              </>
-            )}
-            <button
-              onClick={() => setActiveTab("comments")}
-              className="whitespace-nowrap leading-6 px-3 py-1 transition-colors bg-transparent border-none cursor-pointer"
-              style={{
-                color: activeTab === "comments" ? "var(--sh-text)" : "var(--text-muted)",
-                fontSize: "var(--sh-font-size)",
-                fontWeight: "var(--sh-font-weight)",
-                fontFamily: "var(--global-font)",
-                textTransform: "var(--sh-text-transform)" as React.CSSProperties["textTransform"],
-                letterSpacing: "var(--sh-letter-spacing)",
-              }}
-            >
-              Comments
-            </button>
+                <CarouselNext
+                  className="mr-2"
+                  style={{
+                    color: "var(--carousel-arrow-icon)",
+                    backgroundColor: "var(--carousel-arrow-bg)",
+                    borderColor: "var(--carousel-arrow-border)",
+                    borderWidth: "var(--carousel-arrow-border-width)",
+                    width: "var(--carousel-arrow-size)",
+                    height: "var(--carousel-arrow-size)",
+                    borderRadius: "var(--carousel-arrow-radius)",
+                  }}
+                />
+              </Carousel>
+            </div>
           </div>
-          <div className="flex-1" style={{ height: "var(--sh-line-height)", backgroundColor: "var(--sh-line-color)" }} />
-        </div>
-      </div>
+        </section>
+      )}
 
-      {/* Gallery Tab - CAROUSEL like dev_test2 */}
-      <div className={activeTab === "gallery" ? "block" : "hidden"}>
-        {galleryImages.length > 0 && (
-          <div className="w-full px-12">
-            <Carousel
-              opts={{
-                align: "start",
-                loop: galleryImages.length > 3,
-              }}
-              className="w-full"
-            >
-              <CarouselContent className="-ml-4">
-                {galleryImages.map((image, index) => (
-                  <CarouselItem key={index} className="basis-full md:basis-1/3 lg:basis-1/4 pl-4">
-                    <div className="relative aspect-video cursor-pointer group overflow-hidden">
-                      <Image
-                        src={image.src || "/placeholder.svg"}
-                        alt={image.alt}
-                        fill
-                        className="object-cover transition-transform duration-300 group-hover:scale-105"
-                        sizes="(max-width: 768px) 100vw, (max-width: 1024px) 33vw, 25vw"
-                      />
-                    </div>
-                  </CarouselItem>
-                ))}
-              </CarouselContent>
-              <CarouselPrevious
-                className="ml-2"
-                style={{
-                  color: "var(--carousel-arrow-icon)",
-                  backgroundColor: "var(--carousel-arrow-bg)",
-                  borderColor: "var(--carousel-arrow-border)",
-                  borderWidth: "var(--carousel-arrow-border-width)",
-                  width: "var(--carousel-arrow-size)",
-                  height: "var(--carousel-arrow-size)",
-                  borderRadius: "var(--carousel-arrow-radius)",
-                }}
-              />
-              <CarouselNext
-                className="mr-2"
-                style={{
-                  color: "var(--carousel-arrow-icon)",
-                  backgroundColor: "var(--carousel-arrow-bg)",
-                  borderColor: "var(--carousel-arrow-border)",
-                  borderWidth: "var(--carousel-arrow-border-width)",
-                  width: "var(--carousel-arrow-size)",
-                  height: "var(--carousel-arrow-size)",
-                  borderRadius: "var(--carousel-arrow-radius)",
-                }}
-              />
-            </Carousel>
-          </div>
-        )}
-      </div>
+      {/* Section B: Always-Visible Comments Section */}
+      <section className="w-full mt-12">
+        <SectionTitle>Comments ({comments.length})</SectionTitle>
 
-      {/* Comments Tab */}
-      <div className={activeTab === "comments" ? "block" : "hidden"}>
         <div className="space-y-6" style={{ fontFamily: "var(--global-font)" }}>
-          {/* Header: Comment Count + Sort Buttons */}
+          {/* Sort bar */}
           <div className="flex items-center justify-between">
-            <h3 className="text-lg font-semibold" style={{ color: "var(--text-primary)" }}>
-              Comments ({comments.length})
-            </h3>
+            <span className="text-xs tabular-nums" style={{ color: "var(--text-muted)" }}>
+              {comments.length === 1 ? "1 comment" : `${comments.length} comments`}
+            </span>
             <div className="flex gap-1">
               <button
+                type="button"
                 onClick={() => setCommentFilter("popular")}
                 className="cursor-pointer px-3 py-1 text-xs transition-colors border-none"
                 style={{
@@ -380,6 +573,7 @@ export function VideoDetailLayout({
                 Popular
               </button>
               <button
+                type="button"
                 onClick={() => setCommentFilter("new")}
                 className="cursor-pointer px-3 py-1 text-xs transition-colors border-none"
                 style={{
@@ -395,8 +589,8 @@ export function VideoDetailLayout({
             </div>
           </div>
 
-          {/* Comment Input - uses admin form/button theme vars */}
-          {isAuthenticated && canComment ? (
+          {/* Comment Input */}
+          {effectiveCanComment ? (
             <div>
               <textarea
                 placeholder="Write your comment..."
@@ -414,6 +608,7 @@ export function VideoDetailLayout({
               />
               <div className="flex items-center justify-between mt-2">
                 <button
+                  type="button"
                   onClick={handleSubmitComment}
                   disabled={submitting || !newComment.trim()}
                   className="btn-primary cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
@@ -422,17 +617,17 @@ export function VideoDetailLayout({
                 </button>
               </div>
             </div>
-          ) : isAuthenticated && !canComment ? (
+          ) : isAuthenticated && !effectiveCanComment ? (
             <div
-              className="w-full p-6 flex flex-col items-center gap-4"
+              className="w-full p-6 flex flex-col items-center gap-4 border"
               style={{
                 background: "color-mix(in srgb, var(--surface-bg) 50%, transparent)",
-                borderLeft: "4px solid var(--accent-color)",
+                borderColor: "var(--border-color)",
               }}
             >
               <div className="flex items-center gap-3">
-                <Lock className="w-6 h-6" style={{ color: "var(--accent-color)" }} />
-                <p className="text-lg font-semibold" style={{ color: "var(--text-primary)" }}>
+                <Lock className="w-5 h-5" style={{ color: "var(--accent-color)" }} />
+                <p className="text-base font-semibold" style={{ color: "var(--text-primary)" }}>
                   Comments require a Gold subscription or higher
                 </p>
               </div>
@@ -448,115 +643,140 @@ export function VideoDetailLayout({
             </div>
           ) : (
             <div
-              className="w-full p-6 text-center"
-              style={{ background: "color-mix(in srgb, var(--surface-bg) 50%, transparent)" }}
+              className="w-full p-6 text-center border"
+              style={{
+                background: "color-mix(in srgb, var(--surface-bg) 50%, transparent)",
+                borderColor: "var(--border-color)",
+              }}
             >
               <p style={{ color: "var(--text-muted)" }}>
-                <Link href="/?login=true" className="hover:underline" style={{ color: "var(--link-color)" }}>
+                <button
+                  type="button"
+                  onClick={() => openAuthModal({ view: "login" })}
+                  className="hover:underline cursor-pointer bg-transparent border-none p-0"
+                  style={{ color: "var(--link-color)" }}
+                >
                   Log in
-                </Link>{" "}
+                </button>{" "}
                 to leave a comment
               </p>
             </div>
           )}
 
           {/* Comments List */}
-          <div className="space-y-6">
-            {sortedComments.length === 0 ? (
+          <div className="space-y-5">
+            {displayedComments.length === 0 ? (
               <div className="text-center py-8" style={{ color: "var(--text-muted)" }}>
                 No comments yet. Be the first to comment!
               </div>
             ) : (
-              sortedComments.map((comment) => (
-                <div key={comment.id} className="space-y-0">
-                  {/* Main comment */}
-                  <div className="flex gap-3">
-                    <img
-                      src={comment.author.image || "/placeholder.svg?height=40&width=40"}
-                      alt={comment.author.name}
-                      className="w-10 h-10 rounded-full flex-shrink-0 object-cover"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold" style={{ color: "var(--link-color)" }}>
-                          {comment.author.name}
-                        </span>
-                        <span className="text-xs" style={{ color: "var(--text-muted)" }}>
-                          {formatTimeAgo(comment.createdAt, hasMounted)}
-                        </span>
-                      </div>
-                      <p className="text-sm mt-1" style={{ color: "color-mix(in srgb, var(--text-primary) 80%, transparent)" }}>
-                        {comment.content}
-                      </p>
-                      <div className="flex items-center gap-4 mt-2">
-                        <button className="flex items-center gap-1 text-xs border-none bg-transparent cursor-pointer" style={{ color: "var(--text-muted)" }}>
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                            <path
-                              d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"
-                              stroke="currentColor"
-                              strokeWidth="2"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            />
-                          </svg>
-                          {comment.likeCount}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Replies - with border-l like dev_test2 */}
-                  {comment.replies.length > 0 && (
+              <>
+                {displayedComments.map((comment) => {
+                  const highlightStyle = getHighlightedCommentSurfaceStyle(comment.author)
+                  return (
                     <div
-                      className="pl-8 ml-5 mt-3 space-y-4"
-                      style={{ borderLeft: "2px solid var(--border-color, #333)" }}
+                      key={comment.id}
+                      className="p-4 md:p-5 space-y-4"
+                      style={
+                        highlightStyle ?? {
+                          backgroundColor: "var(--surface-bg)",
+                          border: "1px solid var(--border-color)",
+                        }
+                      }
                     >
-                      {comment.replies.map((reply) => (
-                        <div key={reply.id} className="flex gap-3">
-                          <img
-                            src={reply.author.image || "/placeholder.svg?height=32&width=32"}
-                            alt={reply.author.name}
-                            className="w-8 h-8 rounded-full flex-shrink-0 object-cover"
-                          />
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="text-sm font-semibold" style={{ color: "var(--link-color)" }}>
-                                {reply.author.name}
-                              </span>
-                              <span className="text-xs" style={{ color: "var(--text-muted)" }}>
-                                {formatTimeAgo(reply.createdAt, hasMounted)}
-                              </span>
-                            </div>
-                            <p className="text-sm mt-1" style={{ color: "color-mix(in srgb, var(--text-primary) 80%, transparent)" }}>
-                              {reply.content}
-                            </p>
-                            <div className="flex items-center gap-4 mt-2">
-                              <button className="flex items-center gap-1 text-xs border-none bg-transparent cursor-pointer" style={{ color: "var(--text-muted)" }}>
-                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                  <path
-                                    d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"
-                                    stroke="currentColor"
-                                    strokeWidth="2"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                  />
-                                </svg>
-                                {reply.likeCount}
-                              </button>
-                            </div>
-                          </div>
+                      {/* Main comment — zero avatars, 2-line architectural header */}
+                      <div className="min-w-0">
+                        <CommunityAuthorHeader
+                          author={comment.author}
+                          timestamp={formatTimeAgo(comment.createdAt, hasMounted)}
+                          size="sm"
+                        />
+                        <p
+                          className="text-sm leading-relaxed mt-3 whitespace-pre-wrap break-words"
+                          style={{ color: "color-mix(in srgb, var(--text-primary) 88%, transparent)" }}
+                        >
+                          {comment.content}
+                        </p>
+                        <div className="flex items-center gap-4 mt-3">
+                          <span
+                            className="inline-flex items-center gap-1.5 text-xs tabular-nums"
+                            style={{ color: "var(--text-muted)" }}
+                          >
+                            <ThumbsUp className="w-3.5 h-3.5" />
+                            <span>{comment.likeCount}</span>
+                          </span>
                         </div>
-                      ))}
+                      </div>
+
+                      {/* Replies */}
+                      {comment.replies.length > 0 && (
+                        <div
+                          className="pt-4 space-y-4"
+                          style={{ borderTop: "1px solid var(--border-color)" }}
+                        >
+                          {comment.replies.map((reply) => {
+                            const replyHighlight = getHighlightedCommentSurfaceStyle(reply.author)
+                            return (
+                              <div
+                                key={reply.id}
+                                className="pl-4 md:pl-6 py-3 pr-3"
+                                style={
+                                  replyHighlight ?? {
+                                    backgroundColor: "var(--global-bg)",
+                                    border: "1px solid var(--border-color)",
+                                  }
+                                }
+                              >
+                                <CommunityAuthorHeader
+                                  author={reply.author}
+                                  timestamp={formatTimeAgo(reply.createdAt, hasMounted)}
+                                  size="xs"
+                                />
+                                <p
+                                  className="text-sm leading-relaxed mt-2.5 whitespace-pre-wrap break-words"
+                                  style={{
+                                    color: "color-mix(in srgb, var(--text-primary) 88%, transparent)",
+                                  }}
+                                >
+                                  {reply.content}
+                                </p>
+                                <div className="flex items-center gap-4 mt-2">
+                                  <span
+                                    className="inline-flex items-center gap-1 text-xs tabular-nums"
+                                    style={{ color: "var(--text-muted)" }}
+                                  >
+                                    <ThumbsUp className="w-3 h-3" />
+                                    <span>{reply.likeCount}</span>
+                                  </span>
+                                </div>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
-              ))
+                  )
+                })}
+
+                {sortedComments.length > visibleCommentCount && (
+                  <div className="text-center pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setVisibleCommentCount(sortedComments.length)}
+                      className="btn-secondary inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <ChevronDown className="w-4 h-4" />
+                      Show all {sortedComments.length} comments
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* Related Videos */}
+      {/* Section C: Related Videos */}
       <section className="mt-16 mb-8">
         <SectionTitle>Related Videos</SectionTitle>
         {loadingVideos ? (
@@ -569,6 +789,7 @@ export function VideoDetailLayout({
             {relatedVideos.length > visibleVideoCount && (
               <div className="text-center pt-6">
                 <button
+                  type="button"
                   onClick={() => setVisibleVideoCount(relatedVideos.length)}
                   className="btn-secondary inline-flex items-center gap-2 cursor-pointer"
                 >
@@ -584,6 +805,17 @@ export function VideoDetailLayout({
           </div>
         )}
       </section>
+
+      {/* Unified Interactive Gallery Lightbox (live-synced with this video & cross-linked to other videos) */}
+      <InteractiveGalleryLightbox
+        items={filteredGalleryItems}
+        activeIndex={lightboxIndex}
+        onClose={() => setLightboxIndex(null)}
+        onChangeIndex={setLightboxIndex}
+        currentVideoSlug={videoSlug}
+        sharedVideoComments={comments}
+        onVideoCommentAdded={handleLightboxCommentAdded}
+      />
     </div>
   )
 }

@@ -1,10 +1,12 @@
 import { AccountNav } from "@/components/account-nav"
 import { SectionHeader } from "@/components/section-header"
+import { PersonalizedUpsellBanner } from "@/components/personalized-upsell-banner"
 import { SubscriptionPlansClient } from "./subscription-plans-client"
 import { CancelHilowSubscriptionButton } from "./cancel-hilow-subscription-button"
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import { getUserHilowSubscription } from "@/lib/hilow"
+import { getPersonalizedUpsellOffer } from "@/lib/personalized-upsell"
 import { formatPaymentGatewayLabel } from "@/lib/payment-settings"
 import { redirect } from "next/navigation"
 import Link from "next/link"
@@ -25,14 +27,19 @@ function formatMonthYear(date: Date): string {
   })
 }
 
-export default async function SuscripcionPage() {
+export default async function SuscripcionPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ plan?: string }>
+}) {
   const session = await auth()
 
   if (!session?.user?.id) {
     redirect("/login")
   }
 
-  const [user, subscriptionPlans, billingHistory, hilowSubscription] = await Promise.all([
+  const [resolvedParams, user, subscriptionPlans, billingHistory, hilowSubscription, upsellOffer] = await Promise.all([
+    searchParams,
     prisma.user.findUnique({
       where: { id: session.user.id },
       include: {
@@ -54,7 +61,9 @@ export default async function SuscripcionPage() {
       take: 5,
     }),
     getUserHilowSubscription(session.user.id),
+    getPersonalizedUpsellOffer(session.user.id),
   ])
+  const highlightedPlanSlug = resolvedParams?.plan || upsellOffer?.targetPlanSlug || null
 
   if (!user) {
     redirect("/login")
@@ -138,14 +147,14 @@ export default async function SuscripcionPage() {
             <div className="w-full border border-[var(--border-color)] shadow-[0_1px_2px_0_rgba(0,0,0,0.05)] p-[33px_25px] flex flex-col justify-center items-start gap-[5px]">
               <div className="flex items-center justify-between w-full">
                 <div className="flex items-center gap-4">
-                  <div className="w-[60px] h-[60px] bg-[var(--brand-color)] flex items-center justify-center">
+                  <div className="w-[60px] h-[60px] bg-[var(--brand-color)] flex items-center justify-center shrink-0">
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
                       width="24"
                       height="24"
                       viewBox="0 0 24 24"
                       fill="none"
-                      stroke="currentColor" style={{ color: "var(--text-primary)" }}
+                      stroke="#FFFFFF"
                       strokeWidth="3"
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -303,9 +312,19 @@ export default async function SuscripcionPage() {
               )}
             </div>
 
+            {/* Personalized Upsell Banner */}
+            {upsellOffer && !upsellOffer.isHighestTier && (
+              <div className="mt-10 w-full">
+                <PersonalizedUpsellBanner offer={upsellOffer} compact />
+              </div>
+            )}
+
             {/* Pricing Table */}
-            <div className="mt-[70px] w-full">
-              <SubscriptionPlansClient plans={transformedPlans} />
+            <div className="mt-12 w-full" id="plans">
+              <SubscriptionPlansClient
+                plans={transformedPlans}
+                highlightedPlanSlug={highlightedPlanSlug}
+              />
             </div>
 
             {/* Billing History */}

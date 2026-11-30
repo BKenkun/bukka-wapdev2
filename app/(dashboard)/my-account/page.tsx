@@ -3,11 +3,13 @@ import { SectionHeader } from "@/components/section-header"
 import { PlanCard } from "@/components/plan-card"
 import { OrderCard } from "@/components/order-card"
 import { InteractionCard } from "@/components/interaction-card"
+import { PersonalizedUpsellBanner } from "@/components/personalized-upsell-banner"
 import Image from "next/image"
 import Link from "next/link"
 import { EyeIcon } from "@/components/eye-icon"
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
+import { getPersonalizedUpsellOffer } from "@/lib/personalized-upsell"
 import { redirect } from "next/navigation"
 
 const ChatIcon = () => (
@@ -50,7 +52,7 @@ export default async function MiCuentaPage() {
   }
 
   // Fetch user data with stats
-  const [user, watchHistoryCount, performersViewed, unreadMessages, recentOrders, interactions, upgradePlans, recentVideos] = await Promise.all([
+  const [user, watchHistoryCount, performersViewed, unreadMessages, recentOrders, interactions, upgradePlans, recentVideos, upsellOffer] = await Promise.all([
     prisma.user.findUnique({
       where: { id: session.user.id },
       include: {
@@ -158,6 +160,8 @@ export default async function MiCuentaPage() {
       orderBy: { lastWatchedAt: "desc" },
       take: 6,
     }),
+    // Personalized automated upsell offer based on favorites, watch history, and plan tier
+    getPersonalizedUpsellOffer(session.user.id),
   ])
 
   if (!user) {
@@ -195,13 +199,13 @@ export default async function MiCuentaPage() {
       id: 1,
       title: "Topics Replied",
       count: postsWithReplies.toString().padStart(2, "0"),
-      href: `/foro/perfil/${session.user.id}`,
+      href: `/forum/perfil/${session.user.id}`,
     },
     {
       id: 2,
       title: "Forum Activity",
       count: totalForumActivity.toString().padStart(2, "0"),
-      href: `/foro/perfil/${session.user.id}`,
+      href: `/forum/perfil/${session.user.id}`,
     },
     {
       id: 3,
@@ -309,10 +313,16 @@ export default async function MiCuentaPage() {
 
           <div className="mt-8 flex flex-col items-center">
             {/* Current Plan Card */}
-            <div className="w-full max-w-[961px] border border-[rgba(229,231,235,0.43)] shadow-[0_1px_2px_0_rgba(0,0,0,0.05)] p-[33px_25px] flex flex-col justify-center items-start gap-[5px]">
+            <div
+              className="w-full max-w-[961px] p-[28px_24px] flex flex-col justify-center items-start gap-[5px]"
+              style={{
+                backgroundColor: "var(--surface-bg)",
+                border: "1px solid var(--border-color)",
+              }}
+            >
               <div className="flex items-center gap-4">
                 <div
-                  className="w-[60px] h-[60px] flex items-center justify-center"
+                  className="w-[60px] h-[60px] flex items-center justify-center shrink-0"
                   style={{ backgroundColor: "var(--accent-color)" }}
                 >
                   <svg
@@ -321,7 +331,7 @@ export default async function MiCuentaPage() {
                     height="24"
                     viewBox="0 0 24 24"
                     fill="none"
-                    stroke="white"
+                    stroke="#FFFFFF"
                     strokeWidth="3"
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -335,7 +345,7 @@ export default async function MiCuentaPage() {
               </div>
 
               <div className="ml-[76px] flex items-center gap-2">
-                <span className="bg-[var(--brand-color)] text-white text-[14px] font-medium px-3 py-1">
+                <span className="bg-[var(--brand-color)] text-white text-[13px] font-medium px-3 py-1">
                   {user.subscriptionEnd && new Date(user.subscriptionEnd) > new Date()
                     ? "Active"
                     : isFreeOrNoplan
@@ -344,43 +354,39 @@ export default async function MiCuentaPage() {
                 </span>
                 {user.subscriptionEnd && new Date(user.subscriptionEnd) > new Date() && (
                   <span className="font-montserrat text-[14px] font-normal leading-5" style={{ color: "var(--text-muted)" }}>
-                    * Auto-renews
+                    · Auto-renews
                   </span>
                 )}
               </div>
             </div>
 
-            {/* Promotional Banner */}
-            <div className="mt-[70px] w-full max-w-[961px] relative h-[300px]">
-              <Image
-                src="/images/banner.png"
-                alt="Special Offer - 50% off Diamond Plan"
-                fill
-                className="object-cover"
-              />
-            </div>
+            {/* Automated Personalized Upsell Banner */}
+            {upsellOffer && (
+              <div className="mt-10 w-full max-w-[961px]">
+                <PersonalizedUpsellBanner offer={upsellOffer} />
+              </div>
+            )}
 
             {/* Upgrade Plans */}
-            <div className="mt-[70px] w-full max-w-[961px]">
-              <h2 className="font-montserrat text-[22px] font-bold leading-[48px]" style={{ color: "var(--text-primary)" }}>
+            <div className="mt-12 w-full max-w-[961px]">
+              <h2 className="font-montserrat text-[22px] font-bold leading-snug" style={{ color: "var(--text-primary)" }}>
                 {isHighestPlan ? "Your current plan" : "Upgrade your plan"}
               </h2>
 
               {isHighestPlan ? (
-                <div className="mt-[30px] p-6 border border-cyan-500/30 bg-cyan-500/5 text-center">
-                  <div className="flex justify-center mb-4">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-cyan-400">
-                      <path d="M6 3h12l4 6-10 13L2 9z"/>
-                      <path d="M11 3 8 9l4 13 4-13-3-6"/>
-                      <path d="M2 9h20"/>
-                    </svg>
-                  </div>
-                  <p className="text-cyan-400 font-bold text-lg">You have the highest plan!</p>
-                  <p className="mt-2" style={{ color: "var(--text-muted)" }}>You have full access to all exclusive content.</p>
+                <div
+                  className="mt-6 p-6 text-center"
+                  style={{
+                    backgroundColor: "var(--surface-bg)",
+                    border: "1px solid var(--border-color)",
+                  }}
+                >
+                  <p className="font-bold text-lg" style={{ color: "var(--accent-color)" }}>You have the highest plan!</p>
+                  <p className="mt-2 text-sm" style={{ color: "var(--text-muted)" }}>You have full access to all exclusive content.</p>
                 </div>
               ) : transformedPlans.length > 0 ? (
                 <>
-                  <div className="mt-[30px] flex flex-col gap-[20px]">
+                  <div className="mt-6 flex flex-col gap-5">
                     {transformedPlans.map((plan) => (
                       <PlanCard
                         key={plan.slug}
@@ -388,6 +394,7 @@ export default async function MiCuentaPage() {
                         price={plan.price}
                         features={plan.features}
                         buttonText={plan.buttonText}
+                        href={`/my-account/subscription?plan=${plan.slug}`}
                       />
                     ))}
                   </div>

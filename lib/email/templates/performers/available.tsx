@@ -7,6 +7,7 @@ interface PerformerAvailableProps {
   performerName: string
   performerSlug: string
   profileImage?: string | null
+  isNewsletter?: boolean
 }
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://bukkakery.com"
@@ -16,6 +17,7 @@ export function PerformerAvailableTemplate({
   performerName,
   performerSlug,
   profileImage,
+  isNewsletter = false,
 }: PerformerAvailableProps) {
   const profileUrl = `${APP_URL}/performers/${performerSlug}`
   const greeting = subscriberName?.trim() ? `Hi ${subscriberName.trim()},` : "Hi there,"
@@ -44,8 +46,16 @@ export function PerformerAvailableTemplate({
 
       <EmailInfoBox variant="success">
         <Text style={infoText}>
-          You asked us to notify you as soon as <strong>{performerName}</strong>{" "}
-          became available. Explore their profile, photos, and latest releases now.
+          {isNewsletter ? (
+            <>
+              <strong>{performerName}</strong> has just joined the BUKKAKERY roster. Explore their profile, photo galleries, and latest scenes now.
+            </>
+          ) : (
+            <>
+              You asked us to notify you as soon as <strong>{performerName}</strong>{" "}
+              became available. Explore their profile, photos, and latest releases now.
+            </>
+          )}
         </Text>
       </EmailInfoBox>
 

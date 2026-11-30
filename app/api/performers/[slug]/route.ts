@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/auth"
-import { notifyPerformerSubscribers, releaseDuePerformers } from "@/lib/performer-release"
+import { releaseDuePerformers } from "@/lib/performer-release"
+import { broadcastPerformerRelease } from "@/lib/release-broadcast"
 import { isPerformerNew, isPerformerScheduled } from "@/lib/performer-status"
 import { releaseDueVideos } from "@/lib/video-release"
 import { getPublicVideoPoolWhere, isVideoNew, isVideoScheduled } from "@/lib/video-status"
@@ -108,9 +109,11 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       }
     }
 
-    // Trigger notifications if comingSoon changed from true to false
+    // Trigger full release broadcast (News, Forum, Notify Me, Newsletter) when unlocked
     if (existingPerformer.comingSoon && comingSoon === false) {
-      void notifyPerformerSubscribers(performer).catch(console.error)
+      void broadcastPerformerRelease(performer, {
+        authorUserId: session.user.id,
+      }).catch(console.error)
     }
 
     // Handle gallery photos if provided

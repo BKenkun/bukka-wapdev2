@@ -8,26 +8,30 @@ datasource db {
 }
 
 model ReferralCode {
-  id                String    @id @default(cuid())
-  code              String    @unique
-  performerId       String?
-  partnerName       String?
-  discountPercent   Decimal   @default(0) @db.Decimal(5, 2)
+  id                         String    @id @default(cuid())
+  code                       String    @unique
+  performerId                String?
+  partnerName                String?
+  discountPercent            Decimal   @default(0) @db.Decimal(5, 2)
   // % de comisión para el creador/partner, sobre el importe neto generado
-  commissionPercent Decimal   @default(0) @db.Decimal(5, 2)
-  label             String?
-  isActive        Boolean   @default(true)
-  maxUses         Int?
-  usedCount       Int       @default(0)
-  totalClicks     Int       @default(0)
-  totalRevenue    Decimal   @default(0) @db.Decimal(12, 2)
-  startDate       DateTime?
-  endDate         DateTime?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  commissionPercent          Decimal   @default(0) @db.Decimal(5, 2)
+  // Si se pausa o caduca la promo, decide si las suscripciones previas siguen generando comisión en renovaciones
+  continueRecurringOnDisable Boolean   @default(true)
+  label                      String?
+  isActive                   Boolean   @default(true)
+  maxUses                    Int?
+  usedCount                  Int       @default(0)
+  totalClicks                Int       @default(0)
+  totalRevenue               Decimal   @default(0) @db.Decimal(12, 2)
+  startDate                  DateTime?
+  endDate                    DateTime?
+  createdAt                  DateTime  @default(now())
+  updatedAt                  DateTime  @updatedAt
 
   performer     Performer?            @relation(fields: [performerId], references: [id], onDelete: Cascade)
   conversions   ReferralConversion[]
+  dailyStats    ReferralDailyStat[]
+  payouts       ReferralPayout[]
   orders        Order[]
   subscriptions SubscriptionHistory[]
 
@@ -36,17 +40,21 @@ model ReferralCode {
 }
 
 model ReferralConversion {
-  id                    String                 @id @default(cuid())
+  id                    String                   @id @default(cuid())
   referralCodeId        String
   type                  ReferralConversionType
+  status                ReferralConversionStatus @default(CONFIRMED)
+  isRenewal             Boolean                  @default(false)
   userId                String?
-  orderId               String?                @unique
-  subscriptionHistoryId String?                @unique
-  amount                Decimal                @db.Decimal(10, 2)
-  discountAmount        Decimal                @default(0) @db.Decimal(10, 2)
-  // Comisión devengada para el creador/partner en esta conversión
-  commissionAmount      Decimal                @default(0) @db.Decimal(10, 2)
-  createdAt             DateTime               @default(now())
+  orderId               String?                  @unique
+  subscriptionHistoryId String?                  @unique
+  amount                Decimal                  @db.Decimal(10, 2)
+  discountAmount        Decimal                  @default(0) @db.Decimal(10, 2)
+  // % aplicado y comisión devengada en el momento de la conversión
+  commissionPercent     Decimal                  @default(0) @db.Decimal(5, 2)
+  commissionAmount      Decimal                  @default(0) @db.Decimal(10, 2)
+  refundedAt            DateTime?
+  createdAt             DateTime                 @default(now())
 
   referralCode        ReferralCode         @relation(fields: [referralCodeId], references: [id], onDelete: Cascade)
   user                User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
@@ -55,7 +63,48 @@ model ReferralConversion {
 
   @@index([referralCodeId])
   @@index([userId])
+  @@index([status])
   @@index([createdAt])
+}
+
+model ReferralDailyStat {
+  id             String   @id @default(cuid())
+  referralCodeId String
+  date           DateTime @db.Date
+  clicks         Int      @default(0)
+
+  referralCode ReferralCode @relation(fields: [referralCodeId], references: [id], onDelete: Cascade)
+
+  @@unique([referralCodeId, date])
+  @@index([date])
+}
+
+model ReferralPayout {
+  id              String               @id @default(cuid())
+  performerId     String?
+  referralCodeId  String?
+  ownerName       String
+  amount          Decimal              @db.Decimal(10, 2)
+  status          ReferralPayoutStatus @default(REQUESTED)
+  paymentMethod   String?
+  paymentDetails  String?
+  reference       String?
+  rejectionReason String?
+  adminNotes      String?
+  requestedAt     DateTime             @default(now())
+  approvedAt      DateTime?
+  paidAt          DateTime?
+  rejectedAt      DateTime?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  performer    Performer?    @relation(fields: [performerId], references: [id], onDelete: SetNull)
+  referralCode ReferralCode? @relation(fields: [referralCodeId], references: [id], onDelete: SetNull)
+
+  @@index([performerId])
+  @@index([referralCodeId])
+  @@index([status])
+  @@index([requestedAt])
 }
 
 model Badge {
@@ -463,43 +512,68 @@ model Page {
 }
 
 model Performer {
-  id              String             @id @default(cuid())
-  slug            String             @unique
-  name            String
-  bio             String?
-  profileImage    String?
-  coverImage      String?
-  galleryImages   String[]
-  location        String? // e.g. "Los Angeles, California" or "Madrid, España"
-  videoCount      Int                @default(0)
-  verified        Boolean            @default(false)
-  comingSoon      Boolean            @default(false)
-  comingSoonDate  DateTime?
-  releasedAt      DateTime?
-  userId          String?            @unique
-  createdAt       DateTime           @default(now())
-  updatedAt       DateTime           @updatedAt
-  favorites       Favorite[]
-  User            User?              @relation(fields: [userId], references: [id])
-  PerformerPhoto  PerformerPhoto[]
-  products        ProductPerformer[]
-  VideoPerformer  VideoPerformer[]
-  PerformerNotify PerformerNotify[]
-  ReferralCode    ReferralCode[]
-  PerformerTag    PerformerTag[]
+  id                    String             @id @default(cuid())
+  slug                  String             @unique
+  name                  String
+  bio                   String?
+  profileImage          String?
+  coverImage            String?
+  galleryImages         String[]
+  location              String? // e.g. "Los Angeles, California" or "Madrid, España"
+  videoCount            Int                @default(0)
+  verified              Boolean            @default(false)
+  comingSoon            Boolean            @default(false)
+  comingSoonDate        DateTime?
+  releasedAt            DateTime?
+  userId                String?            @unique
+  // Portal aislado exclusivo para Dashboard de Creadoras (/creadoras)
+  portalEmail           String?            @unique
+  portalPassword        String?
+  portalActive          Boolean            @default(true)
+  portalPayoutMethod    String?
+  portalPayoutDetails   String?
+  portalInviteToken     String?            @unique
+  portalInviteExpiresAt DateTime?
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+  favorites             Favorite[]
+  User                  User?              @relation(fields: [userId], references: [id])
+  PerformerPhoto        PerformerPhoto[]
+  products              ProductPerformer[]
+  VideoPerformer        VideoPerformer[]
+  PerformerNotify       PerformerNotify[]
+  ReferralCode          ReferralCode[]
+  PerformerTag          PerformerTag[]
+  payouts               ReferralPayout[]
 }
 
 model PerformerPhoto {
-  id          String    @id @default(cuid())
+  id          String              @id @default(cuid())
   performerId String
   imageUrl    String
   caption     String?
-  order       Int       @default(0)
-  createdAt   DateTime  @default(now())
-  performer   Performer @relation(fields: [performerId], references: [id], onDelete: Cascade)
+  order       Int                 @default(0)
+  createdAt   DateTime            @default(now())
+  performer   Performer           @relation(fields: [performerId], references: [id], onDelete: Cascade)
   tags        PerformerPhotoTag[]
+  comments    PhotoComment[]
 
   @@index([performerId])
+}
+
+model PhotoComment {
+  id        String         @id @default(cuid())
+  photoId   String
+  authorId  String
+  content   String
+  likeCount Int            @default(0)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  photo     PerformerPhoto @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  user      User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([photoId])
+  @@index([authorId])
 }
 
 model PerformerPhotoTag {
@@ -720,13 +794,17 @@ model User {
   ccbillSubscriptionId                         String?
   epochMemberId                                String?
   easierpaySubscriptionId                      String?
+  activeReferralCodeId                         String?
   bio                                          String?
   forumSignature                               String?
   relationshipStatus                           RelationshipStatus?
   relationshipRole                             RelationshipRole?
+  communityRole                                String?
+  tenureBonusMonths                            Int                      @default(0)
   isAdmin                                      Boolean                  @default(false)
   adminRole                                    AdminRole?
   isPerformer                                  Boolean                  @default(false)
+  isVirtualProfile                             Boolean                  @default(false)
   isVerified                                   Boolean                  @default(false)
   isModerator                                  Boolean                  @default(false)
   ageVerified                                  Boolean                  @default(false)
@@ -743,6 +821,7 @@ model User {
   BlogPost                                     BlogPost[]
   Cart                                         Cart?
   Comment                                      Comment[]
+  PhotoComment                                 PhotoComment[]
   DirectMessage_DirectMessage_receiverIdToUser DirectMessage[]          @relation("DirectMessage_receiverIdToUser")
   DirectMessage_DirectMessage_senderIdToUser   DirectMessage[]          @relation("DirectMessage_senderIdToUser")
   favorites                                    Favorite[]
@@ -762,6 +841,9 @@ model User {
   PerformerNotify                              PerformerNotify[]
   VideoNotify                                  VideoNotify[]
   ContentReport                                ContentReport[]
+
+  @@index([activeReferralCodeId])
+  @@index([isVirtualProfile])
 }
 
 model UserBadge {
@@ -954,6 +1036,18 @@ enum CastingStatus {
 enum ReferralConversionType {
   SUBSCRIPTION
   SHOP_PURCHASE
+}
+
+enum ReferralConversionStatus {
+  CONFIRMED
+  REFUNDED
+}
+
+enum ReferralPayoutStatus {
+  REQUESTED
+  APPROVED
+  PAID
+  REJECTED
 }
 
 enum DiscountType {

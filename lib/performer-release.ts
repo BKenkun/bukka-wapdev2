@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma"
 import { createAdminNotification } from "@/lib/admin-notifications"
 import { sendTemplateEmail, PerformerAvailableTemplate } from "@/lib/email"
+import { broadcastPerformerRelease } from "@/lib/release-broadcast"
 
 const RELEASE_CHECK_THROTTLE_MS = 15_000
 
@@ -91,7 +92,10 @@ async function runDuePerformersRelease(awaitNotifications: boolean): Promise<Rel
       id: true,
       slug: true,
       name: true,
+      bio: true,
       profileImage: true,
+      coverImage: true,
+      location: true,
     },
   })
 
@@ -130,10 +134,11 @@ async function runDuePerformersRelease(awaitNotifications: boolean): Promise<Rel
     })
 
     if (awaitNotifications) {
-      notifiedEmails += await notifyPerformerSubscribers(performer)
+      const broadcastResult = await broadcastPerformerRelease(performer)
+      notifiedEmails += broadcastResult.notifyMeEmails + broadcastResult.newsletterEmails
     } else {
-      void notifyPerformerSubscribers(performer).catch((err) => {
-        console.error(`Background notification error for ${performer.slug}:`, err)
+      void broadcastPerformerRelease(performer).catch((err) => {
+        console.error(`Background performer release broadcast error for ${performer.slug}:`, err)
       })
     }
   }

@@ -24,6 +24,7 @@ interface TransformedPlan {
 
 interface SubscriptionPlansClientProps {
   plans: TransformedPlan[]
+  highlightedPlanSlug?: string | null
 }
 
 function parsePrice(price: string): number {
@@ -32,7 +33,10 @@ function parsePrice(price: string): number {
   return Number(match[0].replace(",", "."))
 }
 
-export function SubscriptionPlansClient({ plans }: SubscriptionPlansClientProps) {
+export function SubscriptionPlansClient({
+  plans,
+  highlightedPlanSlug = null,
+}: SubscriptionPlansClientProps) {
   const router = useRouter()
   const [subscribingPlanId, setSubscribingPlanId] = useState<string | null>(null)
   const [appliedReferral, setAppliedReferral] = useState<AppliedReferral | null>(null)
@@ -106,6 +110,7 @@ export function SubscriptionPlansClient({ plans }: SubscriptionPlansClientProps)
             features={plan.features}
             buttonText={plan.buttonText}
             isCurrentPlan={plan.isCurrentPlan}
+            isRecommended={!plan.isCurrentPlan && highlightedPlanSlug === plan.slug}
             planId={plan.id}
             onSubscribe={handleSubscribe}
             subscribing={subscribingPlanId === plan.id}

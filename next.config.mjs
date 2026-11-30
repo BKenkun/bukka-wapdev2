@@ -7,6 +7,8 @@ const nextConfig = {
       { source: '/tienda/:path*', destination: '/shop/:path*', permanent: true },
       { source: '/blog', destination: '/news', permanent: true },
       { source: '/blog/:path*', destination: '/news/:path*', permanent: true },
+      { source: '/admin/blog', destination: '/admin/news', permanent: true },
+      { source: '/admin/blog/:path*', destination: '/admin/news/:path*', permanent: true },
       { source: '/foro', destination: '/forum', permanent: true },
       { source: '/foro/:path*', destination: '/forum/:path*', permanent: true },
       { source: '/modelos', destination: '/performers', permanent: true },

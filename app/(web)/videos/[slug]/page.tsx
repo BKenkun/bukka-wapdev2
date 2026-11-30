@@ -6,6 +6,7 @@ import { auth } from "@/auth"
 import { ProductSidebar } from "@/components/product-sidebar"
 import { VideoActionButtons } from "@/components/video-action-buttons"
 import { VideoDetailLayout } from "@/components/video-detail-layout"
+import type { GalleryLightboxItem } from "@/components/interactive-gallery-lightbox"
 import { MuxVideoPlayer } from "@/components/mux-video-player"
 import { VideoPlayer } from "@/components/video-player"
 import { getVideoAccessSettings } from "@/lib/get-video-access-settings"
@@ -22,6 +23,8 @@ import {
   getVideosForSystemCollection,
   getVideoCountForSystemCollection,
 } from "@/lib/system-collections"
+import { ensureDbSchemaSynced } from "@/lib/db-schema-sync"
+import { COMMUNITY_AUTHOR_SELECT, serializeCommunityAuthor } from "@/lib/community-author"
 import type { Metadata } from "next"
 
 interface PageProps {
@@ -436,6 +439,7 @@ async function SystemCollectionPage({
 
 // Video Detail Page Component
 async function VideoDetailPage({ slug }: { slug: string }) {
+  await ensureDbSchemaSynced()
   await releaseDueVideos()
 
   const video = await prisma.video.findUnique({
@@ -453,6 +457,56 @@ async function VideoDetailPage({ slug }: { slug: string }) {
               name: true,
               profileImage: true,
               verified: true,
+              galleryImages: true,
+              PerformerPhoto: {
+                orderBy: { order: "asc" },
+                select: {
+                  id: true,
+                  imageUrl: true,
+                  caption: true,
+                  _count: { select: { comments: true } },
+                },
+              },
+              VideoPerformer: {
+                where: { video: getPublicVideoPoolWhere(new Date()) },
+                orderBy: { video: { releaseDate: "desc" } },
+                take: 12,
+                include: {
+                  video: {
+                    select: {
+                      id: true,
+                      slug: true,
+                      title: true,
+                      status: true,
+                      releaseDate: true,
+                      viewCount: true,
+                      gallery: {
+                        orderBy: { order: "asc" },
+                        select: {
+                          id: true,
+                          url: true,
+                          order: true,
+                        },
+                      },
+                      performers: {
+                        include: {
+                          performer: {
+                            select: {
+                              id: true,
+                              slug: true,
+                              name: true,
+                              verified: true,
+                            },
+                          },
+                        },
+                      },
+                      _count: {
+                        select: { comments: true, favorites: true },
+                      },
+                    },
+                  },
+                },
+              },
             },
           },
         },
@@ -505,26 +559,12 @@ async function VideoDetailPage({ slug }: { slug: string }) {
         where: { parentId: null },
         include: {
           user: {
-            select: {
-              id: true,
-              name: true,
-              image: true,
-              SubscriptionPlan: {
-                select: {
-                  slug: true,
-                  name: true,
-                },
-              },
-            },
+            select: COMMUNITY_AUTHOR_SELECT,
           },
           other_Comment: {
             include: {
               user: {
-                select: {
-                  id: true,
-                  name: true,
-                  image: true,
-                },
+                select: COMMUNITY_AUTHOR_SELECT,
               },
             },
             orderBy: { createdAt: "asc" },
@@ -716,41 +756,153 @@ async function VideoDetailPage({ slug }: { slug: string }) {
       price: Number(vp.product.price),
     }))
 
-  const galleryImages = video.gallery.map((g) => ({
-    src: g.url,
-    alt: video.title,
-  }))
-
   const performersList = video.performers.map(({ performer }) => ({
     id: performer.id,
     slug: performer.slug,
     name: performer.name,
+    verified: performer.verified || false,
   }))
+
+  const videoGalleryContext = {
+    id: video.id,
+    slug: video.slug,
+    title: video.title,
+    viewCount: video.viewCount + 1,
+    favoriteCount: video._count.favorites,
+    commentCount: video._count.comments,
+  }
+
+  const seenGalleryUrls = new Set<string>()
+  const galleryItems: GalleryLightboxItem[] = []
+
+  // 1. Video's own scene gallery photos
+  for (let i = 0; i < video.gallery.length; i++) {
+    const g = video.gallery[i]
+    if (!g.url || seenGalleryUrls.has(g.url)) continue
+    seenGalleryUrls.add(g.url)
+    galleryItems.push({
+      id: g.id,
+      imageUrl: g.url,
+      alt: `${video.title} — photo ${i + 1}`,
+      source: "video",
+      performers: performersList,
+      video: videoGalleryContext,
+      commentCount: video._count.comments,
+    })
+  }
+
+  // 2. Starring performer(s)' OTHER published videos' galleries (each linked directly to its own video!)
+  for (const { performer } of video.performers) {
+    const fallbackPerformerRef = {
+      id: performer.id,
+      slug: performer.slug,
+      name: performer.name,
+      verified: performer.verified || false,
+    }
+
+    for (const vp of performer.VideoPerformer) {
+      const otherVideo = vp.video
+      if (!otherVideo || otherVideo.id === video.id) continue
+      if (isVideoScheduled(otherVideo, nowMs)) continue
+      if (!otherVideo.gallery || otherVideo.gallery.length === 0) continue
+
+      const otherPerformers =
+        otherVideo.performers.length > 0
+          ? otherVideo.performers.map((p) => ({
+              id: p.performer.id,
+              slug: p.performer.slug,
+              name: p.performer.name,
+              verified: p.performer.verified || false,
+            }))
+          : [fallbackPerformerRef]
+
+      const otherVideoContext = {
+        id: otherVideo.id,
+        slug: otherVideo.slug,
+        title: otherVideo.title,
+        viewCount: otherVideo.viewCount,
+        favoriteCount: otherVideo._count.favorites,
+        commentCount: otherVideo._count.comments,
+      }
+
+      for (let i = 0; i < otherVideo.gallery.length; i++) {
+        const g = otherVideo.gallery[i]
+        if (!g.url || seenGalleryUrls.has(g.url)) continue
+        seenGalleryUrls.add(g.url)
+        galleryItems.push({
+          id: `ov-${g.id}`,
+          imageUrl: g.url,
+          alt: `${otherVideo.title} — ${performer.name} (${i + 1})`,
+          source: "video",
+          performerPhotoId: null,
+          performers: otherPerformers,
+          video: otherVideoContext,
+          commentCount: otherVideo._count.comments,
+        })
+      }
+    }
+  }
+
+  // 3. Starring performer(s)' standalone portfolio photos (deduplicated)
+  for (const { performer } of video.performers) {
+    const performerRef = {
+      id: performer.id,
+      slug: performer.slug,
+      name: performer.name,
+      verified: performer.verified || false,
+    }
+    if (performer.PerformerPhoto.length > 0) {
+      for (let i = 0; i < performer.PerformerPhoto.length; i++) {
+        const p = performer.PerformerPhoto[i]
+        if (!p.imageUrl || seenGalleryUrls.has(p.imageUrl)) continue
+        seenGalleryUrls.add(p.imageUrl)
+        galleryItems.push({
+          id: `perf-${p.id}`,
+          imageUrl: p.imageUrl,
+          alt: p.caption || `${performer.name} — photo ${i + 1}`,
+          caption: p.caption,
+          source: "performer",
+          performerPhotoId: p.id,
+          performers: [performerRef],
+          video: null,
+          commentCount: p._count.comments,
+        })
+      }
+    } else if (performer.galleryImages && performer.galleryImages.length > 0) {
+      for (let i = 0; i < performer.galleryImages.length; i++) {
+        const url = performer.galleryImages[i]
+        if (!url || seenGalleryUrls.has(url)) continue
+        seenGalleryUrls.add(url)
+        galleryItems.push({
+          id: `perf-${performer.id}-${i}`,
+          imageUrl: url,
+          alt: `${performer.name} — photo ${i + 1}`,
+          source: "performer",
+          performerPhotoId: null,
+          performers: [performerRef],
+          video: null,
+          commentCount: 0,
+        })
+      }
+    }
+  }
 
   const tagsList = video.tags.map((t) => t.tag.name)
   const categoryIds = video.categories.map((c) => c.category.id)
 
+  const commentsNow = new Date()
   const commentsList = video.comments.map((comment) => ({
     id: comment.id,
     content: comment.content,
     likeCount: comment.likeCount,
     createdAt: comment.createdAt.toISOString(),
-    author: {
-      id: comment.user.id,
-      name: comment.user.name || "Usuario",
-      image: comment.user.image,
-      plan: comment.user.SubscriptionPlan,
-    },
+    author: serializeCommunityAuthor(comment.user, commentsNow),
     replies: comment.other_Comment.map((reply) => ({
       id: reply.id,
       content: reply.content,
       likeCount: reply.likeCount,
       createdAt: reply.createdAt.toISOString(),
-      author: {
-        id: reply.user.id,
-        name: reply.user.name || "Usuario",
-        image: reply.user.image,
-      },
+      author: serializeCommunityAuthor(reply.user, commentsNow),
     })),
   }))
 
@@ -998,7 +1150,7 @@ async function VideoDetailPage({ slug }: { slug: string }) {
           {/* Gallery/Comments Tabs + Related Videos - inside same px section like dev_test2 */}
           <section className="mt-8">
             <VideoDetailLayout
-              galleryImages={galleryImages}
+              galleryItems={galleryItems}
               videoId={video.id}
               videoSlug={video.slug}
               comments={commentsList}

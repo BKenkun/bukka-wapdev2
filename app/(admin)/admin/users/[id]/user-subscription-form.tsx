@@ -32,7 +32,7 @@ type AdminRole =
 
 const ADMIN_ROLES: { value: AdminRole; label: string; description: string }[] = [
   { value: "GLOBAL_ADMIN", label: "Admin Global", description: "Acceso completo a todas las secciones" },
-  { value: "CONTENT_EDITOR", label: "Editor de Contenido", description: "Videos, Actrices, Blog, CMS" },
+  { value: "CONTENT_EDITOR", label: "Editor de Contenido", description: "Videos, Actrices, News, CMS" },
   { value: "ECOMMERCE_MANAGER", label: "Gestor E-commerce", description: "Productos, Categorías, Pedidos" },
   { value: "FINANCE_MANAGER", label: "Gestor Financiero", description: "Suscripciones, Códigos Promo" },
   { value: "COMMUNITY_MODERATOR", label: "Moderador", description: "Usuarios, Foro, Casting" },

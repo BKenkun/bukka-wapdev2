@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/auth"
+import { broadcastProductRelease } from "@/lib/release-broadcast"
 
 // POST - Crear producto (admin only)
 export async function POST(request: NextRequest) {
@@ -115,6 +116,28 @@ export async function POST(request: NextRequest) {
         ProductToCategory: { include: { ShopCategory: true } },
       },
     })
+
+    if (product.status === "ACTIVE") {
+      const performerNames =
+        product.performers.map((p) => p.performer.name).join(" & ") || null
+      const categoryName = product.ProductToCategory[0]?.ShopCategory.name || null
+
+      void broadcastProductRelease(
+        {
+          id: product.id,
+          slug: product.slug,
+          name: product.name,
+          description: product.description,
+          price: product.price,
+          imageUrl: product.images[0] || null,
+          categoryName,
+          performerNames,
+        },
+        { authorUserId: session.user.id }
+      ).catch((err) => {
+        console.error(`Error broadcasting new product ${product.slug}:`, err)
+      })
+    }
 
     return NextResponse.json(product, { status: 201 })
   } catch (error) {

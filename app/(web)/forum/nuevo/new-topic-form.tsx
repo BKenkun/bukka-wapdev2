@@ -2,6 +2,24 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
+import {
+  AlertCircle,
+  AlignLeft,
+  ArrowLeft,
+  BarChart3,
+  ChevronDown,
+  Folder,
+  Info,
+  Loader2,
+  Plus,
+  Send,
+  Type,
+  X,
+} from "lucide-react"
+import { ForumRichTextEditor } from "@/components/forum/forum-rich-text-editor"
+import { UserBadgeStrip } from "@/components/user-badge-strip"
+import { stripForumHtmlToText } from "@/lib/forum-rich-text"
+import type { CommunityAuthor } from "@/lib/user-badges"
 
 interface Category {
   id: string
@@ -13,9 +31,10 @@ interface Category {
 interface NewTopicFormProps {
   categories: Category[]
   userName: string
+  author?: CommunityAuthor | null
 }
 
-export function NewTopicForm({ categories, userName }: NewTopicFormProps) {
+export function NewTopicForm({ categories, userName, author }: NewTopicFormProps) {
   const router = useRouter()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -29,7 +48,8 @@ export function NewTopicForm({ categories, userName }: NewTopicFormProps) {
   const [pollOptions, setPollOptions] = useState<string[]>(["", ""])
   const [pollMultiple, setPollMultiple] = useState(false)
 
-  const displayName = userName || "User"
+  const displayName = author?.name || userName || "Member"
+  const plainTextLength = stripForumHtmlToText(formData.content).length
 
   const updatePollOption = (index: number, value: string) => {
     setPollOptions((prev) => prev.map((opt, i) => (i === index ? value : opt)))
@@ -47,16 +67,34 @@ export function NewTopicForm({ categories, userName }: NewTopicFormProps) {
     e.preventDefault()
     setError(null)
 
-    if (!formData.title.trim()) { setError("Title is required"); return }
-    if (formData.title.length < 5) { setError("Title must be at least 5 characters"); return }
-    if (!formData.content.trim()) { setError("Content is required"); return }
-    if (formData.content.length < 20) { setError("Content must be at least 20 characters"); return }
-    if (!formData.categoryId) { setError("You must select a category"); return }
+    if (!formData.title.trim()) {
+      setError("Title is required")
+      return
+    }
+    if (formData.title.trim().length < 5) {
+      setError("Title must be at least 5 characters")
+      return
+    }
+    if (plainTextLength === 0) {
+      setError("Content is required")
+      return
+    }
+    if (plainTextLength < 20) {
+      setError("Content must be at least 20 characters")
+      return
+    }
+    if (!formData.categoryId) {
+      setError("You must select a category")
+      return
+    }
 
     let poll: { question: string; options: string[]; multiple: boolean } | undefined
     if (showPoll && pollQuestion.trim()) {
       const validOptions = pollOptions.map((o) => o.trim()).filter((o) => o.length > 0)
-      if (validOptions.length < 2) { setError("A poll needs at least 2 options"); return }
+      if (validOptions.length < 2) {
+        setError("A poll needs at least 2 options")
+        return
+      }
       poll = { question: pollQuestion.trim(), options: validOptions, multiple: pollMultiple }
     }
 
@@ -67,7 +105,10 @@ export function NewTopicForm({ categories, userName }: NewTopicFormProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(poll ? { ...formData, poll } : formData),
       })
-      if (!response.ok) { const data = await response.json(); throw new Error(data.error || "Error creating topic") }
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}))
+        throw new Error(data.error || "Error creating topic")
+      }
       const post = await response.json()
       router.push(`/forum/${post.id}`)
     } catch (err) {
@@ -78,124 +119,167 @@ export function NewTopicForm({ categories, userName }: NewTopicFormProps) {
 
   const selectedCategory = categories.find((c) => c.id === formData.categoryId)
 
+  const inputStyle = {
+    backgroundColor: "var(--form-input-bg, var(--global-bg))",
+    border: "1px solid var(--form-input-border, var(--border-color))",
+    color: "var(--form-input-text, var(--text-primary))",
+  }
+
   return (
     <form onSubmit={handleSubmit}>
-      {/* User Info Header */}
-      <div className="p-6" style={{ borderBottom: "1px solid var(--border-color)" }}>
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 flex items-center justify-center" style={{ backgroundColor: "color-mix(in srgb, var(--accent-color) 20%, transparent)" }}>
-            <span className="font-montserrat font-semibold text-lg" style={{ color: "var(--accent-color)" }}>
-              {displayName.charAt(0).toUpperCase()}
-            </span>
-          </div>
-          <div>
-            <p className="font-montserrat text-[14px] font-medium" style={{ color: "var(--text-primary)" }}>Posting as</p>
-            <p className="font-montserrat text-[16px] font-semibold" style={{ color: "var(--accent-color)" }}>{displayName}</p>
-          </div>
+      {/* User Info Header — avatar-free badge identity */}
+      <div className="p-5 md:p-6" style={{ borderBottom: "1px solid var(--border-color)" }}>
+        <p
+          className="font-montserrat text-[11px] font-semibold uppercase tracking-[0.12em] mb-1.5"
+          style={{ color: "var(--text-muted)" }}
+        >
+          Posting as
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className="font-montserrat text-[15px] font-bold"
+            style={{
+              color: author?.isPerformer ? "var(--brand-color)" : "var(--text-primary)",
+            }}
+          >
+            {displayName}
+          </span>
+          {author && (
+            <UserBadgeStrip
+              badges={author.badges}
+              size="sm"
+              interactive={false}
+              showLeadingDot={true}
+            />
+          )}
         </div>
       </div>
 
       {/* Form Content */}
-      <div className="p-6 space-y-6">
+      <div className="p-5 md:p-6 space-y-6">
         {error && (
-          <div className="px-4 py-3 font-montserrat text-sm flex items-center gap-3" style={{ backgroundColor: "color-mix(in srgb, var(--error-color) 20%, transparent)", border: "1px solid var(--error-color)", color: "var(--error-color)" }}>
-            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <circle cx="12" cy="12" r="10"></circle>
-              <line x1="12" y1="8" x2="12" y2="12"></line>
-              <line x1="12" y1="16" x2="12.01" y2="16"></line>
-            </svg>
-            {error}
+          <div
+            className="px-4 py-3 font-montserrat text-sm flex items-center gap-2.5"
+            style={{
+              backgroundColor: "color-mix(in srgb, var(--error-color) 12%, transparent)",
+              border: "1px solid var(--error-color)",
+              color: "var(--error-color)",
+            }}
+          >
+            <AlertCircle className="w-4 h-4 flex-shrink-0" />
+            <span>{error}</span>
           </div>
         )}
 
         {/* Category */}
         <div>
-          <label className="flex items-center gap-2 font-montserrat text-[14px] font-medium mb-3" style={{ color: "var(--text-primary)" }}>
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent-color)" strokeWidth="2">
-              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-            </svg>
+          <label
+            className="flex items-center gap-2 font-montserrat text-[12px] font-bold uppercase tracking-[0.1em] mb-3"
+            style={{ color: "var(--text-primary)" }}
+          >
+            <Folder className="w-4 h-4" style={{ color: "var(--brand-color)" }} />
             Category
           </label>
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-            {categories.map((category) => (
-              <button
-                key={category.id}
-                type="button"
-                onClick={() => setFormData({ ...formData, categoryId: category.id })}
-                disabled={isSubmitting}
-                className="p-3 text-left transition-all"
-                style={{
-                  border: formData.categoryId === category.id ? "1px solid var(--accent-color)" : "1px solid var(--border-color)",
-                  backgroundColor: formData.categoryId === category.id ? "color-mix(in srgb, var(--accent-color) 10%, transparent)" : "var(--global-bg)",
-                }}
-              >
-                <span className="font-montserrat text-[14px] font-medium" style={{ color: formData.categoryId === category.id ? "var(--accent-color)" : "var(--text-primary)" }}>
-                  {category.name}
-                </span>
-              </button>
-            ))}
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            {categories.map((category) => {
+              const isSelected = formData.categoryId === category.id
+              return (
+                <button
+                  key={category.id}
+                  type="button"
+                  onClick={() => setFormData({ ...formData, categoryId: category.id })}
+                  disabled={isSubmitting}
+                  className="px-3.5 py-2.5 text-left transition-colors cursor-pointer"
+                  style={{
+                    border: isSelected
+                      ? "1px solid var(--brand-color)"
+                      : "1px solid var(--border-color)",
+                    backgroundColor: isSelected
+                      ? "color-mix(in srgb, var(--brand-color) 10%, transparent)"
+                      : "var(--global-bg)",
+                  }}
+                >
+                  <span
+                    className="font-montserrat text-[13px] font-semibold"
+                    style={{
+                      color: isSelected ? "var(--brand-color)" : "var(--text-primary)",
+                    }}
+                  >
+                    {category.name}
+                  </span>
+                </button>
+              )
+            })}
           </div>
           {selectedCategory?.description && (
-            <p className="mt-3 text-sm font-montserrat flex items-start gap-2" style={{ color: "var(--text-muted)" }}>
-              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="mt-0.5 flex-shrink-0">
-                <circle cx="12" cy="12" r="10"></circle>
-                <line x1="12" y1="16" x2="12" y2="12"></line>
-                <line x1="12" y1="8" x2="12.01" y2="8"></line>
-              </svg>
-              {selectedCategory.description}
+            <p
+              className="mt-2.5 text-xs font-montserrat flex items-start gap-2"
+              style={{ color: "var(--text-muted)" }}
+            >
+              <Info className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" />
+              <span>{selectedCategory.description}</span>
             </p>
           )}
         </div>
 
         {/* Title */}
         <div>
-          <label className="flex items-center gap-2 font-montserrat text-[14px] font-medium mb-3" style={{ color: "var(--text-primary)" }}>
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent-color)" strokeWidth="2">
-              <polyline points="4 7 4 4 20 4 20 7"></polyline>
-              <line x1="9" y1="20" x2="15" y2="20"></line>
-              <line x1="12" y1="4" x2="12" y2="20"></line>
-            </svg>
+          <label
+            htmlFor="topic-title"
+            className="flex items-center gap-2 font-montserrat text-[12px] font-bold uppercase tracking-[0.1em] mb-2.5"
+            style={{ color: "var(--text-primary)" }}
+          >
+            <Type className="w-4 h-4" style={{ color: "var(--brand-color)" }} />
             Topic Title
           </label>
           <input
+            id="topic-title"
             type="text"
             value={formData.title}
             onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-            placeholder="Write a descriptive title..."
-            className="w-full px-4 py-3 font-montserrat text-[16px] focus:outline-none transition-colors"
-            style={{ backgroundColor: "var(--global-bg)", border: "1px solid var(--border-color)", color: "var(--text-primary)" }}
+            placeholder="Write a clear, descriptive title..."
+            className="w-full px-4 py-3 font-montserrat text-[15px] focus:outline-none transition-colors"
+            style={inputStyle}
             disabled={isSubmitting}
             maxLength={200}
           />
-          <div className="mt-2 flex items-center justify-between">
-            <p className="text-xs font-montserrat" style={{ color: "var(--text-muted)" }}>Minimum 5 characters</p>
-            <p className="text-xs font-montserrat" style={{ color: formData.title.length > 180 ? "var(--warning-color)" : "var(--text-muted)" }}>{formData.title.length}/200</p>
+          <div className="mt-1.5 flex items-center justify-between font-montserrat text-xs tabular-nums">
+            <span style={{ color: "var(--text-muted)" }}>Minimum 5 characters</span>
+            <span
+              style={{
+                color: formData.title.length > 180 ? "var(--warning-color)" : "var(--text-muted)",
+              }}
+            >
+              {formData.title.length}/200
+            </span>
           </div>
         </div>
 
-        {/* Content */}
+        {/* Content — Full Rich Text Editor */}
         <div>
-          <label className="flex items-center gap-2 font-montserrat text-[14px] font-medium mb-3" style={{ color: "var(--text-primary)" }}>
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent-color)" strokeWidth="2">
-              <line x1="17" y1="10" x2="3" y2="10"></line>
-              <line x1="21" y1="6" x2="3" y2="6"></line>
-              <line x1="21" y1="14" x2="3" y2="14"></line>
-              <line x1="17" y1="18" x2="3" y2="18"></line>
-            </svg>
+          <label
+            className="flex items-center gap-2 font-montserrat text-[12px] font-bold uppercase tracking-[0.1em] mb-2.5"
+            style={{ color: "var(--text-primary)" }}
+          >
+            <AlignLeft className="w-4 h-4" style={{ color: "var(--brand-color)" }} />
             Content
           </label>
-          <textarea
-            value={formData.content}
-            onChange={(e) => setFormData({ ...formData, content: e.target.value })}
-            placeholder="Write your topic content. Be clear and detailed for better replies..."
-            rows={10}
-            className="w-full px-4 py-3 font-montserrat text-[16px] focus:outline-none resize-none transition-colors"
-            style={{ backgroundColor: "var(--global-bg)", border: "1px solid var(--border-color)", color: "var(--text-primary)" }}
+          <ForumRichTextEditor
+            content={formData.content}
+            onChange={(html) => setFormData((prev) => ({ ...prev, content: html }))}
+            placeholder="Write your topic content. Use headings, colors, lists, quotes, and links for a clear post..."
             disabled={isSubmitting}
           />
-          <div className="mt-2 flex items-center justify-between">
-            <p className="text-xs font-montserrat" style={{ color: "var(--text-muted)" }}>Minimum 20 characters</p>
-            <p className="text-xs font-montserrat" style={{ color: formData.content.length >= 20 ? "var(--success-color)" : "var(--text-muted)" }}>{formData.content.length} characters</p>
+          <div className="mt-1.5 flex items-center justify-between font-montserrat text-xs tabular-nums">
+            <span style={{ color: "var(--text-muted)" }}>Minimum 20 characters</span>
+            <span
+              style={{
+                color:
+                  plainTextLength >= 20 ? "var(--success-color)" : "var(--text-muted)",
+              }}
+            >
+              {plainTextLength} characters
+            </span>
           </div>
         </div>
 
@@ -205,53 +289,61 @@ export function NewTopicForm({ categories, userName }: NewTopicFormProps) {
             type="button"
             onClick={() => setShowPoll(!showPoll)}
             disabled={isSubmitting}
-            className="w-full px-4 py-3 flex items-center justify-between font-montserrat text-[14px] font-medium transition-colors"
-            style={{ color: "var(--text-primary)", backgroundColor: showPoll ? "color-mix(in srgb, var(--accent-color) 10%, transparent)" : "transparent" }}
+            className="w-full px-4 py-3 flex items-center justify-between font-montserrat text-[13px] font-semibold transition-colors cursor-pointer"
+            style={{
+              color: "var(--text-primary)",
+              backgroundColor: showPoll
+                ? "color-mix(in srgb, var(--brand-color) 8%, transparent)"
+                : "transparent",
+            }}
           >
             <span className="flex items-center gap-2">
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent-color)" strokeWidth="2">
-                <line x1="18" y1="20" x2="18" y2="10"></line>
-                <line x1="12" y1="20" x2="12" y2="4"></line>
-                <line x1="6" y1="20" x2="6" y2="14"></line>
-              </svg>
+              <BarChart3 className="w-4 h-4" style={{ color: "var(--brand-color)" }} />
               Add a poll
-              <span className="text-xs font-normal" style={{ color: "var(--text-muted)" }}>(optional)</span>
+              <span className="text-xs font-normal" style={{ color: "var(--text-muted)" }}>
+                (optional)
+              </span>
             </span>
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              className="transition-transform"
-              style={{ transform: showPoll ? "rotate(180deg)" : "rotate(0deg)" }}
-            >
-              <polyline points="6 9 12 15 18 9"></polyline>
-            </svg>
+            <ChevronDown
+              className="w-4 h-4 transition-transform"
+              style={{
+                color: "var(--text-muted)",
+                transform: showPoll ? "rotate(180deg)" : "rotate(0deg)",
+              }}
+            />
           </button>
 
           {showPoll && (
-            <div className="p-4 space-y-4" style={{ borderTop: "1px solid var(--border-color)" }}>
+            <div
+              className="p-4 space-y-4"
+              style={{ borderTop: "1px solid var(--border-color)" }}
+            >
               <div>
-                <label className="block font-montserrat text-[14px] font-medium mb-2" style={{ color: "var(--text-primary)" }}>
+                <label
+                  htmlFor="poll-question"
+                  className="block font-montserrat text-[13px] font-semibold mb-2"
+                  style={{ color: "var(--text-primary)" }}
+                >
                   Poll question
                 </label>
                 <input
+                  id="poll-question"
                   type="text"
                   value={pollQuestion}
                   onChange={(e) => setPollQuestion(e.target.value)}
                   placeholder="Ask a question..."
-                  className="w-full px-4 py-3 font-montserrat text-[16px] focus:outline-none transition-colors"
-                  style={{ backgroundColor: "var(--global-bg)", border: "1px solid var(--border-color)", color: "var(--text-primary)" }}
+                  className="w-full px-4 py-2.5 font-montserrat text-[14px] focus:outline-none transition-colors"
+                  style={inputStyle}
                   disabled={isSubmitting}
                   maxLength={200}
                 />
               </div>
 
               <div>
-                <label className="block font-montserrat text-[14px] font-medium mb-2" style={{ color: "var(--text-primary)" }}>
+                <label
+                  className="block font-montserrat text-[13px] font-semibold mb-2"
+                  style={{ color: "var(--text-primary)" }}
+                >
                   Options
                 </label>
                 <div className="space-y-2">
@@ -263,7 +355,7 @@ export function NewTopicForm({ categories, userName }: NewTopicFormProps) {
                         onChange={(e) => updatePollOption(index, e.target.value)}
                         placeholder={`Option ${index + 1}`}
                         className="flex-1 px-4 py-2.5 font-montserrat text-[14px] focus:outline-none transition-colors"
-                        style={{ backgroundColor: "var(--global-bg)", border: "1px solid var(--border-color)", color: "var(--text-primary)" }}
+                        style={inputStyle}
                         disabled={isSubmitting}
                         maxLength={100}
                       />
@@ -272,14 +364,11 @@ export function NewTopicForm({ categories, userName }: NewTopicFormProps) {
                           type="button"
                           onClick={() => removePollOption(index)}
                           disabled={isSubmitting}
-                          className="p-2 transition-colors"
+                          className="p-2 transition-opacity hover:opacity-75 cursor-pointer"
                           style={{ color: "var(--text-muted)" }}
                           aria-label={`Remove option ${index + 1}`}
                         >
-                          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <line x1="18" y1="6" x2="6" y2="18"></line>
-                            <line x1="6" y1="6" x2="18" y2="18"></line>
-                          </svg>
+                          <X className="w-4 h-4" />
                         </button>
                       )}
                     </div>
@@ -290,26 +379,26 @@ export function NewTopicForm({ categories, userName }: NewTopicFormProps) {
                     type="button"
                     onClick={addPollOption}
                     disabled={isSubmitting}
-                    className="mt-2 flex items-center gap-2 font-montserrat text-[13px] font-medium transition-colors"
-                    style={{ color: "var(--accent-color)" }}
+                    className="mt-2.5 inline-flex items-center gap-1.5 font-montserrat text-[13px] font-semibold hover:opacity-75 transition-opacity cursor-pointer"
+                    style={{ color: "var(--brand-color)" }}
                   >
-                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <line x1="12" y1="5" x2="12" y2="19"></line>
-                      <line x1="5" y1="12" x2="19" y2="12"></line>
-                    </svg>
+                    <Plus className="w-3.5 h-3.5" />
                     Add option
                   </button>
                 )}
               </div>
 
-              <label className="flex items-center gap-2 font-montserrat text-[14px] cursor-pointer" style={{ color: "var(--text-primary)" }}>
+              <label
+                className="flex items-center gap-2 font-montserrat text-[13px] cursor-pointer"
+                style={{ color: "var(--text-primary)" }}
+              >
                 <input
                   type="checkbox"
                   checked={pollMultiple}
                   onChange={(e) => setPollMultiple(e.target.checked)}
                   disabled={isSubmitting}
                   className="w-4 h-4"
-                  style={{ accentColor: "var(--accent-color)" }}
+                  style={{ accentColor: "var(--brand-color)" }}
                 />
                 Allow multiple answers
               </label>
@@ -319,40 +408,36 @@ export function NewTopicForm({ categories, userName }: NewTopicFormProps) {
       </div>
 
       {/* Footer Actions */}
-      <div className="p-6" style={{ borderTop: "1px solid var(--border-color)", backgroundColor: "var(--global-bg)" }}>
-        <div className="flex items-center justify-between">
+      <div
+        className="p-5 md:p-6"
+        style={{
+          borderTop: "1px solid var(--border-color)",
+          backgroundColor: "var(--global-bg)",
+        }}
+      >
+        <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => router.back()}
-            className="font-montserrat text-[14px] font-medium transition-colors flex items-center gap-2"
-            style={{ color: "var(--text-muted)" }}
+            className="btn-secondary inline-flex items-center justify-center gap-2 cursor-pointer"
             disabled={isSubmitting}
           >
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <line x1="19" y1="12" x2="5" y2="12"></line>
-              <polyline points="12 19 5 12 12 5"></polyline>
-            </svg>
+            <ArrowLeft className="w-4 h-4" />
             Cancel
           </button>
           <button
             type="submit"
             disabled={isSubmitting}
-            className="btn-primary disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 cursor-pointer"
+            className="btn-primary disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2 cursor-pointer"
           >
             {isSubmitting ? (
               <>
-                <svg className="animate-spin h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                </svg>
+                <Loader2 className="w-4 h-4 animate-spin" />
                 Publishing...
               </>
             ) : (
               <>
-                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <line x1="22" y1="2" x2="11" y2="13"></line>
-                  <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
-                </svg>
+                <Send className="w-4 h-4" />
                 Publish Topic
               </>
             )}

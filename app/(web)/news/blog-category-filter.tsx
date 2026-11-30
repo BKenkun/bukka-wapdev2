@@ -13,27 +13,48 @@ export function BlogCategoryFilter({ categories, currentCategory }: BlogCategory
       <div className="flex flex-wrap gap-2">
         <Link
           href="/news"
-          className={`px-6 py-2 font-['Montserrat'] text-base font-normal text-center transition-colors ${
+          className="px-5 py-2 font-['Montserrat'] text-sm font-medium text-center transition-colors hover:opacity-85"
+          style={
             !currentCategory
-              ? "bg-[#06B6D4] text-white"
-              : "bg-transparent text-white hover:bg-[#06B6D4]/20"
-          }`}
+              ? {
+                  backgroundColor: "var(--brand-color)",
+                  color: "#ffffff",
+                  border: "1px solid var(--brand-color)",
+                }
+              : {
+                  backgroundColor: "transparent",
+                  color: "var(--text-primary)",
+                  border: "1px solid var(--border-color)",
+                }
+          }
         >
-          Todos
+          All
         </Link>
-        {categories.map((category) => (
-          <Link
-            key={category.slug}
-            href={`/blog?categoria=${category.slug}`}
-            className={`px-6 py-2 font-['Montserrat'] text-base font-normal text-center transition-colors ${
-              currentCategory === category.slug
-                ? "bg-[#06B6D4] text-white"
-                : "bg-transparent text-white hover:bg-[#06B6D4]/20"
-            }`}
-          >
-            {category.name}
-          </Link>
-        ))}
+        {categories.map((category) => {
+          const isActive = currentCategory === category.slug
+          return (
+            <Link
+              key={category.slug}
+              href={`/news?categoria=${category.slug}`}
+              className="px-5 py-2 font-['Montserrat'] text-sm font-medium text-center transition-colors hover:opacity-85"
+              style={
+                isActive
+                  ? {
+                      backgroundColor: "var(--brand-color)",
+                      color: "#ffffff",
+                      border: "1px solid var(--brand-color)",
+                    }
+                  : {
+                      backgroundColor: "transparent",
+                      color: "var(--text-primary)",
+                      border: "1px solid var(--border-color)",
+                    }
+              }
+            >
+              {category.name}
+            </Link>
+          )
+        })}
       </div>
     </div>
   )

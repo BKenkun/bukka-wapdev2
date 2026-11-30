@@ -14,14 +14,14 @@ export default async function NewBlogPostPage() {
     <div className="px-4 lg:px-6">
       <div className="mb-6">
         <Button variant="ghost" size="sm" asChild className="mb-4">
-          <Link href="/admin/blog">
+          <Link href="/admin/news">
             <IconArrowLeft className="mr-2 size-4" />
-            Volver al Blog
+            Volver a News
           </Link>
         </Button>
-        <h2 className="text-2xl font-bold">Nuevo Artículo</h2>
+        <h2 className="text-2xl font-bold">Nueva Noticia</h2>
         <p className="text-muted-foreground">
-          Crea un nuevo artículo para el blog
+          Crea una nueva publicación para la sección News
         </p>
       </div>
 
