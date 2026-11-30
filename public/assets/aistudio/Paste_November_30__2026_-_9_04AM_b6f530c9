@@ -1,0 +1,774 @@
+Welcome to Ubuntu 24.04.4 LTS (GNU/Linux 6.17.0-1017-aws x86_64)
+
+ * Documentation:  https://help.ubuntu.com
+ * Management:     https://landscape.canonical.com
+ * Support:        https://ubuntu.com/pro
+
+ System information as of Mon Nov 30 07:46:44 UTC 2026
+
+  System load:  0.02               Temperature:           -273.1 C
+  Usage of /:   32.0% of 28.02GB   Processes:             115
+  Memory usage: 38%                Users logged in:       0
+  Swap usage:   2%                 IPv4 address for ens5: 172.31.87.254
+
+ * Ubuntu Pro delivers the most comprehensive open source security and
+   compliance features.
+
+   https://ubuntu.com/aws/pro
+
+Expanded Security Maintenance for Applications is not enabled.
+
+64 updates can be applied immediately.
+1 of these updates is a standard security update.
+To see these additional updates run: apt list --upgradable
+
+Enable ESM Apps to receive additional future security updates.
+See https://ubuntu.com/esm or run: sudo pro status
+
+
+*** System restart required ***
+Last login: Thu Nov 26 15:25:34 2026 from 18.206.107.27
+ubuntu@ip-172-31-87-254:~$ APP_DIR=$(dirname "$(find /home/ubuntu /var/www /srv /opt -maxdepth 4 -name ".git" 2>/dev/null | xargs -r -I{} sh -c 'git -C "$(dirname "{}")" remote -v 2>/dev/null | grep -qi "bukka-wapdev2" && echo "{}"' | head -n 1)")
+echo "Carpeta detectada: $APP_DIR"
+cd "$APP_DIR"
+git fetch origin
+git pull
+npm run build
+Carpeta detectada: .
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+npm error code ENOENT
+npm error syscall open
+npm error path /home/ubuntu/package.json
+npm error errno -2
+npm error enoent Could not read package.json: Error: ENOENT: no such file or directory, open '/home/ubuntu/package.json'
+npm error enoent This is related to npm not being able to find a file.
+npm error enoent
+npm error A complete log of this run can be found in: /home/ubuntu/.npm/_logs/2026-11-30T07_48_52_248Z-debug-0.log
+ubuntu@ip-172-31-87-254:~$ ls -la ~ /var/www /srv /opt 2>/dev/null; echo "---PM2---"; pm2 list 2>/dev/null; echo "---SYSTEMD---"; sudo systemctl list-units --type=service --state=running | grep -iE "bukka|node|next|web|app"; echo "---NODE_CWD---"; pgrep -a -f "next|node" | head -n 10; for p in $(pgrep -f "next-server|next start"); do sudo readlink -f /proc/$p/cwd; done
+/home/ubuntu:
+total 40
+drwxr-x--- 5 ubuntu ubuntu 4096 Nov 30 07:48 .
+drwxr-xr-x 4 root   root   4096 Mar 24  2026 ..
+-rw------- 1 ubuntu ubuntu 4659 Nov 26 15:30 .bash_history
+-rw-r--r-- 1 ubuntu ubuntu  220 Mar 31  2024 .bash_logout
+-rw-r--r-- 1 ubuntu ubuntu 3771 Mar 31  2024 .bashrc
+drwx------ 2 ubuntu ubuntu 4096 Mar 24  2026 .cache
+drwxrwxr-x 3 ubuntu ubuntu 4096 Nov 30 07:48 .npm
+-rw-r--r-- 1 ubuntu ubuntu  807 Mar 31  2024 .profile
+drwx------ 2 ubuntu ubuntu 4096 Mar 24  2026 .ssh
+-rw-r--r-- 1 ubuntu ubuntu    0 Mar 24  2026 .sudo_as_admin_successful
+
+/opt:
+total 8
+drwxr-xr-x  2 root root 4096 Mar 21  2026 .
+drwxr-xr-x 22 root root 4096 Jun 12 14:17 ..
+
+/srv:
+total 8
+drwxr-xr-x  2 root root 4096 Mar 21  2026 .
+drwxr-xr-x 22 root root 4096 Jun 12 14:17 ..
+
+/var/www:
+total 12
+drwxr-xr-x  3 root root 4096 Mar 24  2026 .
+drwxr-xr-x 14 root root 4096 Mar 24  2026 ..
+drwxr-xr-x  2 root root 4096 Mar 24  2026 html
+---PM2---
+---SYSTEMD---
+  bukka.service                                  loaded active running Bukkakery Next.js App
+  multipathd.service                             loaded active running Device-Mapper Multipath Device Controller
+  nginx.service                                  loaded active running A high performance web server and a reverse proxy server
+  snap.amazon-ssm-agent.amazon-ssm-agent.service loaded active running Service for snap application amazon-ssm-agent.amazon-ssm-agent
+---NODE_CWD---
+554134 next-server (v16.1.6)
+/home/bukka/app
+ubuntu@ip-172-31-87-254:~$ sudo cat /etc/systemd/system/bukka.service && echo "---HOME_BUKKA---" && sudo ls -la /home/bukka && echo "---GIT---" && sudo -u bukka -H git -C /home/bukka/app status -sb && sudo -u bukka -H git -C /home/bukka/app remote -v
+[Unit]
+Description=Bukkakery Next.js App
+After=network.target
+
+[Service]
+Type=simple
+User=bukka
+Group=bukka
+WorkingDirectory=/home/bukka/app
+ExecStart=/etc/bukka/start.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+---HOME_BUKKA---
+total 63080
+drwxr-xr-x 11 bukka bukka     4096 Nov 26 15:28 .
+drwxr-xr-x  4 root  root      4096 Mar 24  2026 ..
+-rw-r--r--  1 bukka bukka      220 Mar 31  2024 .bash_logout
+-rw-r--r--  1 bukka bukka     3771 Mar 31  2024 .bashrc
+drwx------  6 bukka bukka     4096 Nov 26 13:11 .cache
+drwxrwxr-x  3 bukka bukka     4096 Nov 26 13:11 .config
+drwxrwxr-x  5 bukka bukka     4096 Apr  6  2026 .npm
+drwxrwxr-x  5 bukka bukka     4096 Jun 10 21:41 .pm2
+-rw-r--r--  1 bukka bukka      807 Mar 31  2024 .profile
+drwx------  2 bukka bukka     4096 Mar 24  2026 .ssh
+drwxrwxr-x  5 bukka bukka     4096 Nov 26 15:28 app
+drwxr-xr-x  4 bukka bukka     4096 Jun 10 16:37 app.bak-20260624-094538
+-rw-rw-r--  1 bukka bukka      266 Apr  7  2026 app.log
+-rw-rw-r--  1 bukka bukka   510407 Mar 27  2026 backup-pre-deploy-20260327-120831.tar.gz
+-rw-r--r--  1 root  root  64017904 May  4  2026 backup-pre-deploy-20260504-081050.tar.gz
+drwxrwxr-x  5 bukka bukka     4096 Nov 26 15:28 releases
+drwxrwxr-x 16 bukka bukka     4096 Nov 26 15:25 source
+---GIT---
+fatal: not a git repository (or any of the parent directories): .git
+ubuntu@ip-172-31-87-254:~$ sudo ls -la /etc/bukka /usr/local/bin && echo "---START.SH---" && sudo cat /etc/bukka/start.sh && echo "---GIT_SOURCE---" && sudo -u bukka -H git -C /home/bukka/source status -sb && sudo -u bukka -H git -C /home/bukka/source remote -v
+/etc/bukka:
+total 228
+drwxr-xr-x   2 root root    4096 Nov 26 12:56 .
+drwxr-xr-x 113 root root    4096 Nov 27 06:22 ..
+-rw-r-----   1 root bukka   4613 Nov 26 12:56 production.env
+-rw-r-----   1 root root    4436 Nov 26 12:37 production.env.bak
+-rw-r-----   1 root root    3759 Apr 14  2026 production.env.bak-20260414-095242
+-rw-r-----   1 root root    3840 Jun  9 21:53 production.env.bak-20260609-215315
+-rw-r-----   1 root bukka   4388 Jun 10 16:17 production.env.bak-neon-202611011819
+-rw-r-----   1 root root    3763 Apr 14  2026 production.env.bak-webhook-20260414-102150
+-rw-r-----   1 root bukka   4613 Nov 26 12:53 production.env.save
+-rw-r--r--   1 root bukka 174560 Nov  1 18:16 rds-global-bundle.pem
+-rwxr-xr-x   1 root root     163 Mar 24  2026 start.sh
+
+/usr/local/bin:
+total 8
+drwxr-xr-x  2 root root 4096 Mar 21  2026 .
+drwxr-xr-x 10 root root 4096 Mar 21  2026 ..
+---START.SH---
+#!/bin/bash
+set -a
+source /etc/bukka/production.env
+set +a
+export NODE_ENV=production
+export PORT=3000
+export HOSTNAME=0.0.0.0
+exec node /home/bukka/app/server.js
+---GIT_SOURCE---
+## main...origin/main
+?? package-lock.json
+origin  https://github.com/BKenkun/bukka-wapdev2.git (fetch)
+origin  https://github.com/BKenkun/bukka-wapdev2.git (push)
+ubuntu@ip-172-31-87-254:~$ sudo ls -la /home/bukka/app /home/bukka/releases && echo "---PULL---" && sudo -u bukka -H git -C /home/bukka/source fetch origin && sudo -u bukka -H git -C /home/bukka/source pull --ff-only origin main
+/home/bukka/app:
+total 36
+drwxrwxr-x  5 bukka bukka 4096 Nov 26 15:28 .
+drwxr-xr-x 11 bukka bukka 4096 Nov 26 15:28 ..
+drwxrwxr-x  5 bukka bukka 4096 Nov 26 15:28 .next
+drwxrwxr-x 37 bukka bukka 4096 Nov 26 15:27 node_modules
+-rw-rw-r--  1 bukka bukka 4493 Nov 26 15:27 package.json
+drwxrwxr-x  4 bukka bukka 4096 Nov 26 13:09 public
+-rw-rw-r--  1 bukka bukka 8165 Nov 26 15:27 server.js
+
+/home/bukka/releases:
+total 24
+drwxrwxr-x  5 bukka bukka 4096 Nov 26 15:28 .
+drwxr-xr-x 11 bukka bukka 4096 Nov 26 15:28 ..
+drwxrwxr-x  3 bukka bukka 4096 Jul  1 09:47 20260701-094754
+drwxr-xr-x  5 bukka bukka 4096 Jun 24 09:45 20261126-132151
+drwxrwxr-x  5 bukka bukka 4096 Nov 26 13:21 20261126-152824
+-rw-rw-r--  1 bukka bukka   16 Nov 26 15:28 LAST_BACKUP
+---PULL---
+remote: Enumerating objects: 455, done.
+remote: Counting objects: 100% (455/455), done.
+remote: Compressing objects: 100% (138/138), done.
+remote: Total 295 (delta 109), reused 273 (delta 100), pack-reused 0 (from 0)
+Receiving objects: 100% (295/295), 1.91 MiB | 36.21 MiB/s, done.
+Resolving deltas: 100% (109/109), completed with 85 local objects.
+From https://github.com/BKenkun/bukka-wapdev2
+   48ef881..2d770d2  main       -> origin/main
+From https://github.com/BKenkun/bukka-wapdev2
+ * branch            main       -> FETCH_HEAD
+Updating 48ef881..2d770d2
+Fast-forward
+ app/(admin)/admin/actrices/[id]/page.tsx                                         |   30 +-
+ app/(admin)/admin/comunidad-perfiles/page.tsx                                    | 1342 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ app/(admin)/admin/menus/[id]/page.tsx                                            |    2 +-
+ app/(admin)/admin/menus/page.tsx                                                 |    2 +-
+ app/(admin)/admin/{blog => news}/[id]/page.tsx                                   |    8 +-
+ app/(admin)/admin/{blog => news}/blog-categories-manager.tsx                     |    4 +-
+ app/(admin)/admin/{blog => news}/blog-form.tsx                                   |   20 +-
+ app/(admin)/admin/{blog => news}/new/page.tsx                                    |    8 +-
+ app/(admin)/admin/{blog => news}/page.tsx                                        |   34 +--
+ app/(admin)/admin/referidos/[id]/page.tsx                                        |  338 +++++++++++-----------
+ app/(admin)/admin/referidos/actrices/[performerId]/page.tsx                      |  826 +++++++++++++++++++++++++++++++++++++++++++++++++++++
+ app/(admin)/admin/referidos/page.tsx                                             | 1485 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++--------------------------
+ app/(admin)/admin/settings/email-settings.tsx                                    |   11 +-
+ app/(admin)/admin/settings/page.tsx                                              |    9 +
+ app/(admin)/admin/settings/release-automation-settings.tsx                       |  428 ++++++++++++++++++++++++++++
+ app/(admin)/admin/users/[id]/page.tsx                                            |    6 +-
+ app/(admin)/admin/users/[id]/user-subscription-form.tsx                          |    2 +-
+ app/(admin)/admin/videos/[id]/page.tsx                                           |   15 +-
+ app/(admin)/admin/videos/new/page.tsx                                            |   11 +-
+ app/(admin)/admin/videos/video-form.tsx                                          |  457 +++++++++++++++++++++++++++++
+ app/(admin-auth)/admin/login/page.tsx                                            |  283 ++++++++++++++++--
+ app/(admin-auth)/layout.tsx                                                      |   36 ++-
+ app/(creator)/creadoras/activar/page.tsx                                         |   18 ++
+ app/(creator)/creadoras/login/page.tsx                                           |   13 +
+ app/(creator)/creadoras/page.tsx                                                 |   26 ++
+ app/(creator)/layout.tsx                                                         |   23 ++
+ app/(dashboard)/my-account/favorites/page.tsx                                    |  168 +++++++----
+ app/(dashboard)/my-account/page.tsx                                              |   67 +++--
+ app/(dashboard)/my-account/settings/page.tsx                                     | 1104 ++++++++++++++++++++++++++++++++++++++++++++++------------------------
+ app/(dashboard)/my-account/subscription/page.tsx                                 |   31 +-
+ app/(dashboard)/my-account/subscription/subscription-plans-client.tsx            |    7 +-
+ app/(web)/forum/[id]/editar/edit-post-form.tsx                                   |  132 +++++----
+ app/(web)/forum/[id]/editar/page.tsx                                             |  154 ++++++----
+ app/(web)/forum/[id]/forum-replies.tsx                                           |  568 ++++++++++++++++++++++++------------
+ app/(web)/forum/[id]/page.tsx                                                    |  533 ++++++++++++++++++++--------------
+ app/(web)/forum/forum-access-denied.tsx                                          |  183 +++++++-----
+ app/(web)/forum/forum-sort-select.tsx                                            |   39 +--
+ app/(web)/forum/nuevo/new-topic-form.tsx                                         |  375 ++++++++++++++----------
+ app/(web)/forum/nuevo/page.tsx                                                   |  259 ++++++++++++-----
+ app/(web)/forum/page.tsx                                                         |  544 ++++++++++++++++++++++-------------
+ app/(web)/forum/perfil/[slug]/page.tsx                                           |  426 +++++++++++++++++----------
+ app/(web)/forum/perfil/[slug]/profile-tabs.tsx                                   |  178 +++++++-----
+ app/(web)/layout.tsx                                                             |   26 +-
+ app/(web)/news/[slug]/news-share-button.tsx                                      |   49 ++++
+ app/(web)/news/[slug]/page.tsx                                                   |  279 +++++++++++-------
+ app/(web)/news/blog-category-filter.tsx                                          |   57 ++--
+ app/(web)/news/page.tsx                                                          |   47 +--
+ app/(web)/performers/[slug]/page.tsx                                             |  161 +++++++++--
+ app/(web)/performers/modelos-page-client.tsx                                     |   14 +-
+ app/(web)/verificacion/callback/route.ts                                         |    2 +-
+ app/(web)/videos/[slug]/page.tsx                                                 |  245 +++++++++++++---
+ app/(web)/videos/videos-page-client.tsx                                          |   25 +-
+ app/api/admin/community-profiles/[id]/route.ts                                   |  160 +++++++++++
+ app/api/admin/community-profiles/route.ts                                        |  195 +++++++++++++
+ app/api/admin/editorial-comments/route.ts                                        |  473 ++++++++++++++++++++++++++++++
+ app/api/admin/performers/[id]/portal/route.ts                                    |  259 +++++++++++++++++
+ app/api/admin/referral-codes/[id]/conversions/route.ts                           |  155 ++++------
+ app/api/admin/referral-codes/[id]/route.ts                                       |    5 +
+ app/api/admin/referral-codes/route.ts                                            |   14 +-
+ app/api/admin/referral-payouts/[id]/route.ts                                     |  116 ++++++++
+ app/api/admin/referral-payouts/route.ts                                          |  142 +++++++++
+ app/api/admin/referrals/dashboard/route.ts                                       |   37 +++
+ app/api/admin/referrals/performers/[performerId]/route.ts                        |   76 +++++
+ app/api/admin/referrals/settings/route.ts                                        |   47 +++
+ app/api/admin/settings/email/route.ts                                            |   12 +-
+ app/api/admin/settings/release-automation/route.ts                               |  116 ++++++++
+ app/api/auth/[...nextauth]/route.ts                                              |   12 +-
+ app/api/auth/logout/route.ts                                                     |   97 +++++++
+ app/api/creator/auth/activate/route.ts                                           |  118 ++++++++
+ app/api/creator/auth/login/route.ts                                              |   75 +++++
+ app/api/creator/auth/logout/route.ts                                             |   15 +
+ app/api/creator/dashboard/route.ts                                               |   36 +++
+ app/api/creator/payouts/route.ts                                                 |  184 ++++++++++++
+ app/api/creator/settings/route.ts                                                |  101 +++++++
+ app/api/forum/posts/[id]/route.ts                                                |   63 +++-
+ app/api/forum/posts/route.ts                                                     |   38 ++-
+ app/api/performers/[slug]/route.ts                                               |    9 +-
+ app/api/performers/photos/[photoId]/comments/route.ts                            |  130 +++++++++
+ app/api/performers/route.ts                                                      |    9 +
+ app/api/products/[slug]/route.ts                                                 |   23 ++
+ app/api/products/route.ts                                                        |   23 ++
+ app/api/referral-codes/track-click/route.ts                                      |   47 ++-
+ app/api/settings/age-verification/route.ts                                       |   35 +--
+ app/api/user/route.ts                                                            |  165 ++++++++++-
+ app/api/verification/okysafe/initiate/route.ts                                   |   12 +-
+ app/api/videos/[slug]/comments/route.ts                                          |   79 ++----
+ app/api/videos/[slug]/route.ts                                                   |  134 +++++++++
+ app/api/videos/route.ts                                                          |   85 ++++++
+ app/api/webhooks/easierpay/route.ts                                              |  102 +++----
+ app/api/webhooks/hilow/route.ts                                                  |    1 +
+ app/globals.css                                                                  |   91 ++++++
+ components/account-nav.tsx                                                       |   11 +-
+ components/admin-header.tsx                                                      |    4 +-
+ components/admin-login-gallery.tsx                                               |  118 ++++++++
+ components/admin-sidebar.tsx                                                     |   25 +-
+ components/admin/performer-portal-card.tsx                                       |  315 ++++++++++++++++++++
+ components/age-verification-modal.tsx                                            |  421 ++++++++++++---------------
+ components/age-verification-provider.tsx                                         |  147 +++++++---
+ components/auth/session-timeout-provider.tsx                                     |    9 +-
+ components/creator/creator-activate-form.tsx                                     |  194 +++++++++++++
+ components/creator/creator-dashboard-client.tsx                                  | 1069 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ components/creator/creator-login-form.tsx                                        |  122 ++++++++
+ components/discount-banner.tsx                                                   |   40 ++-
+ components/footer.tsx                                                            |    2 +-
+ components/forum-topic-card.tsx                                                  |  215 ++++++++------
+ components/forum/forum-rich-content.tsx                                          |  221 ++++++++++++++
+ components/forum/forum-rich-text-editor.tsx                                      |  638 +++++++++++++++++++++++++++++++++++++++++
+ components/forum/poll-widget.tsx                                                 |   90 ++++--
+ components/header/header-actions.tsx                                             |   28 +-
+ components/interactive-gallery-lightbox.tsx                                      | 1223 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ components/login-form.tsx                                                        |  196 +++++++++----
+ components/performer-coming-soon-view.tsx                                        |  387 +++++++++++++++++--------
+ components/personalized-upsell-banner.tsx                                        |  127 +++++++++
+ components/photo-gallery-carousel.tsx                                            |  315 +++++++++++---------
+ components/plan-card.tsx                                                         |   69 +++--
+ components/referral-attribution.tsx                                              |   13 +
+ components/referrals/period-filter-bar.tsx                                       |  133 +++++++++
+ components/referrals/referral-analytics-charts.tsx                               |  298 +++++++++++++++++++
+ components/referrals/types.ts                                                    |  201 +++++++++++++
+ components/related-content-tabs.tsx                                              |  276 +++++++-----------
+ components/subscription-plan-card.tsx                                            |   43 ++-
+ components/user-badge-strip.tsx                                                  |  457 +++++++++++++++++++++++++++++
+ components/video-coming-soon-card.tsx                                            |   17 +-
+ components/video-coming-soon-view.tsx                                            |  466 ++++++++++++++++++------------
+ components/video-detail-layout.tsx                                               |  664 +++++++++++++++++++++++++++++--------------
+ instrumentation.ts                                                               |    6 +
+ lib/admin-permissions.ts                                                         |    2 +
+ lib/age-verification.ts                                                          |   45 +++
+ lib/auth.ts                                                                      |    3 +-
+ lib/client-logout.ts                                                             |   70 +++++
+ lib/community-author.ts                                                          |   98 +++++++
+ lib/creator-auth.ts                                                              |  154 ++++++++++
+ lib/db-schema-sync.ts                                                            |  180 ++++++++++++
+ lib/editorial-profiles.ts                                                        |   80 ++++++
+ lib/email/send-email.ts                                                          |   10 +-
+ lib/email/templates/index.ts                                                     |    5 +
+ lib/email/templates/performers/available.tsx                                     |   14 +-
+ lib/email/templates/performers/creator-payout-update.tsx                         |   67 +++++
+ lib/email/templates/performers/creator-portal-invite.tsx                         |   49 ++++
+ lib/email/templates/products/available.tsx                                       |  109 +++++++
+ lib/email/templates/videos/available.tsx                                         |   13 +-
+ lib/email/types.ts                                                               |    7 +
+ lib/forum-rich-text.ts                                                           |  466 ++++++++++++++++++++++++++++++
+ lib/get-header-menu.ts                                                           |    2 +-
+ lib/payment-fulfillment.ts                                                       |  134 ++++++++-
+ lib/performer-release.ts                                                         |   11 +-
+ lib/personalized-upsell.ts                                                       |  384 +++++++++++++++++++++++++
+ lib/referral-analytics.ts                                                        |  751 ++++++++++++++++++++++++++++++++++++++++++++++++
+ lib/referral-settings.ts                                                         |   61 ++++
+ lib/release-automation-types.ts                                                  |   49 ++++
+ lib/release-broadcast.ts                                                         |  988 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ lib/user-badges.ts                                                               |  486 +++++++++++++++++++++++++++++++
+ lib/video-release.ts                                                             |   11 +-
+ next.config.mjs                                                                  |    2 +
+ package.json                                                                     |    2 +-
+ prisma/schema.prisma                                                             |  198 +++++++++----
+ public/assets/aistudio/Captura_de_Pantalla_2026-11-29_a_las_2.13.38_5d01e770.png |  Bin 0 -> 1731631 bytes
+ public/assets/aistudio/Captura_de_Pantalla_2026-11-29_a_las_2.54.18_5b89eaf3.png |  Bin 0 -> 107336 bytes
+ 158 files changed, 23340 insertions(+), 4272 deletions(-)
+ create mode 100644 app/(admin)/admin/comunidad-perfiles/page.tsx
+ rename app/(admin)/admin/{blog => news}/[id]/page.tsx (88%)
+ rename app/(admin)/admin/{blog => news}/blog-categories-manager.tsx (98%)
+ rename app/(admin)/admin/{blog => news}/blog-form.tsx (96%)
+ rename app/(admin)/admin/{blog => news}/new/page.tsx (80%)
+ rename app/(admin)/admin/{blog => news}/page.tsx (92%)
+ create mode 100644 app/(admin)/admin/referidos/actrices/[performerId]/page.tsx
+ create mode 100644 app/(admin)/admin/settings/release-automation-settings.tsx
+ create mode 100644 app/(creator)/creadoras/activar/page.tsx
+ create mode 100644 app/(creator)/creadoras/login/page.tsx
+ create mode 100644 app/(creator)/creadoras/page.tsx
+ create mode 100644 app/(creator)/layout.tsx
+ create mode 100644 app/(web)/news/[slug]/news-share-button.tsx
+ create mode 100644 app/api/admin/community-profiles/[id]/route.ts
+ create mode 100644 app/api/admin/community-profiles/route.ts
+ create mode 100644 app/api/admin/editorial-comments/route.ts
+ create mode 100644 app/api/admin/performers/[id]/portal/route.ts
+ create mode 100644 app/api/admin/referral-payouts/[id]/route.ts
+ create mode 100644 app/api/admin/referral-payouts/route.ts
+ create mode 100644 app/api/admin/referrals/dashboard/route.ts
+ create mode 100644 app/api/admin/referrals/performers/[performerId]/route.ts
+ create mode 100644 app/api/admin/referrals/settings/route.ts
+ create mode 100644 app/api/admin/settings/release-automation/route.ts
+ create mode 100644 app/api/auth/logout/route.ts
+ create mode 100644 app/api/creator/auth/activate/route.ts
+ create mode 100644 app/api/creator/auth/login/route.ts
+ create mode 100644 app/api/creator/auth/logout/route.ts
+ create mode 100644 app/api/creator/dashboard/route.ts
+ create mode 100644 app/api/creator/payouts/route.ts
+ create mode 100644 app/api/creator/settings/route.ts
+ create mode 100644 app/api/performers/photos/[photoId]/comments/route.ts
+ create mode 100644 components/admin-login-gallery.tsx
+ create mode 100644 components/admin/performer-portal-card.tsx
+ create mode 100644 components/creator/creator-activate-form.tsx
+ create mode 100644 components/creator/creator-dashboard-client.tsx
+ create mode 100644 components/creator/creator-login-form.tsx
+ create mode 100644 components/forum/forum-rich-content.tsx
+ create mode 100644 components/forum/forum-rich-text-editor.tsx
+ create mode 100644 components/interactive-gallery-lightbox.tsx
+ create mode 100644 components/personalized-upsell-banner.tsx
+ create mode 100644 components/referrals/period-filter-bar.tsx
+ create mode 100644 components/referrals/referral-analytics-charts.tsx
+ create mode 100644 components/referrals/types.ts
+ create mode 100644 components/user-badge-strip.tsx
+ create mode 100644 instrumentation.ts
+ create mode 100644 lib/age-verification.ts
+ create mode 100644 lib/client-logout.ts
+ create mode 100644 lib/community-author.ts
+ create mode 100644 lib/creator-auth.ts
+ create mode 100644 lib/db-schema-sync.ts
+ create mode 100644 lib/editorial-profiles.ts
+ create mode 100644 lib/email/templates/performers/creator-payout-update.tsx
+ create mode 100644 lib/email/templates/performers/creator-portal-invite.tsx
+ create mode 100644 lib/email/templates/products/available.tsx
+ create mode 100644 lib/forum-rich-text.ts
+ create mode 100644 lib/personalized-upsell.ts
+ create mode 100644 lib/referral-analytics.ts
+ create mode 100644 lib/referral-settings.ts
+ create mode 100644 lib/release-automation-types.ts
+ create mode 100644 lib/release-broadcast.ts
+ create mode 100644 lib/user-badges.ts
+ create mode 100644 public/assets/aistudio/Captura_de_Pantalla_2026-11-29_a_las_2.13.38_5d01e770.png
+ create mode 100644 public/assets/aistudio/Captura_de_Pantalla_2026-11-29_a_las_2.54.18_5b89eaf3.png
+ubuntu@ip-172-31-87-254:~$ sudo -u bukka -H bash -lc '
+  set -euo pipefail
+  set -a
+  source /etc/bukka/production.env
+  set +a
+  cd /home/bukka/source
+  npm install --no-audit --no-fund
+  rm -rf .next
+  npm run build
+  test -f /home/bukka/source/.next/standalone/server.js
+  TS=$(date +%Y%m%d-%H%M%S)
+  mkdir -p /home/bukka/releases
+  rm -rf /home/bukka/app_new
+  cp -a /home/bukka/source/.next/standalone /home/bukka/app_new
+  mkdir -p /home/bukka/app_new/.next
+  cp -a /home/bukka/source/.next/static /home/bukka/app_new/.next/static
+  cp -a /home/bukka/source/public /home/bukka/app_new/public
+  mv /home/bukka/app "/home/bukka/releases/$TS"
+  mv /home/bukka/app_new /home/bukka/app
+  echo "$TS" > /home/bukka/releases/LAST_BACKUP
+  echo "DEPLOY_FILES_OK -> backup en /home/bukka/releases/$TS"
+'
+
+> highdatanet-bukka@0.1.0 postinstall
+> prisma generate
+
+◇ injected env (0) from .env.local // tip: ◈ encrypted .env [www.dotenvx.com]
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.prisma.
+
+✔ Generated Prisma Client (v7.4.2) to ./node_modules/.prisma/client in 1.38s
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+
+
+added 8 packages, and changed 1 package in 9s
+
+> highdatanet-bukka@0.1.0 build
+> prisma generate && next build
+
+◇ injected env (0) from .env.local // tip: ◈ encrypted .env [www.dotenvx.com]
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.prisma.
+┌─────────────────────────────────────────────────────────┐
+│  Update available 7.4.2 -> 8.0.0-rc.36                  │
+│                                                         │
+│  This is a major update - please follow the guide at    │
+│  https://pris.ly/d/major-version-upgrade                │
+│                                                         │
+│  Run the following to update                            │
+│    npm i --save-dev prisma@latest                       │
+│    npm i @prisma/client@latest                          │
+└─────────────────────────────────────────────────────────┘
+
+✔ Generated Prisma Client (v7.4.2) to ./node_modules/.prisma/client in 1.42s
+
+Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+
+
+▲ Next.js 16.1.6 (Turbopack)
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 2.4min
+  Skipping validation of types
+✓ Collecting page data using 1 worker in 7.1s    
+⚠ metadataBase property in metadata export is not set for resolving social open graph or twitter images, using "http://localhost:3000". See https://nextjs.org/docs/app/api-reference/functions/generate-metadata#metadatabase
+✓ Generating static pages using 1 worker (172/172) in 7.1s
+✓ Finalizing page optimization in 7.7s    
+
+Route (app)
+┌ ƒ /
+├ ƒ /_not-found
+├ ƒ /admin
+├ ƒ /admin/[...notFound]
+├ ƒ /admin/actrices
+├ ƒ /admin/actrices/[id]
+├ ƒ /admin/actrices/new
+├ ƒ /admin/attributes
+├ ƒ /admin/casting
+├ ƒ /admin/casting/[id]
+├ ƒ /admin/comunidad-perfiles
+├ ƒ /admin/contact
+├ ƒ /admin/contact/[id]
+├ ƒ /admin/forum
+├ ƒ /admin/forum/categories
+├ ƒ /admin/forum/posts/[id]
+├ ƒ /admin/home
+├ ƒ /admin/login
+├ ƒ /admin/menus
+├ ƒ /admin/menus/[id]
+├ ƒ /admin/news
+├ ƒ /admin/news/[id]
+├ ƒ /admin/news/new
+├ ƒ /admin/notifications
+├ ƒ /admin/orders
+├ ƒ /admin/orders/[id]
+├ ƒ /admin/pages
+├ ƒ /admin/pages/[id]
+├ ƒ /admin/pages/new
+├ ƒ /admin/products
+├ ƒ /admin/products/[id]
+├ ƒ /admin/products/new
+├ ƒ /admin/promo-codes
+├ ƒ /admin/referidos
+├ ƒ /admin/referidos/[id]
+├ ƒ /admin/referidos/actrices/[performerId]
+├ ƒ /admin/reports
+├ ƒ /admin/settings
+├ ƒ /admin/shipping
+├ ƒ /admin/shop
+├ ƒ /admin/shop-categories
+├ ƒ /admin/subscriptions
+├ ƒ /admin/subscriptions/[id]
+├ ƒ /admin/subscriptions/new
+├ ƒ /admin/tags
+├ ƒ /admin/users
+├ ƒ /admin/users/[id]
+├ ƒ /admin/video-categories
+├ ƒ /admin/videos
+├ ƒ /admin/videos/[id]
+├ ƒ /admin/videos/new
+├ ƒ /api/admin/attributes
+├ ƒ /api/admin/attributes/[id]
+├ ƒ /api/admin/attributes/[id]/values
+├ ƒ /api/admin/attributes/[id]/values/[valueId]
+├ ƒ /api/admin/blog
+├ ƒ /api/admin/blog-categories
+├ ƒ /api/admin/blog-categories/[id]
+├ ƒ /api/admin/casting/notify
+├ ƒ /api/admin/casting/settings
+├ ƒ /api/admin/community-profiles
+├ ƒ /api/admin/community-profiles/[id]
+├ ƒ /api/admin/contact
+├ ƒ /api/admin/editorial-comments
+├ ƒ /api/admin/home-sections
+├ ƒ /api/admin/home-sections/[id]
+├ ƒ /api/admin/home-sections/reorder
+├ ƒ /api/admin/megamenu/[menuItemId]
+├ ƒ /api/admin/menus/[slug]
+├ ƒ /api/admin/notifications
+├ ƒ /api/admin/notifications/[id]
+├ ƒ /api/admin/notifications/mark-all-read
+├ ƒ /api/admin/orders
+├ ƒ /api/admin/orders/[id]
+├ ƒ /api/admin/orders/[id]/packlink
+├ ƒ /api/admin/pages
+├ ƒ /api/admin/pages/[id]
+├ ƒ /api/admin/performers/[id]/portal
+├ ƒ /api/admin/performers/search
+├ ƒ /api/admin/products/[id]/variants
+├ ƒ /api/admin/products/[id]/variants/[variantId]
+├ ƒ /api/admin/products/[id]/variants/generate
+├ ƒ /api/admin/products/search
+├ ƒ /api/admin/promo-codes
+├ ƒ /api/admin/promo-codes/[id]
+├ ƒ /api/admin/referral-codes
+├ ƒ /api/admin/referral-codes/[id]
+├ ƒ /api/admin/referral-codes/[id]/conversions
+├ ƒ /api/admin/referral-payouts
+├ ƒ /api/admin/referral-payouts/[id]
+├ ƒ /api/admin/referrals/dashboard
+├ ƒ /api/admin/referrals/performers/[performerId]
+├ ƒ /api/admin/referrals/settings
+├ ƒ /api/admin/reports
+├ ƒ /api/admin/reports/[id]
+├ ƒ /api/admin/settings/age-verification
+├ ƒ /api/admin/settings/contact
+├ ƒ /api/admin/settings/design
+├ ƒ /api/admin/settings/discount-banners
+├ ƒ /api/admin/settings/email
+├ ƒ /api/admin/settings/footer
+├ ƒ /api/admin/settings/general
+├ ƒ /api/admin/settings/payment-gateways
+├ ƒ /api/admin/settings/payment-processor
+├ ƒ /api/admin/settings/release-automation
+├ ƒ /api/admin/settings/search
+├ ƒ /api/admin/settings/shop
+├ ƒ /api/admin/settings/theme-presets
+├ ƒ /api/admin/settings/video-access
+├ ƒ /api/admin/shipping/settings
+├ ƒ /api/admin/shipping/zones
+├ ƒ /api/admin/shipping/zones/[id]
+├ ƒ /api/admin/shipping/zones/[id]/rates
+├ ƒ /api/admin/shipping/zones/[id]/rates/[rateId]
+├ ƒ /api/admin/shop-categories
+├ ƒ /api/admin/shop-categories/[id]
+├ ƒ /api/admin/shop-sections
+├ ƒ /api/admin/shop-sections/[id]
+├ ƒ /api/admin/shop-sections/reorder
+├ ƒ /api/admin/subscription-plans
+├ ƒ /api/admin/subscription-plans/[id]
+├ ƒ /api/admin/system-collections
+├ ƒ /api/admin/tags
+├ ƒ /api/admin/tags/[id]
+├ ƒ /api/admin/users-by-tier
+├ ƒ /api/admin/users/[id]
+├ ƒ /api/admin/video-categories
+├ ƒ /api/admin/video-categories/[id]
+├ ƒ /api/admin/videos/search
+├ ƒ /api/admin/videos/sync-duration
+├ ƒ /api/admin/videos/upload
+├ ƒ /api/auth/[...nextauth]
+├ ƒ /api/auth/forgot-password
+├ ƒ /api/auth/logout
+├ ƒ /api/auth/register
+├ ƒ /api/auth/reset-password
+├ ƒ /api/auth/verify-email
+├ ƒ /api/blog
+├ ƒ /api/blog/[id]
+├ ƒ /api/cart
+├ ƒ /api/casting
+├ ƒ /api/casting/[id]
+├ ƒ /api/casting/notify-me
+├ ƒ /api/casting/verify
+├ ƒ /api/contact
+├ ƒ /api/creator/auth/activate
+├ ƒ /api/creator/auth/login
+├ ƒ /api/creator/auth/logout
+├ ƒ /api/creator/dashboard
+├ ƒ /api/creator/payouts
+├ ƒ /api/creator/settings
+├ ƒ /api/cron/daily
+├ ƒ /api/cron/performers
+├ ƒ /api/cron/videos
+├ ƒ /api/favorites
+├ ƒ /api/favorites/check
+├ ƒ /api/files/[...path]
+├ ƒ /api/forum/categories
+├ ƒ /api/forum/categories/[id]
+├ ƒ /api/forum/polls/[pollId]/vote
+├ ƒ /api/forum/posts
+├ ƒ /api/forum/posts/[id]
+├ ƒ /api/forum/posts/[id]/like
+├ ƒ /api/forum/posts/[id]/replies
+├ ƒ /api/forum/replies/[id]/like
+├ ƒ /api/home-sections
+├ ƒ /api/menus/[slug]
+├ ƒ /api/mux/asset-status
+├ ƒ /api/mux/playback-token
+├ ƒ /api/newsletter/subscribe
+├ ƒ /api/orders
+├ ƒ /api/orders/[id]
+├ ƒ /api/pages/[slug]
+├ ƒ /api/payments/easierpay/initiate
+├ ƒ /api/payments/easierpay/subscribe
+├ ƒ /api/payments/hilow/cancel-subscription
+├ ƒ /api/payments/hilow/initiate
+├ ƒ /api/payments/hilow/subscribe
+├ ƒ /api/payments/initiate
+├ ƒ /api/payments/subscribe
+├ ƒ /api/performers
+├ ƒ /api/performers/[slug]
+├ ƒ /api/performers/[slug]/notify
+├ ƒ /api/performers/[slug]/photos
+├ ƒ /api/performers/[slug]/photos/[photoId]
+├ ƒ /api/performers/[slug]/photos/reorder
+├ ƒ /api/performers/photos/[photoId]/comments
+├ ƒ /api/performers/release
+├ ƒ /api/products
+├ ƒ /api/products/[slug]
+├ ƒ /api/products/[slug]/variant
+├ ƒ /api/promo-codes/validate
+├ ƒ /api/referral-codes/track-click
+├ ƒ /api/referral-codes/validate
+├ ƒ /api/reports
+├ ƒ /api/search
+├ ƒ /api/settings/age-verification
+├ ƒ /api/settings/design
+├ ƒ /api/settings/discount-banner
+├ ƒ /api/settings/session-timeout
+├ ƒ /api/settings/video-access
+├ ƒ /api/shipping/calculate
+├ ƒ /api/shop-sections
+├ ƒ /api/system-collections
+├ ƒ /api/upload
+├ ƒ /api/upload/client
+├ ƒ /api/user
+├ ƒ /api/user/password
+├ ƒ /api/user/watch-history
+├ ƒ /api/verification/okysafe/initiate
+├ ƒ /api/videos
+├ ƒ /api/videos/[slug]
+├ ƒ /api/videos/[slug]/comments
+├ ƒ /api/videos/[slug]/download
+├ ƒ /api/videos/[slug]/notify
+├ ƒ /api/videos/[slug]/preview
+├ ƒ /api/videos/[slug]/stream
+├ ƒ /api/videos/[slug]/thumbnail-token
+├ ƒ /api/videos/release
+├ ƒ /api/webhooks/easierpay
+├ ƒ /api/webhooks/hilow
+├ ƒ /api/webhooks/mux
+├ ƒ /carrito
+├ ƒ /casting
+├ ƒ /checkout
+├ ƒ /checkout/resultado
+├ ƒ /contact
+├ ƒ /creadoras
+├ ƒ /creadoras/activar
+├ ƒ /creadoras/login
+├ ƒ /forgot-password
+├ ƒ /forum
+├ ƒ /forum/[id]
+├ ƒ /forum/[id]/editar
+├ ƒ /forum/nuevo
+├ ƒ /forum/perfil/[slug]
+├ ƒ /login
+├ ƒ /my-account
+├ ƒ /my-account/favorites
+├ ƒ /my-account/notifications
+├ ƒ /my-account/payment-history
+├ ƒ /my-account/settings
+├ ƒ /my-account/subscription
+├ ƒ /news
+├ ƒ /news/[slug]
+├ ƒ /p/[slug]
+├ ƒ /performers
+├ ƒ /performers/[slug]
+├ ƒ /registro
+├ ƒ /reset-password
+├ ƒ /shop
+├ ƒ /shop/[slug]
+├ ƒ /shop/categoria/[slug]
+├ ƒ /subscriptions
+├ ƒ /suscripcion
+├ ƒ /suscripcion/resultado
+├ ƒ /suscripciones
+├ ƒ /verificacion/callback
+├ ƒ /videos
+└ ƒ /videos/[slug]
+
+
+ƒ Proxy (Middleware)
+
+ƒ  (Dynamic)  server-rendered on demand
+
+DEPLOY_FILES_OK -> backup en /home/bukka/releases/20261130-080208
+ubuntu@ip-172-31-87-254:~$ sudo systemctl restart bukka.service && sleep 3 && sudo systemctl status bukka.service --no-pager -l | head -n 20 && curl -sI http://127.0.0.1:3000 | head -n 5
+
+● bukka.service - Bukkakery Next.js App
+     Loaded: loaded (/etc/systemd/system/bukka.service; enabled; preset: enabled)
+     Active: active (running) since Mon 2026-11-30 08:02:42 UTC; 3s ago
+   Main PID: 565140 (next-server (v1)
+      Tasks: 11 (limit: 2209)
+     Memory: 267.4M (peak: 267.4M)
+        CPU: 3.862s
+     CGroup: /system.slice/bukka.service
+             └─565140 "next-server (v16.1.6)"
+
+Nov 30 08:02:42 ip-172-31-87-254 systemd[1]: Started bukka.service - Bukkakery Next.js App.
+Nov 30 08:02:43 ip-172-31-87-254 start.sh[565140]: ▲ Next.js 16.1.6
+Nov 30 08:02:43 ip-172-31-87-254 start.sh[565140]: - Local:         http://localhost:3000
+Nov 30 08:02:43 ip-172-31-87-254 start.sh[565140]: - Network:       http://0.0.0.0:3000
+Nov 30 08:02:43 ip-172-31-87-254 start.sh[565140]: ✓ Starting...
+Nov 30 08:02:43 ip-172-31-87-254 start.sh[565140]: ✓ Ready in 249ms
+Nov 30 08:02:45 ip-172-31-87-254 start.sh[565140]: ⚠ metadataBase property in metadata export is not set for resolving social open graph or twitter images, using "http://localhost:3000". See https://nextjs.org/docs/app/api-reference/functions/generate-metadata#metadatabase
+HTTP/1.1 200 OK
+Vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding
+link: </_next/static/media/e8f2fbee2754df70-s.p.9b7a96b4.woff2>; rel=preload; as="font"; crossorigin=""; type="font/woff2", </_next/static/chunks/c3867df2f8489462.css>; rel=preload; as="style", </_next/static/chunks/44beba0b25ec11c4.css>; rel=preload; as="style"
+X-Powered-By: Next.js
+Cache-Control: private, no-cache, no-store, max-age=0, must-revalidate
+ubuntu@ip-172-31-87-254:~$ 
