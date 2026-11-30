@@ -126,14 +126,29 @@ export function VideosPageClient({
       <div className="w-full">
         {/* Header */}
         <div className="flex flex-col items-start">
-          <h2 className="text-center font-montserrat text-[22px] font-bold leading-[48px] mb-[15px]" style={{ color: "var(--text-primary)" }}>
-            {categoryTitle || activeFilters.category || "Videos"}
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-4">
+            <h1
+              className="font-black uppercase tracking-[-0.02em] leading-[1.04] [text-wrap:balance]"
+              style={{
+                color: "var(--text-primary)",
+                fontSize: "clamp(1.75rem, 3.2vw, 2.75rem)",
+                fontFamily: "var(--global-font, var(--font-montserrat, Montserrat, sans-serif))",
+              }}
+            >
+              {categoryTitle || activeFilters.category || "Videos"}
+            </h1>
             {(activeFilterCount > 0 || categoryTitle) && (
-              <span className="text-[16px] font-normal ml-2" style={{ color: "var(--text-muted)" }}>
-                ({totalCount} results)
+              <span
+                className="text-xs sm:text-sm font-semibold uppercase tracking-[0.14em]"
+                style={{
+                  color: "var(--text-muted)",
+                  fontFamily: "var(--global-font, var(--font-montserrat, Montserrat, sans-serif))",
+                }}
+              >
+                ({totalCount} {totalCount === 1 ? "result" : "results"})
               </span>
             )}
-          </h2>
+          </div>
           {categoryDescription && (
             <p className="text-sm mb-4 max-w-2xl" style={{ color: "var(--text-muted)" }}>{categoryDescription}</p>
           )}

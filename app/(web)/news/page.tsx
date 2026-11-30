@@ -67,20 +67,21 @@ export default async function NewsPage({ searchParams }: NewsPageProps) {
 
   const totalPages = Math.ceil(totalCount / pageSize)
 
-  // Format date helper
+  // Format date helper (European English format)
   const formatDate = (date: Date) => {
-    return new Date(date).toLocaleDateString("en-US", {
-      year: "numeric",
+    return new Intl.DateTimeFormat("en-GB", {
+      day: "2-digit",
       month: "long",
-      day: "numeric",
-    })
+      year: "numeric",
+    }).format(new Date(date))
   }
 
   // Calculate reading time
   const getReadingTime = (content: string) => {
     const wordsPerMinute = 200
-    const words = content.split(/\s+/).length
-    const minutes = Math.ceil(words / wordsPerMinute)
+    const plainText = content.replace(/<[^>]+>/g, " ").trim()
+    const words = plainText ? plainText.split(/\s+/).length : 1
+    const minutes = Math.max(1, Math.ceil(words / wordsPerMinute))
     return `${minutes} min read`
   }
 
@@ -88,7 +89,14 @@ export default async function NewsPage({ searchParams }: NewsPageProps) {
     <main className="flex-1" style={{ backgroundColor: "var(--global-bg)" }}>
       {/* Hero Banner */}
       <div className="pt-8 px-4 md:px-8">
-        <h1 className="font-['Montserrat'] text-4xl font-bold mb-8" style={{ color: "var(--text-primary)" }}>
+        <h1
+          className="font-black uppercase tracking-[-0.02em] leading-[1.04] [text-wrap:balance] mb-8"
+          style={{
+            color: "var(--text-primary)",
+            fontSize: "clamp(1.75rem, 3.2vw, 2.75rem)",
+            fontFamily: "var(--global-font, var(--font-montserrat, Montserrat, sans-serif))",
+          }}
+        >
           News
         </h1>
       </div>
@@ -106,6 +114,7 @@ export default async function NewsPage({ searchParams }: NewsPageProps) {
                     src={featuredPost.featuredImage || "/placeholder-blog.jpg"}
                     alt={featuredPost.title}
                     fill
+                    referrerPolicy="no-referrer"
                     className="object-cover transition-transform group-hover:scale-105"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent" />
@@ -163,6 +172,7 @@ export default async function NewsPage({ searchParams }: NewsPageProps) {
                           src={post.featuredImage || "/placeholder-blog.jpg"}
                           alt={post.title}
                           fill
+                          referrerPolicy="no-referrer"
                           className="object-cover transition-transform group-hover:scale-105"
                         />
                       </div>
@@ -217,7 +227,7 @@ export default async function NewsPage({ searchParams }: NewsPageProps) {
                 {currentPage > 1 && (
                   <Link
                     href={`/news?${categorySlug ? `categoria=${categorySlug}&` : ""}page=${currentPage - 1}`}
-                    className="w-10 h-10 flex items-center justify-center hover:bg-white/10 transition-colors"
+                    className="w-10 h-10 flex items-center justify-center hover:opacity-75 transition-opacity"
                     style={{ color: "var(--text-primary)" }}
                   >
                     ←
@@ -240,7 +250,7 @@ export default async function NewsPage({ searchParams }: NewsPageProps) {
                     <Link
                       key={pageNum}
                       href={`/news?${categorySlug ? `categoria=${categorySlug}&` : ""}page=${pageNum}`}
-                      className="w-10 h-10 flex items-center justify-center font-['Montserrat'] font-medium transition-colors hover:bg-white/10"
+                      className="w-10 h-10 flex items-center justify-center font-['Montserrat'] font-medium transition-opacity hover:opacity-80"
                       style={
                         currentPage === pageNum
                           ? { backgroundColor: "var(--brand-color)", color: "#ffffff" }
@@ -259,7 +269,7 @@ export default async function NewsPage({ searchParams }: NewsPageProps) {
                 {currentPage < totalPages && (
                   <Link
                     href={`/news?${categorySlug ? `categoria=${categorySlug}&` : ""}page=${currentPage + 1}`}
-                    className="w-10 h-10 flex items-center justify-center hover:bg-white/10 transition-colors"
+                    className="w-10 h-10 flex items-center justify-center hover:opacity-75 transition-opacity"
                     style={{ color: "var(--text-primary)" }}
                   >
                     →

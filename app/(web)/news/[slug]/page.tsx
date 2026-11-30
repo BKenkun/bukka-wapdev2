@@ -1,8 +1,10 @@
+import type React from "react"
 import Image from "next/image"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { Heart, MessageCircle, Share2, ArrowLeft } from "lucide-react"
+import { Heart, MessageCircle, ArrowLeft } from "lucide-react"
 import { prisma } from "@/lib/prisma"
+import { NewsShareButton } from "./news-share-button"
 
 interface BlogDetailPageProps {
   params: Promise<{ slug: string }>
@@ -34,7 +36,6 @@ export default async function BlogDetailPage({ params }: BlogDetailPageProps) {
   const post = await prisma.blogPost.findUnique({
     where: { slug, status: "PUBLISHED" },
     include: {
-      user: { select: { id: true, name: true, image: true } },
       BlogCategory: { select: { id: true, slug: true, name: true } },
     },
   })
@@ -54,155 +55,188 @@ export default async function BlogDetailPage({ params }: BlogDetailPageProps) {
     where: {
       status: "PUBLISHED",
       id: { not: post.id },
-      OR: [
-        { categoryId: post.categoryId },
-        { authorId: post.authorId },
-      ],
+      ...(post.categoryId ? { categoryId: post.categoryId } : {}),
     },
     orderBy: { publishedAt: "desc" },
     take: 3,
     include: {
-      user: { select: { name: true, image: true } },
       BlogCategory: { select: { name: true, slug: true } },
     },
   })
 
-  // Format date helper
+  // Format date helper (European English format)
   const formatDate = (date: Date) => {
-    return new Date(date).toLocaleDateString("en-US", {
-      year: "numeric",
+    return new Intl.DateTimeFormat("en-GB", {
+      day: "2-digit",
       month: "long",
-      day: "numeric",
-    })
+      year: "numeric",
+    }).format(new Date(date))
   }
 
   // Calculate reading time
   const getReadingTime = (content: string) => {
     const wordsPerMinute = 200
-    const words = content.split(/\s+/).length
-    const minutes = Math.ceil(words / wordsPerMinute)
+    const plainText = content.replace(/<[^>]+>/g, " ").trim()
+    const words = plainText ? plainText.split(/\s+/).length : 1
+    const minutes = Math.max(1, Math.ceil(words / wordsPerMinute))
     return `${minutes} min read`
   }
 
+  const fontStack = "var(--global-font, var(--font-montserrat, Montserrat, sans-serif))"
+
+  const proseStyle: React.CSSProperties = {
+    fontFamily: fontStack,
+    color: "var(--text-primary)",
+    ["--tw-prose-body" as string]: "var(--text-primary)",
+    ["--tw-prose-headings" as string]: "var(--text-primary)",
+    ["--tw-prose-lead" as string]: "var(--text-muted)",
+    ["--tw-prose-links" as string]: "var(--brand-color, #FA4860)",
+    ["--tw-prose-bold" as string]: "var(--text-primary)",
+    ["--tw-prose-counters" as string]: "var(--text-muted)",
+    ["--tw-prose-bullets" as string]: "var(--text-muted)",
+    ["--tw-prose-hr" as string]: "var(--border-color)",
+    ["--tw-prose-quotes" as string]: "var(--text-muted)",
+    ["--tw-prose-quote-borders" as string]: "var(--brand-color, #FA4860)",
+    ["--tw-prose-captions" as string]: "var(--text-muted)",
+    ["--tw-prose-code" as string]: "var(--brand-color, #FA4860)",
+    ["--tw-prose-pre-code" as string]: "var(--text-primary)",
+    ["--tw-prose-pre-bg" as string]: "var(--surface-bg)",
+    ["--tw-prose-th-borders" as string]: "var(--border-color)",
+    ["--tw-prose-td-borders" as string]: "var(--border-color)",
+  }
+
   return (
-    <main className="flex-1" style={{ backgroundColor: "var(--global-bg)" }}>
+    <main
+      className="flex-1"
+      style={{
+        backgroundColor: "var(--global-bg)",
+        color: "var(--text-primary)",
+        fontFamily: fontStack,
+      }}
+    >
       {/* Back Button */}
-      <div className="pt-[100px] px-4 md:px-8">
-        <Link
-          href="/news"
-          className="inline-flex items-center gap-2 hover:opacity-75 transition-opacity font-['Montserrat'] text-sm mb-6"
-          style={{ color: "var(--text-muted)" }}
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Back to News
-        </Link>
+      <div className="pt-10 px-4 md:px-8">
+        <div className="max-w-4xl mx-auto">
+          <Link
+            href="/news"
+            className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] hover:opacity-75 transition-opacity mb-6"
+            style={{ color: "var(--text-muted)" }}
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back to News</span>
+          </Link>
+        </div>
       </div>
 
       {/* Article */}
-      <article className="px-4 md:px-8 pb-12">
+      <article className="px-4 md:px-8 pb-16">
         <div className="max-w-4xl mx-auto">
           {/* Header */}
           <header className="mb-8">
-            {/* Category */}
+            {/* Category Kicker */}
             {post.BlogCategory && (
-              <Link
-                href={`/news?categoria=${post.BlogCategory.slug}`}
-                className="inline-block px-3 py-1 text-sm font-medium font-['Montserrat'] mb-4 hover:opacity-80 transition-opacity"
-                style={{ backgroundColor: "color-mix(in srgb, var(--brand-color) 18%, transparent)", color: "var(--brand-color)" }}
-              >
-                {post.BlogCategory.name}
-              </Link>
+              <div className="mb-3">
+                <Link
+                  href={`/news?categoria=${post.BlogCategory.slug}`}
+                  className="inline-block text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.24em] hover:opacity-80 transition-opacity"
+                  style={{ color: "var(--brand-color, #FA4860)" }}
+                >
+                  {post.BlogCategory.name}
+                </Link>
+              </div>
             )}
 
             {/* Title */}
-            <h1 className="font-['Montserrat'] text-3xl md:text-4xl font-bold leading-tight mb-6" style={{ color: "var(--text-primary)" }}>
+            <h1
+              className="font-black uppercase tracking-[-0.02em] leading-[1.06] [text-wrap:balance] mb-5"
+              style={{
+                color: "var(--text-primary)",
+                fontSize: "clamp(1.75rem, 3.2vw, 2.75rem)",
+                fontFamily: fontStack,
+              }}
+            >
               {post.title}
             </h1>
 
-            {/* Meta */}
-            <div className="flex flex-wrap items-center gap-4 mb-6">
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-full overflow-hidden relative bg-gray-600">
-                  {post.user.image && (
-                    <Image
-                      src={post.user.image}
-                      alt={post.user.name || ""}
-                      fill
-                      className="object-cover"
-                    />
-                  )}
-                </div>
-                <div>
-                  <div className="text-white font-medium font-['Montserrat']">
-                    {post.user.name}
-                  </div>
-                  <div className="text-white/60 text-sm font-['Montserrat']">
-                    {post.publishedAt && formatDate(post.publishedAt)}
-                  </div>
-                </div>
-              </div>
-              <span className="text-white/40">•</span>
-              <span className="text-white/60 text-sm font-['Montserrat']">
-                {getReadingTime(post.content)}
-              </span>
-              <span className="text-white/40">•</span>
-              <span className="text-white/60 text-sm font-['Montserrat']">
-                {post.viewCount.toLocaleString()} views
-              </span>
+            {/* Clean Unboxed Metadata (no legacy author avatar/name) */}
+            <div
+              className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs sm:text-sm mb-6 tabular-nums"
+              style={{ color: "var(--text-muted)" }}
+            >
+              {post.publishedAt && <span>{formatDate(post.publishedAt)}</span>}
+              {post.publishedAt && <span aria-hidden="true">·</span>}
+              <span>{getReadingTime(post.content)}</span>
+              <span aria-hidden="true">·</span>
+              <span>{post.viewCount.toLocaleString("en-US")} views</span>
             </div>
 
             {/* Stats & Actions */}
-            <div className="flex items-center justify-between border-t border-b border-white/10 py-4">
+            <div
+              className="flex items-center justify-between border-t border-b py-4"
+              style={{ borderColor: "var(--border-color)" }}
+            >
               <div className="flex items-center gap-6">
-                <div className="flex items-center gap-2 text-white">
-                  <Heart className="w-5 h-5" />
-                  <span className="font-['Montserrat']">{post.likeCount}</span>
+                <div
+                  className="flex items-center gap-2 text-sm font-semibold tabular-nums"
+                  style={{ color: "var(--text-primary)" }}
+                >
+                  <Heart className="w-4 h-4" style={{ color: "var(--text-muted)" }} />
+                  <span>{post.likeCount}</span>
                 </div>
-                <div className="flex items-center gap-2 text-white">
-                  <MessageCircle className="w-5 h-5" />
-                  <span className="font-['Montserrat']">0</span>
+                <div
+                  className="flex items-center gap-2 text-sm font-semibold tabular-nums"
+                  style={{ color: "var(--text-primary)" }}
+                >
+                  <MessageCircle className="w-4 h-4" style={{ color: "var(--text-muted)" }} />
+                  <span>0</span>
                 </div>
               </div>
-              <button className="flex items-center gap-2 text-white/60 hover:text-white transition-colors">
-                <Share2 className="w-5 h-5" />
-                <span className="font-['Montserrat'] text-sm">Share</span>
-              </button>
+              <NewsShareButton title={post.title} />
             </div>
           </header>
 
           {/* Featured Image */}
           {post.featuredImage && (
-            <div className="relative w-full h-[400px] md:h-[500px] mb-8 overflow-hidden">
+            <div
+              className="relative w-full h-[360px] md:h-[500px] mb-10 overflow-hidden border"
+              style={{
+                backgroundColor: "var(--surface-bg)",
+                borderColor: "var(--border-color)",
+              }}
+            >
               <Image
                 src={post.featuredImage}
                 alt={post.title}
                 fill
+                referrerPolicy="no-referrer"
                 className="object-cover"
                 priority
               />
             </div>
           )}
 
-          {/* Content */}
+          {/* Content (100% theme-variable driven, works on both light and dark themes) */}
           <div
-            className="prose prose-invert prose-lg max-w-none font-['Montserrat']
-              prose-headings:font-['Montserrat'] prose-headings:font-bold
-              prose-p:text-white/80 prose-p:leading-relaxed
-              prose-a:text-[var(--brand-color)] prose-a:no-underline hover:prose-a:underline
-              prose-strong:text-white
-              prose-blockquote:border-l-[var(--brand-color)] prose-blockquote:text-white/60
-              prose-code:text-[var(--brand-color)] prose-code:bg-white/5 prose-code:px-1
-              prose-pre:bg-white/5
+            className="prose prose-lg max-w-none
+              prose-headings:font-bold prose-headings:tracking-tight
+              prose-p:leading-relaxed
+              prose-a:font-semibold prose-a:no-underline hover:prose-a:underline
+              prose-code:px-1.5 prose-code:py-0.5
+              prose-pre:border prose-pre:border-[var(--border-color)]
             "
+            style={proseStyle}
             dangerouslySetInnerHTML={{ __html: post.content }}
           />
 
-          {/* Tags */}
+          {/* Type label */}
           {post.type && (
-            <div className="mt-8 pt-8 border-t border-white/10">
-              <span className="inline-block text-white px-3 py-1 text-sm font-['Montserrat']" style={{ backgroundColor: "var(--brand-color)" }}>
-                {post.type}
-              </span>
+            <div
+              className="mt-10 pt-6 border-t flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em]"
+              style={{ borderColor: "var(--border-color)", color: "var(--text-muted)" }}
+            >
+              <span>Type</span>
+              <span aria-hidden="true">·</span>
+              <span style={{ color: "var(--brand-color, #FA4860)" }}>{post.type}</span>
             </div>
           )}
         </div>
@@ -210,9 +244,15 @@ export default async function BlogDetailPage({ params }: BlogDetailPageProps) {
 
       {/* Related Posts */}
       {relatedPosts.length > 0 && (
-        <section className="px-4 md:px-8 pb-12">
-          <div className="max-w-6xl mx-auto">
-            <h2 className="font-['Montserrat'] text-2xl font-bold mb-8" style={{ color: "var(--text-primary)" }}>
+        <section className="px-4 md:px-8 pb-16">
+          <div
+            className="max-w-6xl mx-auto pt-10 border-t"
+            style={{ borderColor: "var(--border-color)" }}
+          >
+            <h2
+              className="font-black uppercase tracking-[-0.02em] text-xl sm:text-2xl mb-8"
+              style={{ color: "var(--text-primary)", fontFamily: fontStack }}
+            >
               Related News
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -220,31 +260,49 @@ export default async function BlogDetailPage({ params }: BlogDetailPageProps) {
                 <Link
                   key={relatedPost.id}
                   href={`/news/${relatedPost.slug}`}
-                  className="group"
+                  className="group block"
                 >
-                  <article className="bg-[rgba(107,114,128,0.15)] overflow-hidden">
+                  <article
+                    className="overflow-hidden border h-full flex flex-col transition-colors"
+                    style={{
+                      backgroundColor: "var(--surface-bg)",
+                      borderColor: "var(--border-color)",
+                    }}
+                  >
                     <div className="relative h-48 overflow-hidden">
                       <Image
                         src={relatedPost.featuredImage || "/placeholder-blog.jpg"}
                         alt={relatedPost.title}
                         fill
-                        className="object-cover transition-transform group-hover:scale-105"
+                        referrerPolicy="no-referrer"
+                        className="object-cover transition-transform duration-300 group-hover:scale-105"
                       />
                     </div>
-                    <div className="p-4">
-                      {relatedPost.BlogCategory && (
-                        <span className="text-xs font-medium font-['Montserrat'] mb-2 block" style={{ color: "var(--brand-color)" }}>
-                          {relatedPost.BlogCategory.name}
-                        </span>
-                      )}
-                      <h3 className="text-white font-['Montserrat'] font-semibold line-clamp-2 group-hover:text-[var(--brand-color)] transition-colors">
-                        {relatedPost.title}
-                      </h3>
-                      <div className="flex items-center gap-2 mt-3 text-white/60 text-sm font-['Montserrat']">
-                        <span>{relatedPost.user.name}</span>
-                        <span>•</span>
-                        <span>{relatedPost.publishedAt && formatDate(relatedPost.publishedAt)}</span>
+                    <div className="p-5 flex-1 flex flex-col justify-between gap-3">
+                      <div>
+                        {relatedPost.BlogCategory && (
+                          <span
+                            className="text-[11px] font-extrabold uppercase tracking-[0.2em] mb-2 block"
+                            style={{ color: "var(--brand-color, #FA4860)" }}
+                          >
+                            {relatedPost.BlogCategory.name}
+                          </span>
+                        )}
+                        <h3
+                          className="font-bold text-base leading-snug line-clamp-2 transition-colors group-hover:!text-[var(--brand-color)]"
+                          style={{ color: "var(--text-primary)" }}
+                        >
+                          {relatedPost.title}
+                        </h3>
                       </div>
+                      {relatedPost.publishedAt && (
+                        <div
+                          className="text-xs tabular-nums"
+                          style={{ color: "var(--text-muted)" }}
+                        >
+                          {formatDate(relatedPost.publishedAt)}
+                        </div>
+                      )}
                     </div>
                   </article>
                 </Link>

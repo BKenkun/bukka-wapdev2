@@ -365,12 +365,11 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
                 <div className="flex items-start justify-between mb-4">
                   <div className="flex items-center gap-3 flex-wrap">
                     <h1
+                      className="font-black uppercase tracking-[-0.02em] leading-[1.04] [text-wrap:balance]"
                       style={{
                         color: "var(--text-primary)",
-                        fontFamily: "var(--global-font)",
-                        fontSize: "36px",
-                        fontWeight: 700,
-                        lineHeight: "40px",
+                        fontFamily: "var(--global-font, var(--font-montserrat, Montserrat, sans-serif))",
+                        fontSize: "clamp(1.75rem, 3.2vw, 2.75rem)",
                       }}
                     >
                       {performer.name}

@@ -90,21 +90,21 @@ export function ModelosPageClient({
         <div className="w-full">
           <div className="flex flex-col gap-4">
             {/* Title and count section */}
-            <div className="flex flex-col gap-[10px]">
+            <div className="flex flex-col gap-2">
               <h1
-                className="font-montserrat font-bold"
+                className="font-black uppercase tracking-[-0.02em] leading-[1.04] [text-wrap:balance]"
                 style={{
-                  color: "var(--text-secondary)",
-                  fontSize: "30px",
-                  lineHeight: "36px",
+                  color: "var(--text-primary)",
+                  fontSize: "clamp(1.75rem, 3.2vw, 2.75rem)",
+                  fontFamily: "var(--global-font, var(--font-montserrat, Montserrat, sans-serif))",
                 }}
               >
                 Performers
               </h1>
-              <p className="text-base font-normal" style={{ color: "var(--text-primary)", fontFamily: "var(--global-font)" }}>
+              <p className="text-sm sm:text-base font-normal" style={{ color: "var(--text-muted)", fontFamily: "var(--global-font)" }}>
                 Discover talented performers in our media database
               </p>
-              <p className="text-sm font-normal" style={{ color: "var(--text-muted)", fontFamily: "var(--global-font)" }}>
+              <p className="text-xs sm:text-sm font-normal" style={{ color: "var(--text-muted)", fontFamily: "var(--global-font)" }}>
                 Showing {totalCount > 0 ? skip + 1 : 0}-{Math.min(skip + pageSize, totalCount)} of{" "}
                 {totalCount.toLocaleString("en-US")} performers
               </p>

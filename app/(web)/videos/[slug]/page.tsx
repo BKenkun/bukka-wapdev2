@@ -1018,7 +1018,14 @@ async function VideoDetailPage({ slug }: { slug: string }) {
             <div className={`transition-all duration-300 ${detailsSpan}`}>
               <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2">
                 <div className="flex-1 min-w-0">
-                  <h1 className="text-3xl font-bold mt-2" style={{ color: "var(--text-primary)" }}>
+                  <h1
+                    className="font-black uppercase tracking-[-0.02em] leading-[1.04] [text-wrap:balance] mt-2"
+                    style={{
+                      color: "var(--text-primary)",
+                      fontSize: "clamp(1.625rem, 2.8vw, 2.5rem)",
+                      fontFamily: "var(--global-font, var(--font-montserrat, Montserrat, sans-serif))",
+                    }}
+                  >
                     {video.title}
                   </h1>
                   {/* Performer links */}
@@ -1084,19 +1091,26 @@ async function VideoDetailPage({ slug }: { slug: string }) {
               <div className="mt-6 space-y-2 text-sm" style={{ color: "var(--text-muted)" }}>
                 {video.releaseDate && (
                   <div className="flex items-center gap-2">
-                    <span className="font-medium" style={{ color: "var(--text-primary)" }}>Fecha:</span>
-                    <span>{new Date(video.releaseDate).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" })}</span>
+                    <span className="font-medium" style={{ color: "var(--text-primary)" }}>Release Date:</span>
+                    <span>
+                      {new Intl.DateTimeFormat("en-GB", {
+                        day: "2-digit",
+                        month: "long",
+                        year: "numeric",
+                        timeZone: "UTC",
+                      }).format(new Date(video.releaseDate))}
+                    </span>
                   </div>
                 )}
                 {video.duration != null && video.duration > 0 && (
                   <div className="flex items-center gap-2">
-                    <span className="font-medium" style={{ color: "var(--text-primary)" }}>Duracion:</span>
+                    <span className="font-medium" style={{ color: "var(--text-primary)" }}>Duration:</span>
                     <span>{Math.floor(video.duration / 60)}:{String(video.duration % 60).padStart(2, "0")} min</span>
                   </div>
                 )}
                 {video.categories.length > 0 && (
                   <div className="flex items-center gap-2">
-                    <span className="font-medium" style={{ color: "var(--text-primary)" }}>Categorias:</span>
+                    <span className="font-medium" style={{ color: "var(--text-primary)" }}>Categories:</span>
                     <span>{video.categories.map((c) => c.category.name).join(", ")}</span>
                   </div>
                 )}
@@ -1122,6 +1136,7 @@ async function VideoDetailPage({ slug }: { slug: string }) {
                             alt={actress.name}
                             width={400}
                             height={600}
+                            referrerPolicy="no-referrer"
                             className="w-full aspect-[2/3] object-cover transition-transform duration-300 group-hover:scale-105"
                             sizes="(max-width: 768px) 50vw, 20vw"
                           />
@@ -1135,7 +1150,7 @@ async function VideoDetailPage({ slug }: { slug: string }) {
                               {actress.name}
                             </span>
                             <span className="absolute left-0 font-bold transition-opacity duration-300 opacity-0 group-hover:opacity-100">
-                              VER
+                              VIEW
                             </span>
                           </h4>
                         </div>
