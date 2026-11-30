@@ -210,61 +210,78 @@ export function AgeVerificationSettings() {
         </CardHeader>
         <CardContent>
           {!data.okysafeEnabled ? (
-            <div className="bg-[#222222] rounded-2xl p-6 text-left" style={{ fontFamily: "Montserrat, sans-serif" }}>
-              <h1 className="text-center text-white font-black mb-1" style={{ fontSize: "24px" }}>
-                BUKKAKERY
-              </h1>
-              <h2 className="text-center font-bold mb-4" style={{ fontSize: "12px", color: "#6CB4D9" }}>
-                WARNING: THIS WEBSITE IS FOR ADULTS ONLY!
-              </h2>
-              <p className="text-white/80 text-xs mb-3" style={{ lineHeight: 1.5 }}>
-                This Website is for use solely by individuals who are at least 18 years of age...
-              </p>
-              <p className="text-white font-bold text-xs mb-2">
-                BY CLICKING &ldquo;YES, I&rsquo;M OLDER THAN 18&rdquo; BELOW, YOU STATE THAT...
-              </p>
-              <ul className="text-white/80 text-xs list-disc pl-4 mb-3 space-y-1" style={{ lineHeight: 1.4 }}>
-                <li>You are at least 18 years of age...</li>
-                <li>You will promptly leave this Website...</li>
-                <li>You will not hold the Website&rsquo;s owners responsible...</li>
-                <li>You acknowledge the Terms of Service...</li>
-              </ul>
-              <div className="flex gap-3 mt-4">
-                <span className="flex-1 py-2 rounded-lg border border-white/30 text-white text-xs font-semibold text-center">
-                  No
-                </span>
-                <span className="flex-1 py-2 rounded-lg text-white text-xs font-semibold text-center" style={{ backgroundColor: "#5BA8C8" }}>
-                  Yes, I&rsquo;m older than 18
-                </span>
+            <div
+              className="bg-white text-neutral-900 border border-neutral-200 shadow-sm overflow-hidden text-left"
+              style={{ fontFamily: "Montserrat, sans-serif" }}
+            >
+              <div className="h-[3px] w-full bg-[#FA4860]" />
+              <div className="p-6">
+                <p className="text-center font-black uppercase tracking-[-0.02em] text-neutral-900 text-2xl leading-none">
+                  BUKKAKERY
+                </p>
+                <div className="mt-2 flex items-center justify-center gap-2 text-[10px] font-extrabold uppercase tracking-[0.2em]">
+                  <span className="text-neutral-900">18+ RESTRICTED</span>
+                  <span className="text-neutral-300">|</span>
+                  <span className="text-neutral-900">ADULTS ONLY</span>
+                </div>
+                <div className="my-4 h-px w-full bg-neutral-200" />
+                <h2 className="text-center font-black uppercase tracking-[-0.02em] text-neutral-900 text-base mb-3">
+                  {data.title || "Warning: This Website is for Adults Only"}
+                </h2>
+                <p className="text-neutral-600 text-xs mb-3 leading-relaxed">
+                  This Website is for use solely by individuals who are at least 18 years of age...
+                </p>
+                <div className="bg-neutral-50 border border-neutral-200 p-3.5 mb-4">
+                  <p className="text-neutral-900 font-extrabold uppercase tracking-[0.06em] text-[10px] mb-2">
+                    By clicking &ldquo;{data.enterButtonText || "Yes, I'm older than 18"}&rdquo; below, you confirm:
+                  </p>
+                  <ul className="text-neutral-600 text-xs space-y-1">
+                    <li>• You are at least 18 years of age...</li>
+                    <li>• You will promptly leave this Website...</li>
+                    <li>• You will not hold the Website&rsquo;s owners responsible...</li>
+                    <li>• You acknowledge the Terms of Service...</li>
+                  </ul>
+                </div>
+                <div className="flex flex-col-reverse sm:flex-row gap-3">
+                  <span className="flex-1 py-2.5 px-3 border border-neutral-300 text-neutral-900 text-xs font-bold uppercase tracking-[0.1em] text-center">
+                    {data.exitButtonText || "I am under 18 - Exit"}
+                  </span>
+                  <span className="flex-1 py-2.5 px-3 bg-[#FA4860] text-white text-xs font-extrabold uppercase tracking-[0.12em] text-center">
+                    {data.enterButtonText || "Yes, I'm older than 18"}
+                  </span>
+                </div>
               </div>
             </div>
           ) : (
-            <div className="bg-black rounded-lg p-8 text-center">
-              <h1
-                className="text-[#FA4860] font-black mb-4"
-                style={{ fontFamily: "Montserrat", fontSize: "28px" }}
-              >
-                BUKKAKERY
-              </h1>
-              <h2
-                className="text-white font-bold mb-4"
-                style={{ fontFamily: "Montserrat", fontSize: "20px" }}
-              >
-                {data.title}
-              </h2>
-              <p
-                className="text-white/80 mb-6 text-sm max-w-md mx-auto"
-                style={{ fontFamily: "Montserrat" }}
-              >
-                {data.description}
-              </p>
-              <div className="flex flex-col sm:flex-row gap-2 justify-center">
-                <span className="px-4 py-2 border-2 border-[#FA4860] bg-[#FA4860] text-white text-sm font-bold">
-                  {data.enterButtonText}
-                </span>
-                <span className="px-4 py-2 border-2 border-[#FA4860] bg-transparent text-white text-sm font-bold">
-                  {data.exitButtonText}
-                </span>
+            <div
+              className="bg-white text-neutral-900 border border-neutral-200 shadow-sm overflow-hidden text-center"
+              style={{ fontFamily: "Montserrat, sans-serif" }}
+            >
+              <div className="h-[3px] w-full bg-[#FA4860]" />
+              <div className="p-8">
+                <p className="font-black uppercase tracking-[-0.02em] text-neutral-900 text-2xl leading-none">
+                  BUKKAKERY
+                </p>
+                <div className="mt-2 flex items-center justify-center gap-2 text-[10px] font-extrabold uppercase tracking-[0.2em]">
+                  <span className="text-neutral-900">18+ RESTRICTED</span>
+                  <span className="text-neutral-300">|</span>
+                  <span className="text-neutral-900">ADULTS ONLY</span>
+                </div>
+                <div className="my-5 h-px w-full bg-neutral-200" />
+                <h2 className="text-neutral-900 font-black uppercase tracking-[-0.02em] mb-3 text-lg">
+                  {data.title}
+                </h2>
+                <p className="text-neutral-600 mb-6 text-sm max-w-md mx-auto leading-relaxed">
+                  {data.description}
+                </p>
+                <div className="flex flex-col gap-2.5 max-w-xs mx-auto">
+                  <span className="px-4 py-2.5 bg-[#FA4860] text-white text-xs font-extrabold uppercase tracking-[0.12em]">
+                    Verify My Age
+                  </span>
+                  <span className="px-4 py-2.5 border border-neutral-300 text-neutral-600 text-xs font-bold uppercase tracking-[0.1em]">
+                    {data.exitButtonText}
+                  </span>
+                </div>
               </div>
             </div>
           )}

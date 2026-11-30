@@ -1,7 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { ShieldCheck } from "lucide-react"
+import { motion, useReducedMotion } from "motion/react"
+import { ArrowRight, Check, Loader2, Mail, ShieldCheck } from "lucide-react"
 
 interface AgeVerificationModalProps {
   enabled?: boolean
@@ -28,7 +29,9 @@ export function AgeVerificationModal({
 }: AgeVerificationModalProps) {
   const [email, setEmail] = React.useState("")
   const [isSubmitting, setIsSubmitting] = React.useState(false)
+  const [isInputFocused, setIsInputFocused] = React.useState(false)
   const [error, setError] = React.useState(initialError)
+  const shouldReduceMotion = useReducedMotion()
 
   React.useEffect(() => {
     if (initialError) {
@@ -93,193 +96,349 @@ export function AgeVerificationModal({
   }
 
   const currentYear = new Date().getFullYear()
+  const fontStack =
+    "var(--global-font, var(--font-montserrat, Montserrat, sans-serif))"
 
-  // Simple +18 age verification (OkySafe disabled)
-  if (!okysafeEnabled) {
-    return (
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="age-gate-title"
-        className="fixed inset-0 z-[100] h-[100dvh] w-full overflow-y-auto overscroll-contain bg-[#121212] text-white"
-        style={{ fontFamily: "var(--global-font, Montserrat, sans-serif)" }}
-      >
-        <div className="min-h-full w-full flex items-center justify-center p-3 sm:p-6 md:p-8">
-          <div className="my-auto w-full max-w-[580px] bg-[#1C1C1C] border border-white/10 p-5 sm:p-8 md:p-10 shadow-2xl">
-            {/* Brand Wordmark */}
-            <p
-              className="text-center font-black tracking-[0.06em] text-white leading-none"
-              style={{ fontSize: "clamp(26px, 5vw, 40px)" }}
-            >
-              BUKKAKERY
-            </p>
+  const cardMotionProps = shouldReduceMotion
+    ? {}
+    : {
+        initial: { opacity: 0, y: 12 },
+        animate: { opacity: 1, y: 0 },
+        transition: { duration: 0.22, ease: [0.16, 1, 0.3, 1] as const },
+      }
 
-            {/* Warning Subtitle */}
-            <h1
-              id="age-gate-title"
-              className="mt-2.5 text-center font-bold uppercase tracking-[0.08em] text-[#5BA8C8] [text-wrap:balance]"
-              style={{ fontSize: "clamp(12px, 2.2vw, 15px)" }}
-            >
-              WARNING: THIS WEBSITE IS FOR ADULTS ONLY!
-            </h1>
+  const resolvedEnterLabel = enterButtonText?.trim() || "Yes, I'm older than 18"
+  const resolvedExitLabel = exitButtonText?.trim() || "I am under 18 - Exit"
 
-            <div className="my-4 sm:my-5 h-px w-full bg-white/10" />
-
-            {/* Legal text */}
-            <div className="text-white/80 space-y-3 text-[13px] sm:text-[14px] leading-relaxed">
-              <p>
-                This Website is for use solely by individuals who are at least 18 years of age and
-                have reached the age of majority or age of consent as determined by the laws of the
-                jurisdiction from which they are accessing the Website. Accessing this Website while
-                underage might be prohibited by law.
-              </p>
-              <p>
-                In accordance with 47 U.S.C. &sect; 230(d), you are notified that parental control
-                protections (including computer hardware, software, or filtering services) are
-                commercially available that might help in limiting access to material that is harmful
-                to minors.
-              </p>
-            </div>
-
-            {/* Statement */}
-            <p className="mt-4 sm:mt-5 text-white font-bold text-[12px] sm:text-[13px] leading-snug uppercase tracking-[0.02em]">
-              By clicking &ldquo;{enterButtonText}&rdquo; below, you state that the following facts
-              are accurate:
-            </p>
-
-            {/* Bullet points */}
-            <ul className="mt-3 text-white/80 space-y-1.5 sm:space-y-2 list-disc pl-5 text-[12.5px] sm:text-[13.5px] leading-relaxed">
-              <li>
-                You are at least 18 years of age and have reached the age of majority or age of
-                consent in your jurisdiction.
-              </li>
-              <li>
-                You will promptly leave this Website if sexually explicit content offends you.
-              </li>
-              <li>
-                You will not hold the Website&rsquo;s owners or its employees responsible for any
-                materials located on the Website.
-              </li>
-              <li>
-                You acknowledge that the Website&rsquo;s Terms of Service govern your use of the
-                Website, and you have reviewed and agree to be bound by it.
-              </li>
-            </ul>
-
-            {/* Disagree text */}
-            <p className="mt-4 text-white/70 text-[12.5px] sm:text-[13.5px] leading-relaxed">
-              If you disagree with the above, click &ldquo;No&rdquo; below to leave the Website.
-            </p>
-
-            {/* Responsive Actions */}
-            <div className="mt-5 sm:mt-7 flex flex-col-reverse sm:flex-row gap-3">
-              <button
-                type="button"
-                onClick={handleReject}
-                className="w-full sm:flex-1 min-h-[46px] px-4 py-3 border border-white/25 text-white font-semibold text-sm cursor-pointer transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-              >
-                No
-              </button>
-              <button
-                type="button"
-                onClick={handleSimpleAccept}
-                className="w-full sm:flex-1 min-h-[46px] px-4 py-3 font-semibold text-sm text-white cursor-pointer transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5BA8C8]"
-                style={{ backgroundColor: "#5BA8C8" }}
-              >
-                {enterButtonText || "Yes, I'm older than 18"}
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  // OkySafe age verification flow
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-labelledby="okysafe-gate-title"
-      className="fixed inset-0 z-[100] h-[100dvh] w-full overflow-y-auto overscroll-contain bg-[#0A0A0A] text-white"
-      style={{ fontFamily: "var(--global-font, Montserrat, sans-serif)" }}
+      aria-labelledby="age-gate-title"
+      className="fixed inset-0 z-[100] h-[100dvh] w-full overflow-y-auto overscroll-contain"
+      style={{
+        backgroundColor: "var(--global-bg)",
+        color: "var(--text-primary)",
+        fontFamily: fontStack,
+      }}
     >
-      <div className="min-h-full w-full flex items-center justify-center p-4 sm:p-6 md:p-8">
-        <div className="my-auto w-full max-w-[560px] bg-[#141414] border border-white/10 p-6 sm:p-8 md:p-10 text-center shadow-2xl">
-          {/* Brand Wordmark */}
-          <p
-            className="text-[#FA4860] font-black tracking-[0.06em] leading-none mb-5 sm:mb-6"
-            style={{ fontSize: "clamp(26px, 5vw, 40px)" }}
-          >
-            BUKKAKERY
-          </p>
+      {/* Subtle bright ambient radial wash matching site brand accent */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0"
+        style={{
+          background:
+            "radial-gradient(ellipse 80% 50% at 50% 0%, color-mix(in srgb, var(--brand-color, #FA4860) 7%, transparent) 0%, transparent 70%)",
+        }}
+      />
 
-          {/* Subtle verification kicker */}
-          <div className="inline-flex items-center justify-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-white/60 mb-3">
-            <ShieldCheck className="size-4 text-[#FA4860] shrink-0" />
-            <span>Age Verification</span>
-          </div>
+      <div className="relative min-h-full w-full flex items-center justify-center p-4 sm:p-6 md:p-8">
+        <motion.div
+          {...cardMotionProps}
+          className="my-auto w-full border shadow-[0_24px_64px_-16px_rgba(0,0,0,0.12)]"
+          style={{
+            maxWidth: okysafeEnabled ? "560px" : "600px",
+            backgroundColor: "var(--global-bg)",
+            borderColor: "var(--border-color)",
+          }}
+        >
+          {/* Crisp top editorial accent rule */}
+          <div
+            aria-hidden="true"
+            className="h-[3px] w-full"
+            style={{ backgroundColor: "var(--brand-color, #FA4860)" }}
+          />
 
-          {/* Title */}
-          <h1
-            id="okysafe-gate-title"
-            className="text-white font-bold mb-4 [text-wrap:balance]"
-            style={{
-              fontSize: "clamp(20px, 3.8vw, 30px)",
-              lineHeight: 1.2,
-            }}
-          >
-            {title}
-          </h1>
+          <div className="p-6 sm:p-9 md:p-10">
+            {/* Brand Wordmark + Editorial Kicker */}
+            <div className="flex flex-col items-center text-center">
+              <p
+                className="font-black uppercase tracking-[-0.02em] leading-none"
+                style={{
+                  fontSize: "clamp(1.75rem, 4.2vw, 2.35rem)",
+                  color: "var(--text-primary)",
+                }}
+              >
+                BUKKAKERY
+              </p>
 
-          {/* Description */}
-          <p className="text-white/75 mb-6 sm:mb-7 text-[13.5px] sm:text-[15px] leading-relaxed max-w-lg mx-auto">
-            {description}
-          </p>
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[11px] font-extrabold uppercase tracking-[0.22em]">
+                <ShieldCheck
+                  className="size-3.5 shrink-0"
+                  style={{ color: "var(--text-primary)" }}
+                />
+                <span style={{ color: "var(--text-primary)" }}>
+                  18+ RESTRICTED
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="font-light select-none"
+                  style={{
+                    color:
+                      "color-mix(in srgb, var(--text-muted) 45%, transparent)",
+                  }}
+                >
+                  |
+                </span>
+                <span style={{ color: "var(--text-primary)" }}>
+                  ADULTS ONLY
+                </span>
+              </div>
+            </div>
 
-          {/* Verification Form */}
-          <form onSubmit={handleOkySafeSubmit} className="w-full max-w-md mx-auto space-y-3.5">
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="Your email"
-              required
-              autoComplete="email"
-              disabled={isSubmitting}
-              className="w-full min-h-[46px] px-4 py-3 bg-white/10 border border-white/20 text-white placeholder-white/50 text-base outline-none focus:border-[#FA4860] transition-colors"
+            <div
+              className="my-5 sm:my-6 h-px w-full"
+              style={{ backgroundColor: "var(--border-color)" }}
             />
 
-            {error && (
-              <p className="text-[#FA4860] text-sm font-medium" role="alert">
-                {error}
-              </p>
+            {!okysafeEnabled ? (
+              <div>
+                <h1
+                  id="age-gate-title"
+                  className="text-center font-black uppercase tracking-[-0.02em] leading-[1.08] [text-wrap:balance]"
+                  style={{
+                    fontSize: "clamp(1.2rem, 2.8vw, 1.6rem)",
+                    color: "var(--text-primary)",
+                  }}
+                >
+                  {title?.trim() || "Warning: This Website is for Adults Only"}
+                </h1>
+
+                <div
+                  className="mt-4 space-y-3 text-[13px] sm:text-[14px] leading-relaxed"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  <p>
+                    This Website is for use solely by individuals who are at
+                    least 18 years of age and have reached the age of majority
+                    or age of consent as determined by the laws of the
+                    jurisdiction from which they are accessing the Website.
+                    Accessing this Website while underage might be prohibited by
+                    law.
+                  </p>
+                  <p>
+                    In accordance with 47 U.S.C. &sect; 230(d), you are notified
+                    that parental control protections (including computer
+                    hardware, software, or filtering services) are commercially
+                    available that might help in limiting access to material
+                    that is harmful to minors.
+                  </p>
+                </div>
+
+                {/* Structured Confirmation Surface */}
+                <div
+                  className="mt-5 border p-4 sm:p-5"
+                  style={{
+                    backgroundColor: "var(--surface-bg)",
+                    borderColor: "var(--border-color)",
+                  }}
+                >
+                  <p
+                    className="text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.08em] leading-snug"
+                    style={{ color: "var(--text-primary)" }}
+                  >
+                    By clicking &ldquo;{resolvedEnterLabel}&rdquo; below, you
+                    confirm that:
+                  </p>
+
+                  <ul
+                    className="mt-3 space-y-2 text-[12.5px] sm:text-[13px] leading-relaxed"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    <li className="flex items-start gap-2.5">
+                      <Check
+                        className="size-3.5 mt-1 shrink-0"
+                        style={{ color: "var(--brand-color, #FA4860)" }}
+                      />
+                      <span>
+                        You are at least 18 years of age and have reached the
+                        age of majority or age of consent in your jurisdiction.
+                      </span>
+                    </li>
+                    <li className="flex items-start gap-2.5">
+                      <Check
+                        className="size-3.5 mt-1 shrink-0"
+                        style={{ color: "var(--brand-color, #FA4860)" }}
+                      />
+                      <span>
+                        You will promptly leave this Website if sexually
+                        explicit content offends you.
+                      </span>
+                    </li>
+                    <li className="flex items-start gap-2.5">
+                      <Check
+                        className="size-3.5 mt-1 shrink-0"
+                        style={{ color: "var(--brand-color, #FA4860)" }}
+                      />
+                      <span>
+                        You will not hold the Website&rsquo;s owners or its
+                        employees responsible for any materials located on the
+                        Website.
+                      </span>
+                    </li>
+                    <li className="flex items-start gap-2.5">
+                      <Check
+                        className="size-3.5 mt-1 shrink-0"
+                        style={{ color: "var(--brand-color, #FA4860)" }}
+                      />
+                      <span>
+                        You acknowledge that the Website&rsquo;s Terms of
+                        Service govern your use of the Website, and you have
+                        reviewed and agree to be bound by them.
+                      </span>
+                    </li>
+                  </ul>
+                </div>
+
+                <p
+                  className="mt-4 text-center text-[12.5px] sm:text-[13px]"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  If you disagree with any of the above, select &ldquo;
+                  {resolvedExitLabel}&rdquo; to leave immediately.
+                </p>
+
+                {/* Primary / Secondary Actions */}
+                <div className="mt-5 sm:mt-6 flex flex-col-reverse sm:flex-row gap-3">
+                  <button
+                    type="button"
+                    onClick={handleReject}
+                    className="w-full sm:flex-1 min-h-[48px] px-4 py-3 border text-xs sm:text-sm font-bold uppercase tracking-[0.12em] cursor-pointer transition-colors hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2"
+                    style={{
+                      backgroundColor: "transparent",
+                      borderColor: "var(--border-color)",
+                      color: "var(--text-primary)",
+                    }}
+                  >
+                    {resolvedExitLabel}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleSimpleAccept}
+                    className="btn-primary w-full sm:flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 text-xs sm:text-sm font-extrabold uppercase tracking-[0.14em]"
+                  >
+                    <span>{resolvedEnterLabel}</span>
+                    <ArrowRight className="size-4 shrink-0" />
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="text-center">
+                <h1
+                  id="age-gate-title"
+                  className="font-black uppercase tracking-[-0.02em] leading-[1.08] [text-wrap:balance]"
+                  style={{
+                    fontSize: "clamp(1.35rem, 3.2vw, 1.85rem)",
+                    color: "var(--text-primary)",
+                  }}
+                >
+                  {title}
+                </h1>
+
+                <p
+                  className="mt-3.5 text-[13.5px] sm:text-[14.5px] leading-relaxed max-w-lg mx-auto"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  {description}
+                </p>
+
+                <form
+                  onSubmit={handleOkySafeSubmit}
+                  className="mt-6 w-full max-w-md mx-auto space-y-3"
+                >
+                  <label htmlFor="age-gate-email" className="sr-only">
+                    Your email
+                  </label>
+                  <div
+                    className="flex items-center gap-3 px-4 min-h-[48px] border transition-colors"
+                    style={{
+                      backgroundColor: "var(--form-input-bg, var(--global-bg))",
+                      borderColor: isInputFocused
+                        ? "var(--form-input-focus-border, var(--brand-color, #FA4860))"
+                        : "var(--form-input-border, var(--border-color))",
+                    }}
+                  >
+                    <Mail
+                      className="size-4 shrink-0"
+                      style={{ color: "var(--text-muted)" }}
+                    />
+                    <input
+                      id="age-gate-email"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      onFocus={() => setIsInputFocused(true)}
+                      onBlur={() => setIsInputFocused(false)}
+                      placeholder="Your email"
+                      required
+                      autoComplete="email"
+                      disabled={isSubmitting}
+                      className="w-full bg-transparent py-2.5 text-sm sm:text-base outline-none"
+                      style={{
+                        color: "var(--form-input-text, var(--text-primary))",
+                      }}
+                    />
+                  </div>
+
+                  {error && (
+                    <p
+                      className="text-sm font-medium"
+                      style={{ color: "var(--error-color, #DC2626)" }}
+                      role="alert"
+                    >
+                      {error}
+                    </p>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={isSubmitting || !email}
+                    className="btn-primary w-full min-h-[48px] inline-flex items-center justify-center gap-2 text-xs sm:text-sm font-extrabold uppercase tracking-[0.14em] disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {isSubmitting ? (
+                      <>
+                        <Loader2 className="size-4 animate-spin" />
+                        <span>Verifying...</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Verify My Age</span>
+                        <ArrowRight className="size-4 shrink-0" />
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleReject}
+                    className="w-full min-h-[46px] px-4 py-3 border text-xs sm:text-sm font-bold uppercase tracking-[0.12em] cursor-pointer transition-colors hover:opacity-80"
+                    style={{
+                      backgroundColor: "transparent",
+                      borderColor: "var(--border-color)",
+                      color: "var(--text-muted)",
+                    }}
+                  >
+                    {resolvedExitLabel}
+                  </button>
+                </form>
+              </div>
             )}
 
-            <button
-              type="submit"
-              disabled={isSubmitting || !email}
-              className="btn-primary w-full min-h-[46px] disabled:opacity-50 disabled:cursor-not-allowed"
+            {/* Quiet Footer Metadata */}
+            <div
+              className="mt-6 sm:mt-7 pt-4 border-t text-center"
+              style={{ borderColor: "var(--border-color)" }}
             >
-              {isSubmitting ? "Verifying..." : "Verify My Age"}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleReject}
-              className="btn-secondary w-full min-h-[46px]"
-            >
-              {exitButtonText}
-            </button>
-          </form>
-
-          {/* Footer */}
-          <div className="mt-6 sm:mt-8 pt-5 border-t border-white/10">
-            <p className="text-white/40 text-xs">
-              &copy; Bukkakery.com, {currentYear}
-            </p>
+              <p
+                className="text-[11px] font-medium uppercase tracking-[0.16em]"
+                style={{ color: "var(--text-muted)" }}
+              >
+                &copy; {currentYear} BUKKAKERY &middot; 18+ Adult Entertainment
+              </p>
+            </div>
           </div>
-        </div>
+        </motion.div>
       </div>
     </div>
   )
