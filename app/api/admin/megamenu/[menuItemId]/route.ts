@@ -11,6 +11,7 @@ import {
   MEGAMENU_FRESHNESS_RULES,
   MEGAMENU_PERFORMER_SOURCES,
   MEGAMENU_PRODUCT_SOURCES,
+  MEGAMENU_SECONDARY_VIDEO_SOURCES,
 } from "@/lib/megamenu-performer"
 
 interface RouteParams {
@@ -45,6 +46,10 @@ const megamenuConfigSchema = z.object({
   videoSource: z.enum(["MANUAL", "CATEGORY", "LATEST", "POPULAR"]),
   videoIds: z.array(z.string()).max(8),
   videoCategoryId: z.string().nullable(),
+  secondaryVideoSource: z.enum(MEGAMENU_SECONDARY_VIDEO_SOURCES).default("NONE"),
+  secondaryVideoTitle: z.string().max(80).default(""),
+  secondaryVideoIds: z.array(z.string()).max(8).default([]),
+  secondaryVideoCategoryId: z.string().nullable().default(null),
   links: z.array(megamenuLinkSchema),
   linksSectionTitle: z.string().default("Descubre"),
 })
@@ -124,6 +129,16 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         ? "AUTO_IN_STOCK_RANDOM"
         : "MANUAL"
 
+    const effectiveSecondaryVideoSource = isVideosMegamenuItem(menuItem)
+      ? data.secondaryVideoSource
+      : "NONE"
+    const effectiveSecondaryVideoTitle =
+      effectiveSecondaryVideoSource === "NONE" ? "" : data.secondaryVideoTitle.trim()
+    const effectiveSecondaryVideoIds =
+      effectiveSecondaryVideoSource === "MANUAL" ? data.secondaryVideoIds : []
+    const effectiveSecondaryVideoCategoryId =
+      effectiveSecondaryVideoSource === "CATEGORY" ? data.secondaryVideoCategoryId : null
+
     // Upsert megamenu config
     const config = await prisma.megamenuConfig.upsert({
       where: { menuItemId },
@@ -138,6 +153,10 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         videoSource: data.videoSource as VideoSourceType,
         videoIds: data.videoIds,
         videoCategoryId: data.videoCategoryId,
+        secondaryVideoSource: effectiveSecondaryVideoSource,
+        secondaryVideoTitle: effectiveSecondaryVideoTitle,
+        secondaryVideoIds: effectiveSecondaryVideoIds,
+        secondaryVideoCategoryId: effectiveSecondaryVideoCategoryId,
         links: data.links,
         linksSectionTitle: data.linksSectionTitle,
       },
@@ -153,6 +172,10 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         videoSource: data.videoSource as VideoSourceType,
         videoIds: data.videoIds,
         videoCategoryId: data.videoCategoryId,
+        secondaryVideoSource: effectiveSecondaryVideoSource,
+        secondaryVideoTitle: effectiveSecondaryVideoTitle,
+        secondaryVideoIds: effectiveSecondaryVideoIds,
+        secondaryVideoCategoryId: effectiveSecondaryVideoCategoryId,
         links: data.links,
         linksSectionTitle: data.linksSectionTitle,
       },

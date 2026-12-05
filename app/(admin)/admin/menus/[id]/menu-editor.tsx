@@ -75,6 +75,7 @@ import type {
   MegamenuPerformerFreshnessRule,
   MegamenuPerformerSource,
   MegamenuProductSource,
+  MegamenuSecondaryVideoSource,
 } from "@/types/megamenu"
 import type { VideoSourceType, Prisma } from "@prisma/client"
 
@@ -129,6 +130,10 @@ interface MegamenuConfigInput {
   videoSource: VideoSourceType
   videoIds: string[]
   videoCategoryId: string | null
+  secondaryVideoSource?: MegamenuSecondaryVideoSource
+  secondaryVideoTitle?: string
+  secondaryVideoIds?: string[]
+  secondaryVideoCategoryId?: string | null
   links: MegamenuLink[]
   linksSectionTitle: string
 }
@@ -145,6 +150,10 @@ interface MegamenuConfigFromDB {
   videoSource: VideoSourceType
   videoIds: string[]
   videoCategoryId: string | null
+  secondaryVideoSource?: MegamenuSecondaryVideoSource
+  secondaryVideoTitle?: string
+  secondaryVideoIds?: string[]
+  secondaryVideoCategoryId?: string | null
   links: Prisma.JsonValue
   linksSectionTitle: string
 }

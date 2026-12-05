@@ -435,10 +435,14 @@ model MegamenuConfig {
   featuredProductIds     String[]        @default([])
   productSource          String          @default("MANUAL")
   productAutoCount       Int             @default(0)
-  videoSource            VideoSourceType @default(MANUAL)
-  videoIds               String[]
-  videoCategoryId        String?
-  links                  Json            @default("[]")
+  videoSource              VideoSourceType @default(MANUAL)
+  videoIds                 String[]
+  videoCategoryId          String?
+  secondaryVideoSource     String          @default("NONE")
+  secondaryVideoTitle      String          @default("")
+  secondaryVideoIds        String[]        @default([])
+  secondaryVideoCategoryId String?
+  links                    Json            @default("[]")
   linksSectionTitle      String          @default("Descubre")
   createdAt              DateTime        @default(now())
   updatedAt              DateTime        @updatedAt

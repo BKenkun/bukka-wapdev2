@@ -29,6 +29,16 @@ export type MegamenuProductSource = "MANUAL" | "AUTO_IN_STOCK_RANDOM"
 
 export type MegamenuProductMode = "manual" | "random"
 
+export type MegamenuSecondaryVideoSource =
+  | "NONE"
+  | "RANDOM"
+  | "POPULAR"
+  | "LATEST"
+  | "CATEGORY"
+  | "MANUAL"
+
+export type MegamenuSecondaryVideoMode = "none" | "static" | "random"
+
 export interface MegamenuPerformerMixBuckets {
   scheduled: MegamenuPerformer[]
   newPublished: MegamenuPerformer[]
@@ -49,6 +59,10 @@ export interface MegamenuConfigData {
   videoSource: VideoSourceType
   videoIds: string[]
   videoCategoryId: string | null
+  secondaryVideoSource?: MegamenuSecondaryVideoSource
+  secondaryVideoTitle?: string
+  secondaryVideoIds?: string[]
+  secondaryVideoCategoryId?: string | null
   links: MegamenuLink[]
   linksSectionTitle: string
 }
@@ -101,6 +115,11 @@ export interface MegamenuData {
   productPool?: MegamenuProduct[]
   productDisplayCount?: number
   videos: MegamenuVideo[]
+  primaryVideoTitle?: string
+  secondaryVideos?: MegamenuVideo[]
+  secondaryVideoTitle?: string
+  secondaryVideoMode?: MegamenuSecondaryVideoMode
+  secondaryVideoPool?: MegamenuVideo[]
   links: MegamenuLinkResolved[]
   linksSectionTitle: string
 }

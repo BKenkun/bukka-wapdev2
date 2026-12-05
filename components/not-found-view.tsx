@@ -2,7 +2,6 @@
 
 import Link from "next/link"
 import { Home, Play } from "lucide-react"
-import { motion, useReducedMotion } from "motion/react"
 
 const QUICK_LINKS = [
   { label: "Videos", href: "/videos" },
@@ -12,8 +11,6 @@ const QUICK_LINKS = [
 ]
 
 export function NotFoundView() {
-  const prefersReducedMotion = useReducedMotion()
-
   return (
     <main
       className="flex-1 flex flex-col justify-center min-h-[calc(100vh-220px)] px-4 sm:px-6 md:px-8 py-16 md:py-24"
@@ -23,12 +20,7 @@ export function NotFoundView() {
         fontFamily: "var(--global-font, 'Montserrat', sans-serif)",
       }}
     >
-      <motion.div
-        initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full max-w-2xl mx-auto flex flex-col items-center text-center"
-      >
+      <div className="w-full max-w-2xl mx-auto flex flex-col items-center text-center motion-safe:animate-[fadeInUp_0.2s_cubic-bezier(0.16,1,0.3,1)_both]">
         {/* Clean unboxed editorial metadata */}
         <p
           className="flex items-center gap-2.5 text-xs sm:text-sm font-medium tracking-wide mb-5"
@@ -108,7 +100,7 @@ export function NotFoundView() {
             </Link>
           ))}
         </nav>
-      </motion.div>
+      </div>
     </main>
   )
 }

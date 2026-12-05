@@ -34,6 +34,7 @@ function formatScheduledDate(dateStr?: string | null): string | null {
       day: "2-digit",
       month: "long",
       year: "numeric",
+      timeZone: "UTC",
     }).format(d)
   } catch {
     return d.toUTCString()

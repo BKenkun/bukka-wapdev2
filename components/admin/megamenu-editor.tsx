@@ -32,9 +32,11 @@ import type {
   MegamenuPerformerFreshnessRule,
   MegamenuPerformerSource,
   MegamenuProductSource,
+  MegamenuSecondaryVideoSource,
 } from "@/types/megamenu"
 import {
   FRESHNESS_RULE_OPTIONS,
+  getDefaultSecondaryVideoTitle,
   isPerformersMegamenuItem,
   isShopMegamenuItem,
   isVideosMegamenuItem,
@@ -43,6 +45,7 @@ import {
   normalizePerformerSource,
   normalizeProductAutoCount,
   normalizeProductSource,
+  normalizeSecondaryVideoSource,
   resolveAutoMegamenuPerformer,
 } from "@/lib/megamenu-performer"
 
@@ -95,6 +98,10 @@ interface MegamenuConfig {
   videoSource: VideoSourceType
   videoIds: string[]
   videoCategoryId: string | null
+  secondaryVideoSource?: MegamenuSecondaryVideoSource
+  secondaryVideoTitle?: string
+  secondaryVideoIds?: string[]
+  secondaryVideoCategoryId?: string | null
   links: MegamenuLink[]
   linksSectionTitle: string
 }
@@ -182,6 +189,14 @@ export function MegamenuEditor({
     return "MANUAL"
   }, [initialConfig?.productSource, isShopItem])
 
+  const resolveInitialSecondaryVideoSource = React.useCallback((): MegamenuSecondaryVideoSource => {
+    if (isVideosItem) {
+      if (!initialConfig?.secondaryVideoSource) return "RANDOM"
+      return normalizeSecondaryVideoSource(initialConfig.secondaryVideoSource)
+    }
+    return "NONE"
+  }, [initialConfig?.secondaryVideoSource, isVideosItem])
+
   // Fetch system collections when dialog opens
   React.useEffect(() => {
     if (open) {
@@ -203,6 +218,10 @@ export function MegamenuEditor({
     videoSource: initialConfig?.videoSource || "MANUAL",
     videoIds: initialConfig?.videoIds || [],
     videoCategoryId: initialConfig?.videoCategoryId || null,
+    secondaryVideoSource: resolveInitialSecondaryVideoSource(),
+    secondaryVideoTitle: initialConfig?.secondaryVideoTitle || "",
+    secondaryVideoIds: initialConfig?.secondaryVideoIds || [],
+    secondaryVideoCategoryId: initialConfig?.secondaryVideoCategoryId || null,
     links: initialConfig?.links || [],
     linksSectionTitle: initialConfig?.linksSectionTitle || "Descubre",
   }))
@@ -219,10 +238,20 @@ export function MegamenuEditor({
       videoSource: initialConfig?.videoSource || "MANUAL",
       videoIds: initialConfig?.videoIds || [],
       videoCategoryId: initialConfig?.videoCategoryId || null,
+      secondaryVideoSource: resolveInitialSecondaryVideoSource(),
+      secondaryVideoTitle: initialConfig?.secondaryVideoTitle || "",
+      secondaryVideoIds: initialConfig?.secondaryVideoIds || [],
+      secondaryVideoCategoryId: initialConfig?.secondaryVideoCategoryId || null,
       links: initialConfig?.links || [],
       linksSectionTitle: initialConfig?.linksSectionTitle || "Descubre",
     })
-  }, [initialConfig, menuItemId, resolveInitialProductSource, resolveInitialSource])
+  }, [
+    initialConfig,
+    menuItemId,
+    resolveInitialProductSource,
+    resolveInitialSecondaryVideoSource,
+    resolveInitialSource,
+  ])
 
   const activePerformerSource: MegamenuPerformerSource = isVideosItem
     ? config.performerSource === "AUTO_RECENT_OR_RANDOM"
@@ -241,6 +270,18 @@ export function MegamenuEditor({
       : "MANUAL"
     : "MANUAL"
   const activeProductAutoCount = normalizeProductAutoCount(config.productAutoCount)
+  const activeSecondaryVideoSource: MegamenuSecondaryVideoSource = isVideosItem
+    ? normalizeSecondaryVideoSource(config.secondaryVideoSource)
+    : "NONE"
+  const selectedSecondaryCategoryName = React.useMemo(
+    () =>
+      videoCategories.find((c) => c.id === config.secondaryVideoCategoryId)?.name ?? null,
+    [config.secondaryVideoCategoryId, videoCategories]
+  )
+  const defaultSecondaryTitlePlaceholder = getDefaultSecondaryVideoTitle(
+    activeSecondaryVideoSource,
+    selectedSecondaryCategoryName
+  )
   const selectedRuleMeta =
     FRESHNESS_RULE_OPTIONS.find((opt) => opt.value === activeFreshnessRule) ||
     FRESHNESS_RULE_OPTIONS[0]
@@ -314,6 +355,13 @@ export function MegamenuEditor({
         performerMixCount: activeMixCount,
         productSource: activeProductSource,
         productAutoCount: activeProductAutoCount,
+        secondaryVideoSource: activeSecondaryVideoSource,
+        secondaryVideoTitle:
+          activeSecondaryVideoSource === "NONE" ? "" : (config.secondaryVideoTitle || "").trim(),
+        secondaryVideoIds:
+          activeSecondaryVideoSource === "MANUAL" ? config.secondaryVideoIds || [] : [],
+        secondaryVideoCategoryId:
+          activeSecondaryVideoSource === "CATEGORY" ? config.secondaryVideoCategoryId || null : null,
       })
       toast.success("Megamenu guardado correctamente")
       onOpenChange(false)
@@ -341,6 +389,15 @@ export function MegamenuEditor({
       // Clear related fields when changing source
       videoIds: source === "MANUAL" ? prev.videoIds : [],
       videoCategoryId: source === "CATEGORY" ? prev.videoCategoryId : null,
+    }))
+  }
+
+  const handleSecondaryVideoSourceChange = (source: MegamenuSecondaryVideoSource) => {
+    setConfig((prev) => ({
+      ...prev,
+      secondaryVideoSource: source,
+      secondaryVideoIds: source === "MANUAL" ? prev.secondaryVideoIds || [] : [],
+      secondaryVideoCategoryId: source === "CATEGORY" ? prev.secondaryVideoCategoryId || null : null,
     }))
   }
 
@@ -699,65 +756,162 @@ export function MegamenuEditor({
             )}
           </TabsContent>
 
-          <TabsContent value="videos" className="mt-4 space-y-4">
-            <div className="space-y-2">
-              <Label>Fuente de videos</Label>
-              <Select
-                value={config.videoSource}
-                onValueChange={(value) => handleVideoSourceChange(value as VideoSourceType)}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="MANUAL">Selección manual</SelectItem>
-                  <SelectItem value="CATEGORY">Por categoría</SelectItem>
-                  <SelectItem value="LATEST">Más recientes</SelectItem>
-                  <SelectItem value="POPULAR">Más populares</SelectItem>
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-muted-foreground">
-                {config.videoSource === "MANUAL" && "Selecciona hasta 8 videos específicos para el carrusel infinito"}
-                {config.videoSource === "CATEGORY" && "Se mostrarán los 12 videos más recientes de la categoría en carrusel infinito"}
-                {config.videoSource === "LATEST" && "Se mostrarán los 12 videos más recientes en carrusel infinito"}
-                {config.videoSource === "POPULAR" && "Se mostrarán los 12 videos más populares en carrusel infinito"}
-              </p>
-            </div>
-
-            {config.videoSource === "MANUAL" && (
+          <TabsContent value="videos" className="mt-4 space-y-5">
+            <div className="space-y-4">
               <div className="space-y-2">
-                <Label>Videos seleccionados (máx. 8)</Label>
-                <VideoSelector
-                  value={config.videoIds.slice(0, 8)}
-                  onChange={(ids) => setConfig((prev) => ({ ...prev, videoIds: ids.slice(0, 8) }))}
-                  placeholder="Buscar videos..."
-                />
-                {config.videoIds.length >= 8 && (
-                  <p className="text-xs text-amber-500">
-                    Has alcanzado el máximo de 8 videos
-                  </p>
-                )}
-              </div>
-            )}
-
-            {config.videoSource === "CATEGORY" && (
-              <div className="space-y-2">
-                <Label>Categoría</Label>
+                <Label>{isVideosItem ? "Fila superior (fuente de videos)" : "Fuente de videos"}</Label>
                 <Select
-                  value={config.videoCategoryId || ""}
-                  onValueChange={(value) => setConfig((prev) => ({ ...prev, videoCategoryId: value || null }))}
+                  value={config.videoSource}
+                  onValueChange={(value) => handleVideoSourceChange(value as VideoSourceType)}
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder="Selecciona una categoría" />
+                    <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {videoCategories.map((category) => (
-                      <SelectItem key={category.id} value={category.id}>
-                        {category.name}
-                      </SelectItem>
-                    ))}
+                    <SelectItem value="MANUAL">Selección manual</SelectItem>
+                    <SelectItem value="CATEGORY">Por categoría</SelectItem>
+                    <SelectItem value="LATEST">Más recientes</SelectItem>
+                    <SelectItem value="POPULAR">Más populares</SelectItem>
                   </SelectContent>
                 </Select>
+                <p className="text-xs text-muted-foreground">
+                  {config.videoSource === "MANUAL" && "Selecciona hasta 8 videos específicos para el carrusel infinito"}
+                  {config.videoSource === "CATEGORY" && "Se mostrarán los 12 videos más recientes de la categoría en carrusel infinito"}
+                  {config.videoSource === "LATEST" && "Se mostrarán los 12 videos más recientes en carrusel infinito"}
+                  {config.videoSource === "POPULAR" && "Se mostrarán los 12 videos más populares en carrusel infinito"}
+                </p>
+              </div>
+
+              {config.videoSource === "MANUAL" && (
+                <div className="space-y-2">
+                  <Label>Videos seleccionados (máx. 8)</Label>
+                  <VideoSelector
+                    value={config.videoIds.slice(0, 8)}
+                    onChange={(ids) => setConfig((prev) => ({ ...prev, videoIds: ids.slice(0, 8) }))}
+                    placeholder="Buscar videos..."
+                  />
+                  {config.videoIds.length >= 8 && (
+                    <p className="text-xs text-amber-500">
+                      Has alcanzado el máximo de 8 videos
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {config.videoSource === "CATEGORY" && (
+                <div className="space-y-2">
+                  <Label>Categoría</Label>
+                  <Select
+                    value={config.videoCategoryId || ""}
+                    onValueChange={(value) => setConfig((prev) => ({ ...prev, videoCategoryId: value || null }))}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecciona una categoría" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {videoCategories.map((category) => (
+                        <SelectItem key={category.id} value={category.id}>
+                          {category.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+            </div>
+
+            {isVideosItem && (
+              <div className="space-y-4 pt-4 border-t border-border">
+                <div className="space-y-2">
+                  <Label>Fila inferior (segundo carrusel de videos)</Label>
+                  <Select
+                    value={activeSecondaryVideoSource}
+                    onValueChange={(value) =>
+                      handleSecondaryVideoSourceChange(value as MegamenuSecondaryVideoSource)
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="RANDOM">
+                        Aleatorios rotativos en cada apertura (Recomendado)
+                      </SelectItem>
+                      <SelectItem value="POPULAR">Más populares</SelectItem>
+                      <SelectItem value="LATEST">Más recientes</SelectItem>
+                      <SelectItem value="CATEGORY">Por categoría</SelectItem>
+                      <SelectItem value="MANUAL">Selección manual</SelectItem>
+                      <SelectItem value="NONE">Desactivada (solo 1 fila)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    {activeSecondaryVideoSource === "RANDOM" &&
+                      "Rota 12 videos distintos en cada apertura en bucle infinito, evitando repetir los 3 visibles de la fila superior."}
+                    {activeSecondaryVideoSource === "POPULAR" &&
+                      "Muestra los 12 videos más populares en bucle infinito, excluyendo los 3 visibles arriba."}
+                    {activeSecondaryVideoSource === "LATEST" &&
+                      "Muestra los 12 videos más recientes en bucle infinito, excluyendo los 3 visibles arriba."}
+                    {activeSecondaryVideoSource === "CATEGORY" &&
+                      "Muestra los 12 videos más recientes de la categoría elegida en bucle infinito."}
+                    {activeSecondaryVideoSource === "MANUAL" &&
+                      "Selecciona hasta 8 videos concretos para la segunda fila."}
+                    {activeSecondaryVideoSource === "NONE" &&
+                      "Solo se mostrará la fila superior de videos."}
+                  </p>
+                </div>
+
+                {activeSecondaryVideoSource !== "NONE" && (
+                  <div className="space-y-2">
+                    <Label htmlFor="secondaryVideoTitle">Título de la fila inferior (opcional)</Label>
+                    <Input
+                      id="secondaryVideoTitle"
+                      value={config.secondaryVideoTitle || ""}
+                      onChange={(e) =>
+                        setConfig((prev) => ({ ...prev, secondaryVideoTitle: e.target.value }))
+                      }
+                      placeholder={defaultSecondaryTitlePlaceholder || "Discover More"}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Déjalo vacío para usar el título automático ({defaultSecondaryTitlePlaceholder || "Discover More"}).
+                    </p>
+                  </div>
+                )}
+
+                {activeSecondaryVideoSource === "MANUAL" && (
+                  <div className="space-y-2">
+                    <Label>Videos de la fila inferior (máx. 8)</Label>
+                    <VideoSelector
+                      value={(config.secondaryVideoIds || []).slice(0, 8)}
+                      onChange={(ids) =>
+                        setConfig((prev) => ({ ...prev, secondaryVideoIds: ids.slice(0, 8) }))
+                      }
+                      placeholder="Buscar videos..."
+                    />
+                  </div>
+                )}
+
+                {activeSecondaryVideoSource === "CATEGORY" && (
+                  <div className="space-y-2">
+                    <Label>Categoría de la fila inferior</Label>
+                    <Select
+                      value={config.secondaryVideoCategoryId || ""}
+                      onValueChange={(value) =>
+                        setConfig((prev) => ({ ...prev, secondaryVideoCategoryId: value || null }))
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Selecciona una categoría" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {videoCategories.map((category) => (
+                          <SelectItem key={category.id} value={category.id}>
+                            {category.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
               </div>
             )}
           </TabsContent>

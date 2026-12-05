@@ -6,6 +6,7 @@ import type {
   MegamenuPerformer,
   MegamenuPerformerMixBuckets,
   MegamenuProduct,
+  MegamenuVideo,
   NavItemWithMegamenu,
 } from "@/types/megamenu"
 import {
@@ -65,6 +66,7 @@ function setStoredLastIds(storagePrefix: string, menuKey: string, ids: string[])
 
 const LAST_PERFORMERS_STORAGE_PREFIX = "bukka:megamenu:last-performers"
 const LAST_PRODUCTS_STORAGE_PREFIX = "bukka:megamenu:last-products"
+const LAST_SECONDARY_VIDEOS_STORAGE_PREFIX = "bukka:megamenu:last-secondary-videos"
 
 interface MixQueueState {
   scheduled: MegamenuPerformer[]
@@ -111,12 +113,17 @@ export function HeaderNav({ links }: HeaderNavProps) {
   const [selectedProductsByKey, setSelectedProductsByKey] = useState<
     Record<string, MegamenuProduct[]>
   >({})
+  const [selectedSecondaryVideosByKey, setSelectedSecondaryVideosByKey] = useState<
+    Record<string, MegamenuVideo[]>
+  >({})
   const timeoutRef = useRef<NodeJS.Timeout | null>(null)
   const shuffleQueuesRef = useRef<Record<string, MegamenuPerformer[]>>({})
   const mixQueuesRef = useRef<Record<string, MixQueueState>>({})
   const lastShownIdsRef = useRef<Record<string, string[]>>({})
   const productQueuesRef = useRef<Record<string, MegamenuProduct[]>>({})
   const lastShownProductIdsRef = useRef<Record<string, string[]>>({})
+  const secondaryVideoQueuesRef = useRef<Record<string, MegamenuVideo[]>>({})
+  const lastShownSecondaryVideoIdsRef = useRef<Record<string, string[]>>({})
 
   const megamenuLink = openMegamenu
     ? links.find((link, index) => (link.id || String(index)) === openMegamenu)
@@ -237,6 +244,46 @@ export function HeaderNav({ links }: HeaderNavProps) {
     setSelectedProductsByKey((prev) => ({ ...prev, [key]: picked }))
   }
 
+  const pickNextRandomSecondaryVideos = (key: string, pool: MegamenuVideo[]) => {
+    if (pool.length === 0) return
+    const targetCount = Math.min(12, pool.length)
+    const poolIds = new Set(pool.map((v) => v.id))
+    let queue = (secondaryVideoQueuesRef.current[key] || []).filter((v) => poolIds.has(v.id))
+
+    const avoidIds = new Set(
+      lastShownSecondaryVideoIdsRef.current[key] ??
+        getStoredLastIds(LAST_SECONDARY_VIDEOS_STORAGE_PREFIX, key)
+    )
+
+    const picked: MegamenuVideo[] = []
+    const pickedIds = new Set<string>()
+
+    if (targetCount >= pool.length) {
+      const shuffled = shuffleItems(pool, avoidIds)
+      picked.push(...shuffled.slice(0, targetCount))
+      secondaryVideoQueuesRef.current[key] = []
+    } else {
+      while (picked.length < targetCount) {
+        if (queue.length === 0) {
+          const refillAvoid = new Set<string>([...avoidIds, ...pickedIds])
+          queue = shuffleItems(pool, refillAvoid)
+        }
+        const candidate = queue.shift()
+        if (!candidate) break
+        if (!pickedIds.has(candidate.id)) {
+          pickedIds.add(candidate.id)
+          picked.push(candidate)
+        }
+      }
+      secondaryVideoQueuesRef.current[key] = queue
+    }
+
+    const visibleIds = picked.slice(0, 3).map((v) => v.id)
+    lastShownSecondaryVideoIdsRef.current[key] = visibleIds
+    setStoredLastIds(LAST_SECONDARY_VIDEOS_STORAGE_PREFIX, key, visibleIds)
+    setSelectedSecondaryVideosByKey((prev) => ({ ...prev, [key]: picked }))
+  }
+
   const handleMouseEnter = (key: string) => {
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current)
@@ -268,6 +315,14 @@ export function HeaderNav({ links }: HeaderNavProps) {
         megamenu.productPool.length > 0
       ) {
         pickNextRandomProducts(key, megamenu.productPool, megamenu.productDisplayCount)
+      }
+
+      if (
+        megamenu?.secondaryVideoMode === "random" &&
+        megamenu.secondaryVideoPool &&
+        megamenu.secondaryVideoPool.length > 0
+      ) {
+        pickNextRandomSecondaryVideos(key, megamenu.secondaryVideoPool)
       }
     }
   }
@@ -310,8 +365,24 @@ export function HeaderNav({ links }: HeaderNavProps) {
       }
     }
 
+    if (base.secondaryVideoMode === "random") {
+      const pickedSecondary = selectedSecondaryVideosByKey[openMegamenu]
+      if (pickedSecondary && pickedSecondary.length > 0) {
+        nextData = {
+          ...nextData,
+          secondaryVideos: pickedSecondary,
+        }
+      }
+    }
+
     return nextData
-  }, [openMegamenu, megamenuLink, selectedPerformersByKey, selectedProductsByKey])
+  }, [
+    openMegamenu,
+    megamenuLink,
+    selectedPerformersByKey,
+    selectedProductsByKey,
+    selectedSecondaryVideosByKey,
+  ])
 
   return (
     <>

@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { motion, useReducedMotion } from "motion/react"
 import { ArrowRight, Check, Loader2, Mail, ShieldCheck } from "lucide-react"
 
 interface AgeVerificationModalProps {
@@ -31,7 +30,6 @@ export function AgeVerificationModal({
   const [isSubmitting, setIsSubmitting] = React.useState(false)
   const [isInputFocused, setIsInputFocused] = React.useState(false)
   const [error, setError] = React.useState(initialError)
-  const shouldReduceMotion = useReducedMotion()
 
   React.useEffect(() => {
     if (initialError) {
@@ -95,17 +93,9 @@ export function AgeVerificationModal({
     return null
   }
 
-  const currentYear = new Date().getFullYear()
+  const currentYear = new Date().getUTCFullYear()
   const fontStack =
     "var(--global-font, var(--font-montserrat, Montserrat, sans-serif))"
-
-  const cardMotionProps = shouldReduceMotion
-    ? {}
-    : {
-        initial: { opacity: 0, y: 12 },
-        animate: { opacity: 1, y: 0 },
-        transition: { duration: 0.22, ease: [0.16, 1, 0.3, 1] as const },
-      }
 
   const resolvedEnterLabel = enterButtonText?.trim() || "Yes, I'm older than 18"
   const resolvedExitLabel = exitButtonText?.trim() || "I am under 18 - Exit"
@@ -133,9 +123,8 @@ export function AgeVerificationModal({
       />
 
       <div className="relative min-h-full w-full flex items-center justify-center p-4 sm:p-6 md:p-8">
-        <motion.div
-          {...cardMotionProps}
-          className="my-auto w-full border shadow-[0_24px_64px_-16px_rgba(0,0,0,0.12)]"
+        <div
+          className="my-auto w-full border shadow-[0_24px_64px_-16px_rgba(0,0,0,0.12)] motion-safe:animate-[fadeInUp_0.22s_cubic-bezier(0.16,1,0.3,1)_both]"
           style={{
             maxWidth: okysafeEnabled ? "560px" : "600px",
             backgroundColor: "var(--global-bg)",
@@ -438,7 +427,7 @@ export function AgeVerificationModal({
               </p>
             </div>
           </div>
-        </motion.div>
+        </div>
       </div>
     </div>
   )

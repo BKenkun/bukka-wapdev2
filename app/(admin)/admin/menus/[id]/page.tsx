@@ -8,6 +8,7 @@ import {
   normalizePerformerSource,
   normalizeProductAutoCount,
   normalizeProductSource,
+  normalizeSecondaryVideoSource,
 } from "@/lib/megamenu-performer"
 import Link from "next/link"
 import { IconArrowLeft } from "@tabler/icons-react"
@@ -204,6 +205,12 @@ export default async function EditMenuPage({ params }: Props) {
                 productAutoCount: normalizeProductAutoCount(
                   item.megamenuConfig.productAutoCount
                 ),
+                secondaryVideoSource: normalizeSecondaryVideoSource(
+                  item.megamenuConfig.secondaryVideoSource
+                ),
+                secondaryVideoTitle: item.megamenuConfig.secondaryVideoTitle || "",
+                secondaryVideoIds: item.megamenuConfig.secondaryVideoIds || [],
+                secondaryVideoCategoryId: item.megamenuConfig.secondaryVideoCategoryId ?? null,
                 links: (item.megamenuConfig.links as unknown as MegamenuLink[]) || [],
               }
             : null,

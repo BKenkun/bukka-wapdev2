@@ -4,6 +4,8 @@ import type {
   MegamenuPerformerMixBuckets,
   MegamenuPerformerSource,
   MegamenuProductSource,
+  MegamenuSecondaryVideoSource,
+  MegamenuVideo,
 } from "@/types/megamenu"
 
 export const MEGAMENU_PERFORMER_SOURCES = [
@@ -16,6 +18,15 @@ export const MEGAMENU_PRODUCT_SOURCES = [
   "MANUAL",
   "AUTO_IN_STOCK_RANDOM",
 ] as const satisfies readonly MegamenuProductSource[]
+
+export const MEGAMENU_SECONDARY_VIDEO_SOURCES = [
+  "NONE",
+  "RANDOM",
+  "POPULAR",
+  "LATEST",
+  "CATEGORY",
+  "MANUAL",
+] as const satisfies readonly MegamenuSecondaryVideoSource[]
 
 export const MEGAMENU_FRESHNESS_RULES = [
   "DAYS_3",
@@ -113,6 +124,88 @@ export function normalizeProductAutoCount(value?: number | null): number {
   if (value === 0) return 0
   if (typeof value !== "number" || !Number.isFinite(value)) return 0
   return Math.min(12, Math.max(3, Math.round(value)))
+}
+
+export function normalizeSecondaryVideoSource(
+  value?: string | null
+): MegamenuSecondaryVideoSource {
+  if (
+    value === "RANDOM" ||
+    value === "POPULAR" ||
+    value === "LATEST" ||
+    value === "CATEGORY" ||
+    value === "MANUAL"
+  ) {
+    return value
+  }
+  return "NONE"
+}
+
+export function getDefaultPrimaryVideoTitle(
+  videoSource: string,
+  categoryName?: string | null
+): string {
+  switch (videoSource) {
+    case "LATEST":
+      return "Latest Videos"
+    case "POPULAR":
+      return "Most Popular"
+    case "CATEGORY":
+      return categoryName?.trim() || "Featured Videos"
+    default:
+      return "Featured Videos"
+  }
+}
+
+export function getDefaultSecondaryVideoTitle(
+  secondarySource: MegamenuSecondaryVideoSource,
+  categoryName?: string | null
+): string {
+  switch (secondarySource) {
+    case "RANDOM":
+      return "Discover More"
+    case "POPULAR":
+      return "Most Popular"
+    case "LATEST":
+      return "Latest Videos"
+    case "CATEGORY":
+      return categoryName?.trim() || "More Videos"
+    case "MANUAL":
+      return "More Videos"
+    default:
+      return ""
+  }
+}
+
+/**
+ * Deduplicates secondary-row video candidates against the primary row:
+ * - Strictly excludes the first 3 immediately visible primary videos (so no card appears twice at once).
+ * - Prioritizes videos that are not in the primary row at all, then fills from non-top-3 primary videos only if needed.
+ */
+export function dedupeSecondaryVideos(
+  primaryVideos: MegamenuVideo[],
+  candidates: MegamenuVideo[],
+  maxCount: number
+): MegamenuVideo[] {
+  const topVisibleIds = new Set(primaryVideos.slice(0, 3).map((v) => v.id))
+  const allPrimaryIds = new Set(primaryVideos.map((v) => v.id))
+
+  const seen = new Set<string>()
+  const uniqueFresh: MegamenuVideo[] = []
+  const uniqueOverflow: MegamenuVideo[] = []
+
+  for (const video of candidates) {
+    if (seen.has(video.id)) continue
+    seen.add(video.id)
+    if (topVisibleIds.has(video.id)) continue
+    if (!allPrimaryIds.has(video.id)) {
+      uniqueFresh.push(video)
+    } else {
+      uniqueOverflow.push(video)
+    }
+  }
+
+  return [...uniqueFresh, ...uniqueOverflow].slice(0, maxCount)
 }
 
 export function normalizeFreshnessRule(value?: string | null): MegamenuPerformerFreshnessRule {

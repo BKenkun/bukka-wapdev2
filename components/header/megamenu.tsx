@@ -16,13 +16,26 @@ interface MegamenuProps {
 }
 
 export function Megamenu({ data }: MegamenuProps) {
-  const { performers, products, videos, links, linksSectionTitle } = data
+  const {
+    performers,
+    products,
+    videos,
+    primaryVideoTitle,
+    secondaryVideos,
+    secondaryVideoTitle,
+    links,
+    linksSectionTitle,
+  } = data
 
   const hasPerformers = performers.length > 0
   const hasProducts = (products ?? []).length > 0
   const hasFeatured = hasPerformers || hasProducts
-  const hasVideos = videos.length > 0
+  const hasPrimaryVideos = videos.length > 0
+  const hasSecondaryVideos = (secondaryVideos ?? []).length > 0
+  const hasVideos = hasPrimaryVideos || hasSecondaryVideos
   const hasLinks = links.length > 0
+  const resolvedPrimaryVideoTitle = primaryVideoTitle || "Featured Videos"
+  const resolvedSecondaryVideoTitle = secondaryVideoTitle || "Discover More"
 
   // Build combined featured items list (performers first, then products)
   const featuredItems: FeaturedItem[] = [
@@ -87,12 +100,41 @@ export function Megamenu({ data }: MegamenuProps) {
     )
   }
 
+  const renderVideoColumn = () => {
+    const isDualRow = hasPrimaryVideos && hasSecondaryVideos
+    return (
+      <div className={isDualRow ? "space-y-4" : undefined}>
+        {hasPrimaryVideos && (
+          <div>
+            <h3
+              className={`font-bold text-sm ${isDualRow ? "mb-2.5" : "mb-4"}`}
+              style={{ color: "var(--text-primary)" }}
+            >
+              {resolvedPrimaryVideoTitle}
+            </h3>
+            <VideoSlider videos={videos} compact={isDualRow} subtleArrows={isDualRow} />
+          </div>
+        )}
+        {hasSecondaryVideos && secondaryVideos && (
+          <div>
+            <h3
+              className={`font-bold text-sm ${isDualRow ? "mb-2.5" : "mb-4"}`}
+              style={{ color: "var(--text-primary)" }}
+            >
+              {resolvedSecondaryVideoTitle}
+            </h3>
+            <VideoSlider videos={secondaryVideos} compact={isDualRow} subtleArrows={isDualRow} />
+          </div>
+        )}
+      </div>
+    )
+  }
+
   // CASE 3: Only videos
   if (hasVideos && !hasFeatured && !hasLinks) {
     return (
       <div className="w-full px-8 py-6">
-        <h3 className="font-bold text-sm mb-4" style={{ color: "var(--text-primary)" }}>Featured Videos</h3>
-        <VideoSlider videos={videos} />
+        {renderVideoColumn()}
       </div>
     )
   }
@@ -119,15 +161,23 @@ export function Megamenu({ data }: MegamenuProps) {
 
   // CASE 5: Featured + Videos (no links)
   if (hasFeatured && hasVideos && !hasLinks) {
+    const featuredColWidth =
+      hasPrimaryVideos && hasSecondaryVideos && featuredItems.length === 1
+        ? "w-[300px]"
+        : "w-[360px]"
     return (
       <div className="w-full px-8 py-6">
         <div className="flex gap-8">
-          <div className="flex-1">
-            <h3 className="font-bold text-sm mb-4" style={{ color: "var(--text-primary)" }}>Featured Videos</h3>
-            <VideoSlider videos={videos} />
+          <div className="flex-1 min-w-0">
+            {renderVideoColumn()}
           </div>
-          <div className="w-[360px] flex-shrink-0">
-            <h3 className="font-bold text-sm mb-4" style={{ color: "var(--text-primary)" }}>{featuredTitle}</h3>
+          <div className={`${featuredColWidth} flex-shrink-0`}>
+            <h3
+              className={`font-bold text-sm ${hasPrimaryVideos && hasSecondaryVideos ? "mb-2.5" : "mb-4"}`}
+              style={{ color: "var(--text-primary)" }}
+            >
+              {featuredTitle}
+            </h3>
             <FeaturedSlider items={featuredItems} visible={2} />
           </div>
         </div>
@@ -146,9 +196,8 @@ export function Megamenu({ data }: MegamenuProps) {
               {links.map((link) => <MegamenuLinkItem key={link.id} link={link} />)}
             </nav>
           </div>
-          <div className="flex-1">
-            <h3 className="font-bold text-sm mb-4" style={{ color: "var(--text-primary)" }}>Featured Videos</h3>
-            <VideoSlider videos={videos} />
+          <div className="flex-1 min-w-0">
+            {renderVideoColumn()}
           </div>
         </div>
       </div>
@@ -156,21 +205,34 @@ export function Megamenu({ data }: MegamenuProps) {
   }
 
   // CASE 7: All three - Links, Videos, Featured
+  const isDualVideoLayout = hasPrimaryVideos && hasSecondaryVideos
+  const case7FeaturedWidth =
+    isDualVideoLayout && featuredItems.length === 1 ? "w-[290px]" : "w-[340px]"
+
   return (
     <div className="w-full px-8 py-6">
       <div className="flex gap-6">
         <div className="w-44 flex-shrink-0">
-          <h3 className="font-bold text-sm mb-4" style={{ color: "var(--text-primary)" }}>{linksSectionTitle}</h3>
+          <h3
+            className={`font-bold text-sm ${isDualVideoLayout ? "mb-2.5" : "mb-4"}`}
+            style={{ color: "var(--text-primary)" }}
+          >
+            {linksSectionTitle}
+          </h3>
           <nav className="space-y-1">
             {links.map((link) => <MegamenuLinkItem key={link.id} link={link} />)}
           </nav>
         </div>
-        <div className="flex-1">
-          <h3 className="font-bold text-sm mb-4" style={{ color: "var(--text-primary)" }}>Featured Videos</h3>
-          <VideoSlider videos={videos} />
+        <div className="flex-1 min-w-0">
+          {renderVideoColumn()}
         </div>
-        <div className="w-[340px] flex-shrink-0">
-          <h3 className="font-bold text-sm mb-4" style={{ color: "var(--text-primary)" }}>{featuredTitle}</h3>
+        <div className={`${case7FeaturedWidth} flex-shrink-0`}>
+          <h3
+            className={`font-bold text-sm ${isDualVideoLayout ? "mb-2.5" : "mb-4"}`}
+            style={{ color: "var(--text-primary)" }}
+          >
+            {featuredTitle}
+          </h3>
           <FeaturedSlider items={featuredItems} visible={2} />
         </div>
       </div>
@@ -182,6 +244,7 @@ interface InfiniteCarouselProps<T> {
   items: T[]
   visible: number
   gapPx: number
+  subtleArrows?: boolean
   getItemKey: (item: T) => string
   renderItem: (item: T) => React.ReactNode
 }
@@ -191,6 +254,7 @@ function InfiniteCarousel<T>({
   items,
   visible,
   gapPx,
+  subtleArrows = false,
   getItemKey,
   renderItem,
 }: InfiniteCarouselProps<T>) {
@@ -273,13 +337,16 @@ function InfiniteCarousel<T>({
   const slotWidthPercent = 100 / visible
   const translatePercent = -((1 + state.shift) * slotWidthPercent)
   const halfGap = gapPx / 2
+  const arrowVisibilityClass = subtleArrows
+    ? "opacity-70 group-hover/carousel:opacity-100"
+    : "hover:opacity-90"
 
   return (
-    <div className="relative">
+    <div className="relative group/carousel">
       <button
         type="button"
         onClick={() => triggerSlide(-1)}
-        className="absolute -left-3 top-1/2 -translate-y-1/2 z-10 w-7 h-7 flex items-center justify-center transition-opacity hover:opacity-90 cursor-pointer"
+        className={`absolute -left-3 top-1/2 -translate-y-1/2 z-10 w-7 h-7 flex items-center justify-center transition-opacity cursor-pointer ${arrowVisibilityClass}`}
         style={{ backgroundColor: "var(--brand-color)" }}
         aria-label="Previous"
       >
@@ -333,7 +400,7 @@ function InfiniteCarousel<T>({
       <button
         type="button"
         onClick={() => triggerSlide(1)}
-        className="absolute -right-3 top-1/2 -translate-y-1/2 z-10 w-7 h-7 flex items-center justify-center transition-opacity hover:opacity-90 cursor-pointer"
+        className={`absolute -right-3 top-1/2 -translate-y-1/2 z-10 w-7 h-7 flex items-center justify-center transition-opacity cursor-pointer ${arrowVisibilityClass}`}
         style={{ backgroundColor: "var(--brand-color)" }}
         aria-label="Next"
       >
@@ -346,14 +413,23 @@ function InfiniteCarousel<T>({
 }
 
 // Video slider: 3 visibles a la vez, bucle infinito si hay 4+
-function VideoSlider({ videos }: { videos: MegamenuData["videos"] }) {
+function VideoSlider({
+  videos,
+  compact = false,
+  subtleArrows = false,
+}: {
+  videos: MegamenuData["videos"]
+  compact?: boolean
+  subtleArrows?: boolean
+}) {
   return (
     <InfiniteCarousel
       items={videos}
       visible={3}
       gapPx={16}
+      subtleArrows={subtleArrows}
       getItemKey={(video) => video.id}
-      renderItem={(video) => <MegamenuVideoCard video={video} />}
+      renderItem={(video) => <MegamenuVideoCard video={video} compact={compact} />}
     />
   )
 }

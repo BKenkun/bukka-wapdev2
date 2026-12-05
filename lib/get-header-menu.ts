@@ -4,6 +4,9 @@ import { releaseDuePerformers } from "@/lib/performer-release"
 import { isPerformerNew, isPerformerScheduled } from "@/lib/performer-status"
 import {
   buildDeterministicPerformerMix,
+  dedupeSecondaryVideos,
+  getDefaultPrimaryVideoTitle,
+  getDefaultSecondaryVideoTitle,
   isPerformersMegamenuItem,
   isProductAvailableInStock,
   isShopMegamenuItem,
@@ -14,6 +17,7 @@ import {
   normalizePerformerSource,
   normalizeProductAutoCount,
   normalizeProductSource,
+  normalizeSecondaryVideoSource,
   resolveAutoMegamenuPerformer,
 } from "@/lib/megamenu-performer"
 import type {
@@ -24,6 +28,7 @@ import type {
   MegamenuPerformerMode,
   MegamenuProduct,
   MegamenuProductMode,
+  MegamenuSecondaryVideoMode,
   MegamenuVideo,
   MegamenuLinkResolved,
   MegamenuLink,
@@ -127,6 +132,10 @@ async function hydrateMegamenuData(
     videoSource: string
     videoIds: string[]
     videoCategoryId: string | null
+    secondaryVideoSource?: string | null
+    secondaryVideoTitle?: string | null
+    secondaryVideoIds?: string[]
+    secondaryVideoCategoryId?: string | null
     links: unknown
     linksSectionTitle: string
   },
@@ -138,12 +147,14 @@ async function hydrateMegamenuData(
   const mixCount = normalizePerformerMixCount(config.performerMixCount)
   const productSource = normalizeProductSource(config.productSource)
   const productAutoCount = normalizeProductAutoCount(config.productAutoCount)
-  const useAutoVideosPerformer =
-    isVideosMegamenuItem(menuItemContext) && performerSource === "AUTO_RECENT_OR_RANDOM"
+  const secondaryVideoSource = normalizeSecondaryVideoSource(config.secondaryVideoSource)
+  const isVideosItem = isVideosMegamenuItem(menuItemContext)
+  const useAutoVideosPerformer = isVideosItem && performerSource === "AUTO_RECENT_OR_RANDOM"
   const useAutoPerformersMix =
     isPerformersMegamenuItem(menuItemContext) && performerSource === "AUTO_PERFORMERS_MIX"
   const useAutoShopProducts =
     isShopMegamenuItem(menuItemContext) && productSource === "AUTO_IN_STOCK_RANDOM"
+  const useSecondaryVideoRow = isVideosItem && secondaryVideoSource !== "NONE"
 
   let sortedPerformers: MegamenuPerformer[] = []
   let performerMode: MegamenuPerformerMode = "manual"
@@ -383,8 +394,9 @@ async function hydrateMegamenuData(
       .filter((p): p is MegamenuPerformer => p !== undefined)
   }
 
-  // Fetch videos based on source type (up to 12 for automatic infinite carousels, up to 8 for manual)
+  // Fetch primary videos based on source type (up to 12 for automatic infinite carousels, up to 8 for manual)
   let videos: MegamenuVideo[] = []
+  let primaryCategoryName: string | null = null
 
   switch (config.videoSource) {
     case "MANUAL":
@@ -412,23 +424,31 @@ async function hydrateMegamenuData(
 
     case "CATEGORY":
       if (config.videoCategoryId) {
-        videos = await prisma.video.findMany({
-          where: {
-            status: "PUBLISHED",
-            categories: {
-              some: { categoryId: config.videoCategoryId },
+        const [categoryRecord, categoryVideos] = await Promise.all([
+          prisma.videoCategory.findUnique({
+            where: { id: config.videoCategoryId },
+            select: { name: true },
+          }),
+          prisma.video.findMany({
+            where: {
+              status: "PUBLISHED",
+              categories: {
+                some: { categoryId: config.videoCategoryId },
+              },
             },
-          },
-          select: {
-            id: true,
-            slug: true,
-            title: true,
-            thumbnailUrl: true,
-            duration: true,
-          },
-          orderBy: { releaseDate: "desc" },
-          take: 12,
-        })
+            select: {
+              id: true,
+              slug: true,
+              title: true,
+              thumbnailUrl: true,
+              duration: true,
+            },
+            orderBy: { releaseDate: "desc" },
+            take: 12,
+          }),
+        ])
+        primaryCategoryName = categoryRecord?.name ?? null
+        videos = categoryVideos
       }
       break
 
@@ -461,6 +481,137 @@ async function hydrateMegamenuData(
         take: 12,
       })
       break
+  }
+
+  const primaryVideoTitle = getDefaultPrimaryVideoTitle(config.videoSource, primaryCategoryName)
+
+  // Fetch secondary video carousel (Video megamenu second row, deduplicated against top 3 visible primary videos)
+  let secondaryVideos: MegamenuVideo[] = []
+  let secondaryVideoTitle = ""
+  let secondaryVideoMode: MegamenuSecondaryVideoMode = "none"
+  let secondaryVideoPool: MegamenuVideo[] | undefined
+
+  if (useSecondaryVideoRow) {
+    let secondaryCategoryName: string | null = null
+
+    switch (secondaryVideoSource) {
+      case "RANDOM": {
+        const candidates = await prisma.video.findMany({
+          where: { status: "PUBLISHED" },
+          select: {
+            id: true,
+            slug: true,
+            title: true,
+            thumbnailUrl: true,
+            duration: true,
+          },
+          orderBy: { releaseDate: "desc" },
+          take: 48,
+        })
+        const dedupedPool = dedupeSecondaryVideos(videos, candidates, 48)
+        secondaryVideoMode = "random"
+        secondaryVideoPool = dedupedPool
+        secondaryVideos = dedupedPool.slice(0, 12)
+        break
+      }
+
+      case "POPULAR": {
+        const candidates = await prisma.video.findMany({
+          where: { status: "PUBLISHED" },
+          select: {
+            id: true,
+            slug: true,
+            title: true,
+            thumbnailUrl: true,
+            duration: true,
+          },
+          orderBy: { viewCount: "desc" },
+          take: 18,
+        })
+        secondaryVideoMode = "static"
+        secondaryVideos = dedupeSecondaryVideos(videos, candidates, 12)
+        break
+      }
+
+      case "LATEST": {
+        const candidates = await prisma.video.findMany({
+          where: { status: "PUBLISHED" },
+          select: {
+            id: true,
+            slug: true,
+            title: true,
+            thumbnailUrl: true,
+            duration: true,
+          },
+          orderBy: { releaseDate: "desc" },
+          take: 18,
+        })
+        secondaryVideoMode = "static"
+        secondaryVideos = dedupeSecondaryVideos(videos, candidates, 12)
+        break
+      }
+
+      case "CATEGORY": {
+        if (config.secondaryVideoCategoryId) {
+          const [categoryRecord, candidates] = await Promise.all([
+            prisma.videoCategory.findUnique({
+              where: { id: config.secondaryVideoCategoryId },
+              select: { name: true },
+            }),
+            prisma.video.findMany({
+              where: {
+                status: "PUBLISHED",
+                categories: {
+                  some: { categoryId: config.secondaryVideoCategoryId },
+                },
+              },
+              select: {
+                id: true,
+                slug: true,
+                title: true,
+                thumbnailUrl: true,
+                duration: true,
+              },
+              orderBy: { releaseDate: "desc" },
+              take: 18,
+            }),
+          ])
+          secondaryCategoryName = categoryRecord?.name ?? null
+          secondaryVideoMode = "static"
+          secondaryVideos = dedupeSecondaryVideos(videos, candidates, 12)
+        }
+        break
+      }
+
+      case "MANUAL": {
+        const manualIds = config.secondaryVideoIds || []
+        if (manualIds.length > 0) {
+          const fetchedSecondary = await prisma.video.findMany({
+            where: {
+              id: { in: manualIds },
+              status: "PUBLISHED",
+            },
+            select: {
+              id: true,
+              slug: true,
+              title: true,
+              thumbnailUrl: true,
+              duration: true,
+            },
+            take: 8,
+          })
+          secondaryVideoMode = "static"
+          secondaryVideos = manualIds
+            .map((id) => fetchedSecondary.find((v) => v.id === id))
+            .filter((v): v is MegamenuVideo => v !== undefined)
+        }
+        break
+      }
+    }
+
+    const customTitle = (config.secondaryVideoTitle || "").trim()
+    secondaryVideoTitle =
+      customTitle || getDefaultSecondaryVideoTitle(secondaryVideoSource, secondaryCategoryName)
   }
 
   // Fetch products (automatic rotating in-stock catalog for Shop megamenu, or manual selection)
@@ -589,6 +740,11 @@ async function hydrateMegamenuData(
     productPool,
     productDisplayCount,
     videos,
+    primaryVideoTitle,
+    secondaryVideos,
+    secondaryVideoTitle,
+    secondaryVideoMode,
+    secondaryVideoPool,
     links,
     linksSectionTitle: config.linksSectionTitle || "Discover",
   }

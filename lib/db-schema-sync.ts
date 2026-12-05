@@ -183,6 +183,20 @@ const SCHEMA_SYNC_STATEMENTS: string[] = [
        LOWER(TRIM(COALESCE(mi.label, ''))) IN ('shop', 'shop live', 'tienda', 'store', 'merch')
        OR LOWER(TRIM(COALESCE(mi.url, ''))) IN ('/shop', '/tienda')
      )`,
+
+  // MegamenuConfig secondary video carousel columns (Video megamenu second row)
+  `ALTER TABLE "MegamenuConfig" ADD COLUMN IF NOT EXISTS "secondaryVideoSource" TEXT NOT NULL DEFAULT 'NONE'`,
+  `ALTER TABLE "MegamenuConfig" ADD COLUMN IF NOT EXISTS "secondaryVideoTitle" TEXT NOT NULL DEFAULT ''`,
+  `ALTER TABLE "MegamenuConfig" ADD COLUMN IF NOT EXISTS "secondaryVideoIds" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[]`,
+  `ALTER TABLE "MegamenuConfig" ADD COLUMN IF NOT EXISTS "secondaryVideoCategoryId" TEXT`,
+  // Enable rotating random discovery second row on Video megamenu by default
+  `UPDATE "MegamenuConfig" mc
+   SET "secondaryVideoSource" = 'RANDOM',
+       "updatedAt" = CURRENT_TIMESTAMP
+   FROM "MenuItem" mi
+   WHERE mc."menuItemId" = mi.id
+     AND mc."secondaryVideoSource" = 'NONE'
+     AND LOWER(TRIM(COALESCE(mi.label, ''))) IN ('video', 'videos', 'vídeo', 'vídeos')`,
 ]
 
 async function isSchemaAlreadySynced(): Promise<boolean> {
@@ -220,6 +234,10 @@ async function isSchemaAlreadySynced(): Promise<boolean> {
         AND EXISTS (
           SELECT 1 FROM information_schema.columns
           WHERE table_schema = 'public' AND table_name = 'MegamenuConfig' AND column_name = 'productAutoCount'
+        )
+        AND EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'MegamenuConfig' AND column_name = 'secondaryVideoSource'
         )
       ) AS ok
     `)
