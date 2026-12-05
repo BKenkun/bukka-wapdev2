@@ -63,6 +63,7 @@ export function MegamenuPerformerCard({ performer }: MegamenuPerformerCardProps)
     return (
       <ComingSoonCard
         performerId={performer.id}
+        href={`/performers/${performer.slug}`}
         name={performer.name}
         image={performer.profileImage}
         comingSoonDate={performer.comingSoonDate}

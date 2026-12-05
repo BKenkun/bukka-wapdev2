@@ -118,16 +118,53 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
     notFound()
   }
 
-  if (isPerformerScheduled(performer, nowMs)) {
+  // If this performer is scheduled and her comingSoonDate already passed inside the throttle window, force immediate unlock
+  let effectiveComingSoon = performer.comingSoon
+  if (
+    effectiveComingSoon &&
+    performer.comingSoonDate &&
+    performer.comingSoonDate.getTime() <= nowMs
+  ) {
+    await releaseDuePerformers({ force: true })
+    const refreshed = await prisma.performer.findUnique({
+      where: { id: performer.id },
+      select: { comingSoon: true },
+    })
+    if (refreshed) {
+      effectiveComingSoon = refreshed.comingSoon
+    }
+  }
+
+  if (
+    isPerformerScheduled(
+      { comingSoon: effectiveComingSoon, comingSoonDate: performer.comingSoonDate },
+      nowMs
+    )
+  ) {
+    const upcomingDebutVideos = performer.VideoPerformer
+      .map((vp) => vp.video)
+      .filter((v) => isVideoScheduled(v, nowMs))
+      .sort((a, b) => a.releaseDate.getTime() - b.releaseDate.getTime())
+      .slice(0, 3)
+      .map((v) => ({
+        id: v.id,
+        slug: v.slug,
+        title: v.title,
+      }))
+
     return (
       <PerformerComingSoonView
         performer={{
           id: performer.id,
           slug: performer.slug,
           name: performer.name,
+          bio: performer.bio,
+          location: performer.location,
+          verified: performer.verified,
           profileImage: performer.profileImage,
           coverImage: performer.coverImage,
           comingSoonDate: performer.comingSoonDate?.toISOString() ?? null,
+          upcomingVideos: upcomingDebutVideos,
         }}
       />
     )

@@ -1,7 +1,8 @@
 "use client"
 
-import { useState, useRef, useMemo } from "react"
+import { useState, useRef, useMemo, useEffect } from "react"
 import Link from "next/link"
+import { usePathname } from "next/navigation"
 import type {
   MegamenuPerformer,
   MegamenuPerformerMixBuckets,
@@ -106,7 +107,12 @@ function NavLink({ href, children, openInNewTab, highlight, highlightColor }: Na
 }
 
 export function HeaderNav({ links }: HeaderNavProps) {
+  const pathname = usePathname()
   const [openMegamenu, setOpenMegamenu] = useState<string | null>(null)
+
+  useEffect(() => {
+    setOpenMegamenu(null)
+  }, [pathname])
   const [selectedPerformersByKey, setSelectedPerformersByKey] = useState<
     Record<string, MegamenuPerformer[]>
   >({})

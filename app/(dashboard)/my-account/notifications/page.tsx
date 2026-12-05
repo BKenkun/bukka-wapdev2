@@ -78,18 +78,25 @@ export default async function NotificationsPage() {
                         className="flex flex-col"
                         style={{ border: "1px solid var(--border-color)" }}
                       >
-                        <div className="relative w-full aspect-[9/16] overflow-hidden">
+                        <Link
+                          href={`/performers/${n.performer.slug}`}
+                          className="group relative w-full aspect-[9/16] overflow-hidden block"
+                        >
                           <Image
                             src={n.performer.profileImage || "/placeholder.jpg"}
                             alt={n.performer.name}
                             fill
-                            className="object-cover"
+                            className="object-cover transition-transform duration-300 group-hover:scale-105"
                           />
-                        </div>
+                        </Link>
                         <div className="p-3 flex flex-col gap-2">
-                          <p className="font-semibold text-sm truncate" style={{ color: "var(--text-primary)" }}>
+                          <Link
+                            href={`/performers/${n.performer.slug}`}
+                            className="font-semibold text-sm truncate hover:underline"
+                            style={{ color: "var(--text-primary)" }}
+                          >
                             {n.performer.name}
-                          </p>
+                          </Link>
                           <p className="text-xs" style={{ color: "var(--text-muted)" }}>
                             Coming soon
                             {n.performer.comingSoonDate && (

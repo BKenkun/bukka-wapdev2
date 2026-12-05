@@ -82,11 +82,14 @@ export function ActressCard({
     fetch("/api/performers/release", { method: "POST" }).catch(() => {})
   }
 
+  const href = slug ? `/performers/${slug}` : `/performers/${name.toLowerCase().replace(/\s+/g, "-")}`
+
   // Coming soon mode - render unified countdown overlay instead of normal card
   if (comingSoon && !liveUnlocked) {
     return (
       <ComingSoonCard
         performerId={id}
+        href={href}
         name={name}
         image={image}
         comingSoonDate={comingSoonDate}
@@ -97,7 +100,6 @@ export function ActressCard({
   }
 
   const showNewBadge = isNew || liveUnlocked
-  const href = slug ? `/performers/${slug}` : `/performers/${name.toLowerCase().replace(/\s+/g, "-")}`
 
   if (viewMode === "list") {
     return (

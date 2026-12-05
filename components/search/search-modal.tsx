@@ -194,7 +194,7 @@ export function SearchModal({ open, onOpenChange }: SearchModalProps) {
       const allItems = [
         ...results.products.map((p) => ({ type: "product" as const, slug: p.slug, disabled: false })),
         ...results.videos.map((v) => ({ type: "video" as const, slug: v.slug, disabled: false })),
-        ...results.performers.map((p) => ({ type: "performer" as const, slug: p.slug, disabled: Boolean(p.comingSoon) })),
+        ...results.performers.map((p) => ({ type: "performer" as const, slug: p.slug, disabled: false })),
       ]
 
       if (e.key === "ArrowDown") {
@@ -365,17 +365,6 @@ export function SearchModal({ open, onOpenChange }: SearchModalProps) {
                         </div>
                       </>
                     )
-
-                    if (performer.comingSoon) {
-                      return (
-                        <div
-                          key={performer.id}
-                          className="flex items-center gap-3 p-2 opacity-80 cursor-not-allowed"
-                        >
-                          {rowContent}
-                        </div>
-                      )
-                    }
 
                     return (
                       <Link
@@ -685,19 +674,6 @@ export function SearchModal({ open, onOpenChange }: SearchModalProps) {
                         </div>
                       </>
                     )
-
-                    if (performer.comingSoon) {
-                      return (
-                        <div
-                          key={performer.id}
-                          className={`flex items-center gap-3 p-2 opacity-80 cursor-not-allowed ${
-                            isSelected ? "bg-zinc-800" : ""
-                          }`}
-                        >
-                          {rowInner}
-                        </div>
-                      )
-                    }
 
                     return (
                       <Link

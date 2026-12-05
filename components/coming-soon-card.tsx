@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState } from "react"
 import Image from "next/image"
+import { useRouter } from "next/navigation"
+import { useAuthModal } from "@/components/auth/auth-modal-provider"
+import { safeParseJson } from "@/lib/safe-json"
 
 interface TimeLeft {
   days: number
@@ -71,6 +74,7 @@ function BellIcon({ ringing }: { ringing?: boolean }) {
 
 interface ComingSoonCardProps {
   performerId?: string
+  href?: string
   name: string
   image?: string | null
   comingSoonDate?: string | null
@@ -80,24 +84,50 @@ interface ComingSoonCardProps {
 
 export function ComingSoonCard({
   performerId,
+  href,
   name,
   image,
   comingSoonDate,
   aspectClassName = "aspect-[9/16]",
   onExpire,
 }: ComingSoonCardProps) {
+  const router = useRouter()
+  const { openAuthModal } = useAuthModal()
   const timeLeft = useCountdown(comingSoonDate, onExpire)
   const [subscribed, setSubscribed] = useState(false)
   const [loading, setLoading] = useState(false)
   const [justToggled, setJustToggled] = useState(false)
   const pad = (n: number) => n.toString().padStart(2, "0")
 
+  const handleCardClick = (e: React.MouseEvent) => {
+    if (!href) return
+    if ((e.target as HTMLElement).closest("button")) return
+    router.push(href)
+  }
+
+  const handleCardKeyDown = (e: React.KeyboardEvent) => {
+    if (!href) return
+    if ((e.target as HTMLElement).closest("button")) return
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault()
+      router.push(href)
+    }
+  }
+
   useEffect(() => {
     if (!performerId) return
-    fetch(`/api/performers/${performerId}/notify`)
-      .then((r) => r.json())
-      .then((data) => setSubscribed(Boolean(data.subscribed)))
+    let active = true
+    fetch(`/api/performers/${encodeURIComponent(performerId)}/notify`, {
+      credentials: "include",
+    })
+      .then((r) => (r.ok ? safeParseJson<{ subscribed?: boolean }>(r) : null))
+      .then((data) => {
+        if (active && data) setSubscribed(Boolean(data.subscribed))
+      })
       .catch(() => {})
+    return () => {
+      active = false
+    }
   }, [performerId])
 
   const handleNotify = async (e: React.MouseEvent) => {
@@ -106,12 +136,17 @@ export function ComingSoonCard({
     if (!performerId) return
     setLoading(true)
     try {
-      const res = await fetch(`/api/performers/${performerId}/notify`, { method: "POST" })
+      const res = await fetch(`/api/performers/${encodeURIComponent(performerId)}/notify`, {
+        method: "POST",
+        credentials: "include",
+      })
       if (res.status === 401) {
-        window.location.href = "/?login=true"
+        openAuthModal({ view: "login" })
         return
       }
-      const data = await res.json()
+      if (!res.ok) return
+      const data = await safeParseJson<{ subscribed?: boolean }>(res)
+      if (!data) return
       setSubscribed(Boolean(data.subscribed))
       setJustToggled(true)
       setTimeout(() => setJustToggled(false), 2500)
@@ -124,7 +159,14 @@ export function ComingSoonCard({
 
   return (
     <div
-      className={`relative ${aspectClassName} overflow-hidden select-none bg-zinc-900`}
+      role={href ? "link" : undefined}
+      tabIndex={href ? 0 : undefined}
+      onClick={href ? handleCardClick : undefined}
+      onKeyDown={href ? handleCardKeyDown : undefined}
+      aria-label={href ? `${name} — Coming soon` : undefined}
+      className={`group relative ${aspectClassName} overflow-hidden select-none bg-zinc-900 ${
+        href ? "cursor-pointer" : ""
+      }`}
       style={{ containerType: "inline-size" }}
     >
       {image ? (
@@ -132,7 +174,10 @@ export function ComingSoonCard({
           src={image}
           alt={name}
           fill
-          className="object-cover brightness-[0.3]"
+          referrerPolicy="no-referrer"
+          className={`object-cover brightness-[0.3] ${
+            href ? "transition-transform duration-500 group-hover:scale-105" : ""
+          }`}
           sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 20vw"
         />
       ) : (
