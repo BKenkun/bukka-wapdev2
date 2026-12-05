@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import type { MegamenuData, MegamenuPerformer, MegamenuProduct } from "@/types/megamenu"
 import { MegamenuPerformerCard } from "./megamenu-performer-card"
 import { MegamenuProductCard } from "./megamenu-product-card"
@@ -178,95 +178,201 @@ export function Megamenu({ data }: MegamenuProps) {
   )
 }
 
-// Video slider: shows 3 at a time, arrows when there are 4+
-function VideoSlider({ videos }: { videos: MegamenuData["videos"] }) {
-  const [offset, setOffset] = useState(0)
-  const visible = 3
-  const canScroll = videos.length > visible
-  const maxOffset = Math.max(0, videos.length - visible)
+interface InfiniteCarouselProps<T> {
+  items: T[]
+  visible: number
+  gapPx: number
+  getItemKey: (item: T) => string
+  renderItem: (item: T) => React.ReactNode
+}
+
+// Carrusel infinito suave en ambas direcciones (← y →) sin salto visual ni teclas duplicadas
+function InfiniteCarousel<T>({
+  items,
+  visible,
+  gapPx,
+  getItemKey,
+  renderItem,
+}: InfiniteCarouselProps<T>) {
+  const len = items.length
+  const canScroll = len > visible
+  const [state, setState] = useState<{ offset: number; shift: -1 | 0 | 1 }>({
+    offset: 0,
+    shift: 0,
+  })
+  const fallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pendingShiftRef = useRef<-1 | 0 | 1>(0)
+
+  const clearFallbackTimer = () => {
+    if (fallbackTimerRef.current) {
+      clearTimeout(fallbackTimerRef.current)
+      fallbackTimerRef.current = null
+    }
+  }
+
+  useEffect(() => {
+    return () => clearFallbackTimer()
+  }, [])
+
+  // Keep offset valid if the items array shrinks dynamically
+  const safeOffset = len > 0 ? ((state.offset % len) + len) % len : 0
+
+  if (!canScroll) {
+    const cols = Math.max(1, Math.min(len, visible))
+    return (
+      <div
+        className="grid"
+        style={{
+          gap: `${gapPx}px`,
+          gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+        }}
+      >
+        {items.map((item) => (
+          <div key={getItemKey(item)}>{renderItem(item)}</div>
+        ))}
+      </div>
+    )
+  }
+
+  const commitSlide = () => {
+    const activeShift = pendingShiftRef.current
+    if (activeShift === 0) return
+    pendingShiftRef.current = 0
+    clearFallbackTimer()
+    setState((prev) => ({
+      offset: (prev.offset + activeShift + len) % len,
+      shift: 0,
+    }))
+  }
+
+  const triggerSlide = (direction: -1 | 1) => {
+    if (pendingShiftRef.current !== 0) return
+    pendingShiftRef.current = direction
+    setState((prev) => ({
+      offset: ((prev.offset % len) + len) % len,
+      shift: direction,
+    }))
+    clearFallbackTimer()
+    // Safety fallback if transitionend is skipped (e.g. prefers-reduced-motion)
+    fallbackTimerRef.current = setTimeout(() => {
+      commitSlide()
+    }, 300)
+  }
+
+  const handleTransitionEnd = (e: React.TransitionEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget || e.propertyName !== "transform") return
+    commitSlide()
+  }
+
+  // Render 1 buffer slot on each side + `visible` visible slots = `visible + 2` slots
+  const slotOffsets: number[] = []
+  for (let s = -1; s <= visible; s++) {
+    slotOffsets.push(s)
+  }
+
+  const slotWidthPercent = 100 / visible
+  const translatePercent = -((1 + state.shift) * slotWidthPercent)
+  const halfGap = gapPx / 2
 
   return (
     <div className="relative">
-      {canScroll && offset > 0 && (
-        <button
-          onClick={() => setOffset((o) => Math.max(0, o - 1))}
-          className="absolute -left-3 top-1/2 -translate-y-1/2 z-10 w-7 h-7 flex items-center justify-center transition-colors cursor-pointer"
-          style={{ backgroundColor: "var(--brand-color)" }}
-        >
-          <svg className="w-3 h-3" style={{ color: "var(--text-primary)" }} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-          </svg>
-        </button>
-      )}
+      <button
+        type="button"
+        onClick={() => triggerSlide(-1)}
+        className="absolute -left-3 top-1/2 -translate-y-1/2 z-10 w-7 h-7 flex items-center justify-center transition-opacity hover:opacity-90 cursor-pointer"
+        style={{ backgroundColor: "var(--brand-color)" }}
+        aria-label="Previous"
+      >
+        <svg className="w-3 h-3" style={{ color: "var(--text-primary)" }} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+        </svg>
+      </button>
 
-      <div className="grid grid-cols-3 gap-4">
-        {videos.slice(offset, offset + visible).map((video) => (
-          <MegamenuVideoCard key={video.id} video={video} />
-        ))}
+      <div className="overflow-hidden">
+        <div style={{ marginLeft: `-${halfGap}px`, marginRight: `-${halfGap}px` }}>
+          <div
+            className="flex"
+            onTransitionEnd={handleTransitionEnd}
+            style={{
+              transform: `translate3d(${translatePercent}%, 0, 0)`,
+              transition:
+                state.shift !== 0
+                  ? "transform 240ms cubic-bezier(0.22, 1, 0.36, 1)"
+                  : "none",
+              willChange: state.shift !== 0 ? "transform" : "auto",
+            }}
+          >
+            {slotOffsets.map((slotOffset) => {
+              const itemIndex = (safeOffset + slotOffset + len) % len
+              const item = items[itemIndex]
+              const baseKey = getItemKey(item)
+              // When len === visible + 1, slot -1 and slot `visible` reference the same item
+              const key =
+                slotOffset === -1 && len <= visible + 1
+                  ? `${baseKey}__clone-prev`
+                  : baseKey
+
+              return (
+                <div
+                  key={key}
+                  className="shrink-0 box-border"
+                  style={{
+                    width: `${slotWidthPercent}%`,
+                    paddingLeft: `${halfGap}px`,
+                    paddingRight: `${halfGap}px`,
+                  }}
+                >
+                  {renderItem(item)}
+                </div>
+              )
+            })}
+          </div>
+        </div>
       </div>
 
-      {canScroll && offset < maxOffset && (
-        <button
-          onClick={() => setOffset((o) => Math.min(maxOffset, o + 1))}
-          className="absolute -right-3 top-1/2 -translate-y-1/2 z-10 w-7 h-7 flex items-center justify-center transition-colors cursor-pointer"
-          style={{ backgroundColor: "var(--brand-color)" }}
-        >
-          <svg className="w-3 h-3" style={{ color: "var(--text-primary)" }} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-          </svg>
-        </button>
-      )}
+      <button
+        type="button"
+        onClick={() => triggerSlide(1)}
+        className="absolute -right-3 top-1/2 -translate-y-1/2 z-10 w-7 h-7 flex items-center justify-center transition-opacity hover:opacity-90 cursor-pointer"
+        style={{ backgroundColor: "var(--brand-color)" }}
+        aria-label="Next"
+      >
+        <svg className="w-3 h-3" style={{ color: "var(--text-primary)" }} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+        </svg>
+      </button>
     </div>
   )
 }
 
-// Featured slider: muestra 2 o 3 a la vez según el ancho disponible, con flechas si hay más
-function FeaturedSlider({ items, visible = 3 }: { items: FeaturedItem[]; visible?: number }) {
-  const [offset, setOffset] = useState(0)
-  const canScroll = items.length > visible
-  const maxOffset = Math.max(0, items.length - visible)
-  const cols = Math.min(items.length, visible)
-
+// Video slider: 3 visibles a la vez, bucle infinito si hay 4+
+function VideoSlider({ videos }: { videos: MegamenuData["videos"] }) {
   return (
-    <div className="relative">
-      {canScroll && offset > 0 && (
-        <button
-          onClick={() => setOffset((o) => Math.max(0, o - 1))}
-          className="absolute -left-3 top-1/2 -translate-y-1/2 z-10 w-7 h-7 flex items-center justify-center transition-colors cursor-pointer"
-          style={{ backgroundColor: "var(--brand-color)" }}
-          aria-label="Previous"
-        >
-          <svg className="w-3 h-3" style={{ color: "var(--text-primary)" }} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-          </svg>
-        </button>
-      )}
+    <InfiniteCarousel
+      items={videos}
+      visible={3}
+      gapPx={16}
+      getItemKey={(video) => video.id}
+      renderItem={(video) => <MegamenuVideoCard video={video} />}
+    />
+  )
+}
 
-      <div
-        className="grid gap-3"
-        style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
-      >
-        {items.slice(offset, offset + visible).map((item) =>
-          item.type === "performer" ? (
-            <MegamenuPerformerCard key={item.data.id} performer={item.data} />
-          ) : (
-            <MegamenuProductCard key={item.data.id} product={item.data} />
-          )
-        )}
-      </div>
-
-      {canScroll && offset < maxOffset && (
-        <button
-          onClick={() => setOffset((o) => Math.min(maxOffset, o + 1))}
-          className="absolute -right-3 top-1/2 -translate-y-1/2 z-10 w-7 h-7 flex items-center justify-center transition-colors cursor-pointer"
-          style={{ backgroundColor: "var(--brand-color)" }}
-          aria-label="Next"
-        >
-          <svg className="w-3 h-3" style={{ color: "var(--text-primary)" }} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-          </svg>
-        </button>
-      )}
-    </div>
+// Featured slider: muestra 2 o 3 a la vez según el ancho disponible, bucle infinito si hay más
+function FeaturedSlider({ items, visible = 3 }: { items: FeaturedItem[]; visible?: number }) {
+  return (
+    <InfiniteCarousel
+      items={items}
+      visible={visible}
+      gapPx={12}
+      getItemKey={(item) => `${item.type}:${item.data.id}`}
+      renderItem={(item) =>
+        item.type === "performer" ? (
+          <MegamenuPerformerCard performer={item.data} />
+        ) : (
+          <MegamenuProductCard product={item.data} />
+        )
+      }
+    />
   )
 }

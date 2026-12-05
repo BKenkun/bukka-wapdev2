@@ -1,13 +1,21 @@
 import type {
   MegamenuPerformer,
   MegamenuPerformerFreshnessRule,
+  MegamenuPerformerMixBuckets,
   MegamenuPerformerSource,
+  MegamenuProductSource,
 } from "@/types/megamenu"
 
 export const MEGAMENU_PERFORMER_SOURCES = [
   "MANUAL",
   "AUTO_RECENT_OR_RANDOM",
+  "AUTO_PERFORMERS_MIX",
 ] as const satisfies readonly MegamenuPerformerSource[]
+
+export const MEGAMENU_PRODUCT_SOURCES = [
+  "MANUAL",
+  "AUTO_IN_STOCK_RANDOM",
+] as const satisfies readonly MegamenuProductSource[]
 
 export const MEGAMENU_FRESHNESS_RULES = [
   "DAYS_3",
@@ -66,8 +74,45 @@ export const FRESHNESS_RULE_OPTIONS: FreshnessRuleOption[] = [
 const DAY_MS = 24 * 60 * 60 * 1000
 const SCHEDULED_FALLBACK_DAYS = 7
 
+function normalizeLabel(label?: string | null): string {
+  return (label || "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+}
+
 export function normalizePerformerSource(value?: string | null): MegamenuPerformerSource {
-  return value === "AUTO_RECENT_OR_RANDOM" ? "AUTO_RECENT_OR_RANDOM" : "MANUAL"
+  if (value === "AUTO_RECENT_OR_RANDOM") return "AUTO_RECENT_OR_RANDOM"
+  if (value === "AUTO_PERFORMERS_MIX") return "AUTO_PERFORMERS_MIX"
+  return "MANUAL"
+}
+
+export const MAX_INFINITE_CAROUSEL_ITEMS = 60
+
+/**
+ * Normalizes the carousel item count for Performers auto-mix.
+ * `0` means full catalog (infinite carousel across all eligible performers).
+ */
+export function normalizePerformerMixCount(value?: number | null): number {
+  if (value === 0) return 0
+  if (typeof value !== "number" || !Number.isFinite(value)) return 0
+  return Math.min(12, Math.max(3, Math.round(value)))
+}
+
+export function normalizeProductSource(value?: string | null): MegamenuProductSource {
+  if (value === "AUTO_IN_STOCK_RANDOM") return "AUTO_IN_STOCK_RANDOM"
+  return "MANUAL"
+}
+
+/**
+ * Normalizes the carousel item count for Shop auto-rotation.
+ * `0` means full in-stock catalog (infinite carousel across all available products).
+ */
+export function normalizeProductAutoCount(value?: number | null): number {
+  if (value === 0) return 0
+  if (typeof value !== "number" || !Number.isFinite(value)) return 0
+  return Math.min(12, Math.max(3, Math.round(value)))
 }
 
 export function normalizeFreshnessRule(value?: string | null): MegamenuPerformerFreshnessRule {
@@ -85,19 +130,196 @@ export function normalizeFreshnessRule(value?: string | null): MegamenuPerformer
 }
 
 /**
- * Identifies whether a header navigation item corresponds to the Videos megamenu.
+ * Identifies whether a header navigation item corresponds specifically to the Videos megamenu.
+ * Matches by label so sibling items that also link to /videos (such as "CATEGORIES") are excluded.
  */
 export function isVideosMegamenuItem(item: { label?: string | null; url?: string | null }): boolean {
-  const normalizedUrl = (item.url || "").trim().toLowerCase()
-  if (normalizedUrl === "/videos" || normalizedUrl === "/video" || normalizedUrl.startsWith("/videos/")) {
+  const label = normalizeLabel(item.label)
+  return label === "video" || label === "videos"
+}
+
+/**
+ * Identifies whether a header navigation item corresponds to the Performers / Models megamenu.
+ */
+export function isPerformersMegamenuItem(item: { label?: string | null; url?: string | null }): boolean {
+  const label = normalizeLabel(item.label)
+  if (
+    label === "performer" ||
+    label === "performers" ||
+    label === "model" ||
+    label === "models" ||
+    label === "modelo" ||
+    label === "modelos" ||
+    label === "actriz" ||
+    label === "actrices"
+  ) {
     return true
   }
-  const normalizedLabel = (item.label || "")
-    .trim()
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-  return normalizedLabel === "video" || normalizedLabel === "videos"
+  const normalizedUrl = (item.url || "").trim().toLowerCase()
+  return (
+    normalizedUrl === "/performers" ||
+    normalizedUrl === "/modelos" ||
+    normalizedUrl === "/actrices"
+  )
+}
+
+/**
+ * Identifies whether a header navigation item corresponds to the Shop / Store megamenu.
+ */
+export function isShopMegamenuItem(item: { label?: string | null; url?: string | null }): boolean {
+  const label = normalizeLabel(item.label)
+  if (
+    label === "shop" ||
+    label === "shop live" ||
+    label === "tienda" ||
+    label === "store" ||
+    label === "merch"
+  ) {
+    return true
+  }
+  const normalizedUrl = (item.url || "").trim().toLowerCase()
+  return normalizedUrl === "/shop" || normalizedUrl === "/tienda"
+}
+
+/**
+ * Determines whether a shop product is currently active and purchasable with stock available.
+ * - Must have status === "ACTIVE"
+ * - For VARIABLE products: requires at least one active variant, and if inventory is tracked,
+ *   at least one active variant with stock > 0.
+ * - For SIMPLE products: if inventory is tracked, requires stock > 0.
+ */
+export function isProductAvailableInStock(product: {
+  status?: string | null
+  productType?: string | null
+  trackInventory?: boolean | null
+  stock?: number | null
+  variants?: Array<{ isActive?: boolean | null; stock: number }> | null
+}): boolean {
+  if (product.status && product.status !== "ACTIVE") {
+    return false
+  }
+
+  const tracksInventory = product.trackInventory !== false
+
+  if (product.productType === "VARIABLE") {
+    const activeVariants = (product.variants ?? []).filter((v) => v.isActive !== false)
+    if (activeVariants.length === 0) return false
+    if (!tracksInventory) return true
+    return activeVariants.some((v) => v.stock > 0)
+  }
+
+  if (!tracksInventory) return true
+  return (product.stock ?? 0) > 0
+}
+
+/**
+ * Builds an ordered list of up to `totalCount` unique performers combining:
+ * - When scheduled (Coming Soon) performers exist: scheduled + published (including NEW when available)
+ * - When no scheduled performers exist: NEW-badged performers + regular published performers
+ * - When neither exist: published performers
+ *
+ * Works identically for deterministic SSR initial render and shuffled client-side queues.
+ */
+export function composePerformerMix(
+  buckets: MegamenuPerformerMixBuckets,
+  takeFrom: {
+    scheduled: () => MegamenuPerformer | undefined
+    newPublished: () => MegamenuPerformer | undefined
+    published: () => MegamenuPerformer | undefined
+  }
+): MegamenuPerformer[] {
+  const configuredCount = normalizePerformerMixCount(buckets.totalCount)
+  const totalAvailable =
+    buckets.scheduled.length + buckets.newPublished.length + buckets.published.length
+  const targetCount =
+    configuredCount === 0
+      ? Math.min(totalAvailable, MAX_INFINITE_CAROUSEL_ITEMS)
+      : configuredCount
+  const maxItems = Math.min(targetCount, totalAvailable)
+  if (maxItems === 0) return []
+
+  const result: MegamenuPerformer[] = []
+  const usedIds = new Set<string>()
+  const remaining: Record<"scheduled" | "newPublished" | "published", number> = {
+    scheduled: buckets.scheduled.length,
+    newPublished: buckets.newPublished.length,
+    published: buckets.published.length,
+  }
+
+  const tryPick = (bucket: "scheduled" | "newPublished" | "published"): boolean => {
+    if (remaining[bucket] <= 0) return false
+    const bucketSize = buckets[bucket].length
+    for (let attempts = 0; attempts < bucketSize; attempts++) {
+      const candidate = takeFrom[bucket]()
+      if (!candidate) return false
+      if (!usedIds.has(candidate.id)) {
+        usedIds.add(candidate.id)
+        remaining[bucket] -= 1
+        result.push(candidate)
+        return true
+      }
+    }
+    remaining[bucket] = 0
+    return false
+  }
+
+  const pickWithFallback = (
+    order: Array<"scheduled" | "newPublished" | "published">
+  ): boolean => {
+    for (const bucket of order) {
+      if (tryPick(bucket)) return true
+    }
+    return false
+  }
+
+  const hasScheduled = buckets.scheduled.length > 0
+  const hasNew = buckets.newPublished.length > 0
+
+  // Compose in 3-card pages (visible slider window = 3) so every visible page has a balanced mix
+  const pages = Math.ceil(maxItems / 3)
+  for (let page = 0; page < pages && result.length < maxItems; page++) {
+    if (hasScheduled) {
+      // Slot 1: Scheduled (Coming Soon)
+      pickWithFallback(["scheduled", "newPublished", "published"])
+      if (result.length >= maxItems) break
+
+      // Slot 2: NEW published (if any) or published catalog
+      pickWithFallback(["newPublished", "published", "scheduled"])
+      if (result.length >= maxItems) break
+
+      // Slot 3: Published catalog (or remaining NEW/scheduled)
+      pickWithFallback(["published", "newPublished", "scheduled"])
+    } else if (hasNew) {
+      // Slot 1: NEW-badged published performer
+      pickWithFallback(["newPublished", "published"])
+      if (result.length >= maxItems) break
+
+      // Slot 2 & 3: Published catalog
+      pickWithFallback(["published", "newPublished"])
+      if (result.length >= maxItems) break
+
+      pickWithFallback(["published", "newPublished"])
+    } else {
+      for (let slot = 0; slot < 3 && result.length < maxItems; slot++) {
+        pickWithFallback(["published"])
+      }
+    }
+  }
+
+  return result
+}
+
+export function buildDeterministicPerformerMix(
+  buckets: MegamenuPerformerMixBuckets
+): MegamenuPerformer[] {
+  let sIdx = 0
+  let nIdx = 0
+  let pIdx = 0
+  return composePerformerMix(buckets, {
+    scheduled: () => buckets.scheduled[sIdx++],
+    newPublished: () => buckets.newPublished[nIdx++],
+    published: () => buckets.published[pIdx++],
+  })
 }
 
 function parseMs(value?: string | Date | null): number | null {

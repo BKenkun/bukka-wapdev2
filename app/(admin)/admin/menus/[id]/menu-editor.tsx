@@ -74,6 +74,7 @@ import type {
   MegamenuLink,
   MegamenuPerformerFreshnessRule,
   MegamenuPerformerSource,
+  MegamenuProductSource,
 } from "@/types/megamenu"
 import type { VideoSourceType, Prisma } from "@prisma/client"
 
@@ -121,7 +122,10 @@ interface MegamenuConfigInput {
   featuredPerformerIds: string[]
   performerSource?: MegamenuPerformerSource
   performerFreshnessRule?: MegamenuPerformerFreshnessRule
+  performerMixCount?: number
   featuredProductIds: string[]
+  productSource?: MegamenuProductSource
+  productAutoCount?: number
   videoSource: VideoSourceType
   videoIds: string[]
   videoCategoryId: string | null
@@ -134,7 +138,10 @@ interface MegamenuConfigFromDB {
   featuredPerformerIds: string[]
   performerSource?: MegamenuPerformerSource
   performerFreshnessRule?: MegamenuPerformerFreshnessRule
+  performerMixCount?: number
   featuredProductIds: string[]
+  productSource?: MegamenuProductSource
+  productAutoCount?: number
   videoSource: VideoSourceType
   videoIds: string[]
   videoCategoryId: string | null
@@ -188,6 +195,7 @@ interface Performer {
   comingSoon?: boolean
   comingSoonDate?: string | null
   releasedAt?: string | null
+  isNew?: boolean
 }
 
 interface Product {
@@ -195,6 +203,7 @@ interface Product {
   name: string
   slug: string
   images: string[]
+  inStock?: boolean
 }
 
 interface VideoCategory {

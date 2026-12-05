@@ -3,17 +3,27 @@ import { ensureDbSchemaSynced } from "@/lib/db-schema-sync"
 import { releaseDuePerformers } from "@/lib/performer-release"
 import { isPerformerNew, isPerformerScheduled } from "@/lib/performer-status"
 import {
+  buildDeterministicPerformerMix,
+  isPerformersMegamenuItem,
+  isProductAvailableInStock,
+  isShopMegamenuItem,
   isVideosMegamenuItem,
+  MAX_INFINITE_CAROUSEL_ITEMS,
   normalizeFreshnessRule,
+  normalizePerformerMixCount,
   normalizePerformerSource,
+  normalizeProductAutoCount,
+  normalizeProductSource,
   resolveAutoMegamenuPerformer,
 } from "@/lib/megamenu-performer"
 import type {
   NavItemWithMegamenu,
   MegamenuData,
   MegamenuPerformer,
+  MegamenuPerformerMixBuckets,
   MegamenuPerformerMode,
   MegamenuProduct,
+  MegamenuProductMode,
   MegamenuVideo,
   MegamenuLinkResolved,
   MegamenuLink,
@@ -110,7 +120,10 @@ async function hydrateMegamenuData(
     featuredPerformerIds: string[]
     performerSource?: string | null
     performerFreshnessRule?: string | null
+    performerMixCount?: number | null
     featuredProductIds: string[]
+    productSource?: string | null
+    productAutoCount?: number | null
     videoSource: string
     videoIds: string[]
     videoCategoryId: string | null
@@ -122,14 +135,100 @@ async function hydrateMegamenuData(
   const nowMs = Date.now()
   const performerSource = normalizePerformerSource(config.performerSource)
   const freshnessRule = normalizeFreshnessRule(config.performerFreshnessRule)
-  const useAutoPerformer =
+  const mixCount = normalizePerformerMixCount(config.performerMixCount)
+  const productSource = normalizeProductSource(config.productSource)
+  const productAutoCount = normalizeProductAutoCount(config.productAutoCount)
+  const useAutoVideosPerformer =
     isVideosMegamenuItem(menuItemContext) && performerSource === "AUTO_RECENT_OR_RANDOM"
+  const useAutoPerformersMix =
+    isPerformersMegamenuItem(menuItemContext) && performerSource === "AUTO_PERFORMERS_MIX"
+  const useAutoShopProducts =
+    isShopMegamenuItem(menuItemContext) && productSource === "AUTO_IN_STOCK_RANDOM"
 
   let sortedPerformers: MegamenuPerformer[] = []
   let performerMode: MegamenuPerformerMode = "manual"
   let performerPool: MegamenuPerformer[] | undefined
+  let performerMixBuckets: MegamenuPerformerMixBuckets | undefined
 
-  if (useAutoPerformer) {
+  if (useAutoPerformersMix) {
+    // Performers megamenu: hydrate scheduled (Coming Soon), NEW, and published buckets for rotating mix
+    const allPerformers = await prisma.performer.findMany({
+      select: {
+        id: true,
+        slug: true,
+        name: true,
+        profileImage: true,
+        verified: true,
+        comingSoon: true,
+        comingSoonDate: true,
+        releasedAt: true,
+        VideoPerformer: {
+          select: {
+            video: {
+              select: {
+                viewCount: true,
+              },
+            },
+          },
+        },
+        _count: {
+          select: { VideoPerformer: true },
+        },
+      },
+      orderBy: { name: "asc" },
+    })
+
+    const scheduled: MegamenuPerformer[] = []
+    const newPublished: MegamenuPerformer[] = []
+    const published: MegamenuPerformer[] = []
+
+    for (const p of allPerformers) {
+      const isScheduled = isPerformerScheduled(p, nowMs)
+      const isNew = !isScheduled && isPerformerNew(p, nowMs)
+      const mapped: MegamenuPerformer = {
+        id: p.id,
+        slug: p.slug,
+        name: p.name,
+        profileImage: p.profileImage,
+        verified: p.verified,
+        videoCount: p._count.VideoPerformer,
+        totalViews: p.VideoPerformer.reduce((sum, vp) => sum + vp.video.viewCount, 0),
+        comingSoon: isScheduled,
+        comingSoonDate: p.comingSoonDate?.toISOString() ?? null,
+        releasedAt: p.releasedAt?.toISOString() ?? null,
+        isNew,
+      }
+
+      if (isScheduled) {
+        scheduled.push(mapped)
+      } else if (isNew) {
+        newPublished.push(mapped)
+      } else {
+        published.push(mapped)
+      }
+    }
+
+    // Order scheduled by nearest upcoming date first, and NEW by most recently released first
+    scheduled.sort((a, b) => {
+      const aMs = a.comingSoonDate ? new Date(a.comingSoonDate).getTime() : Number.POSITIVE_INFINITY
+      const bMs = b.comingSoonDate ? new Date(b.comingSoonDate).getTime() : Number.POSITIVE_INFINITY
+      return aMs - bMs
+    })
+    newPublished.sort((a, b) => {
+      const aMs = a.releasedAt ? new Date(a.releasedAt).getTime() : 0
+      const bMs = b.releasedAt ? new Date(b.releasedAt).getTime() : 0
+      return bMs - aMs
+    })
+
+    performerMixBuckets = {
+      scheduled,
+      newPublished,
+      published,
+      totalCount: mixCount,
+    }
+    performerMode = "mix"
+    sortedPerformers = buildDeterministicPerformerMix(performerMixBuckets)
+  } else if (useAutoVideosPerformer) {
     // Only published performers (never Coming Soon) enter the automatic spotlight or random pool
     const allPublishedCandidates = await prisma.performer.findMany({
       where: { comingSoon: false },
@@ -284,7 +383,7 @@ async function hydrateMegamenuData(
       .filter((p): p is MegamenuPerformer => p !== undefined)
   }
 
-  // Fetch videos based on source type
+  // Fetch videos based on source type (up to 12 for automatic infinite carousels, up to 8 for manual)
   let videos: MegamenuVideo[] = []
 
   switch (config.videoSource) {
@@ -302,7 +401,7 @@ async function hydrateMegamenuData(
             thumbnailUrl: true,
             duration: true,
           },
-          take: 4,
+          take: 8,
         })
         // Sort by the order in videoIds
         videos = config.videoIds
@@ -328,7 +427,7 @@ async function hydrateMegamenuData(
             duration: true,
           },
           orderBy: { releaseDate: "desc" },
-          take: 4,
+          take: 12,
         })
       }
       break
@@ -344,7 +443,7 @@ async function hydrateMegamenuData(
           duration: true,
         },
         orderBy: { releaseDate: "desc" },
-        take: 4,
+        take: 12,
       })
       break
 
@@ -359,17 +458,20 @@ async function hydrateMegamenuData(
           duration: true,
         },
         orderBy: { viewCount: "desc" },
-        take: 4,
+        take: 12,
       })
       break
   }
 
-  // Fetch products
-  const productIds = config.featuredProductIds || []
+  // Fetch products (automatic rotating in-stock catalog for Shop megamenu, or manual selection)
   let sortedProducts: MegamenuProduct[] = []
-  if (productIds.length > 0) {
-    const fetchedProducts = await prisma.product.findMany({
-      where: { id: { in: productIds }, status: "ACTIVE" },
+  let productMode: MegamenuProductMode = "manual"
+  let productPool: MegamenuProduct[] | undefined
+  let productDisplayCount: number | undefined
+
+  if (useAutoShopProducts) {
+    const activeProducts = await prisma.product.findMany({
+      where: { status: "ACTIVE" },
       select: {
         id: true,
         slug: true,
@@ -377,12 +479,28 @@ async function hydrateMegamenuData(
         price: true,
         compareAtPrice: true,
         images: true,
+        stock: true,
+        trackInventory: true,
+        productType: true,
+        variants: {
+          where: { isActive: true },
+          select: { stock: true },
+        },
       },
+      orderBy: { createdAt: "desc" },
     })
-    sortedProducts = productIds
-      .map(id => fetchedProducts.find(p => p.id === id))
-      .filter((p): p is NonNullable<typeof p> => p !== undefined)
-      .map(p => ({
+
+    const availableProducts: MegamenuProduct[] = activeProducts
+      .filter((p) =>
+        isProductAvailableInStock({
+          status: "ACTIVE",
+          productType: p.productType,
+          trackInventory: p.trackInventory,
+          stock: p.stock,
+          variants: p.variants,
+        })
+      )
+      .map((p) => ({
         id: p.id,
         slug: p.slug,
         name: p.name,
@@ -390,6 +508,41 @@ async function hydrateMegamenuData(
         compareAtPrice: p.compareAtPrice ? Number(p.compareAtPrice) : null,
         images: p.images,
       }))
+
+    productMode = "random"
+    productPool = availableProducts
+    productDisplayCount = productAutoCount
+    const ssrLimit =
+      productAutoCount === 0
+        ? Math.min(availableProducts.length, MAX_INFINITE_CAROUSEL_ITEMS)
+        : productAutoCount
+    sortedProducts = availableProducts.slice(0, ssrLimit)
+  } else {
+    const productIds = config.featuredProductIds || []
+    if (productIds.length > 0) {
+      const fetchedProducts = await prisma.product.findMany({
+        where: { id: { in: productIds }, status: "ACTIVE" },
+        select: {
+          id: true,
+          slug: true,
+          name: true,
+          price: true,
+          compareAtPrice: true,
+          images: true,
+        },
+      })
+      sortedProducts = productIds
+        .map((id) => fetchedProducts.find((p) => p.id === id))
+        .filter((p): p is NonNullable<typeof p> => p !== undefined)
+        .map((p) => ({
+          id: p.id,
+          slug: p.slug,
+          name: p.name,
+          price: Number(p.price),
+          compareAtPrice: p.compareAtPrice ? Number(p.compareAtPrice) : null,
+          images: p.images,
+        }))
+    }
   }
 
   // Process links
@@ -430,7 +583,11 @@ async function hydrateMegamenuData(
     performers: sortedPerformers,
     performerMode,
     performerPool,
+    performerMixBuckets,
     products: sortedProducts,
+    productMode,
+    productPool,
+    productDisplayCount,
     videos,
     links,
     linksSectionTitle: config.linksSectionTitle || "Discover",

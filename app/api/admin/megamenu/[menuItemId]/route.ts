@@ -5,9 +5,12 @@ import { auth } from "@/auth"
 import { z } from "zod"
 import type { VideoSourceType } from "@prisma/client"
 import {
+  isPerformersMegamenuItem,
+  isShopMegamenuItem,
   isVideosMegamenuItem,
   MEGAMENU_FRESHNESS_RULES,
   MEGAMENU_PERFORMER_SOURCES,
+  MEGAMENU_PRODUCT_SOURCES,
 } from "@/lib/megamenu-performer"
 
 interface RouteParams {
@@ -24,11 +27,21 @@ const megamenuLinkSchema = z.object({
   openInNewTab: z.boolean(),
 })
 
+const carouselCountSchema = z
+  .number()
+  .int()
+  .refine((n) => n === 0 || (n >= 3 && n <= 12), {
+    message: "El número de elementos debe ser 0 (todos) o entre 3 y 12",
+  })
+
 const megamenuConfigSchema = z.object({
-  featuredPerformerIds: z.array(z.string()).max(6),
+  featuredPerformerIds: z.array(z.string()).max(12),
   performerSource: z.enum(MEGAMENU_PERFORMER_SOURCES).default("MANUAL"),
   performerFreshnessRule: z.enum(MEGAMENU_FRESHNESS_RULES).default("DAYS_3"),
-  featuredProductIds: z.array(z.string()).max(6).default([]),
+  performerMixCount: carouselCountSchema.default(0),
+  featuredProductIds: z.array(z.string()).max(12).default([]),
+  productSource: z.enum(MEGAMENU_PRODUCT_SOURCES).default("MANUAL"),
+  productAutoCount: carouselCountSchema.default(0),
   videoSource: z.enum(["MANUAL", "CATEGORY", "LATEST", "POPULAR"]),
   videoIds: z.array(z.string()).max(8),
   videoCategoryId: z.string().nullable(),
@@ -98,10 +111,18 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: "Menu item no encontrado" }, { status: 404 })
     }
 
-    // Scope safeguard: automatic recent-or-random performer mode only applies to Videos megamenu
-    const effectivePerformerSource = isVideosMegamenuItem(menuItem)
-      ? data.performerSource
-      : "MANUAL"
+    // Scope safeguard: each automatic mode only applies to its matching megamenu
+    let effectivePerformerSource: "MANUAL" | "AUTO_RECENT_OR_RANDOM" | "AUTO_PERFORMERS_MIX" = "MANUAL"
+    if (isVideosMegamenuItem(menuItem) && data.performerSource === "AUTO_RECENT_OR_RANDOM") {
+      effectivePerformerSource = "AUTO_RECENT_OR_RANDOM"
+    } else if (isPerformersMegamenuItem(menuItem) && data.performerSource === "AUTO_PERFORMERS_MIX") {
+      effectivePerformerSource = "AUTO_PERFORMERS_MIX"
+    }
+
+    const effectiveProductSource: "MANUAL" | "AUTO_IN_STOCK_RANDOM" =
+      isShopMegamenuItem(menuItem) && data.productSource === "AUTO_IN_STOCK_RANDOM"
+        ? "AUTO_IN_STOCK_RANDOM"
+        : "MANUAL"
 
     // Upsert megamenu config
     const config = await prisma.megamenuConfig.upsert({
@@ -110,7 +131,10 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         featuredPerformerIds: data.featuredPerformerIds,
         performerSource: effectivePerformerSource,
         performerFreshnessRule: data.performerFreshnessRule,
+        performerMixCount: data.performerMixCount,
         featuredProductIds: data.featuredProductIds,
+        productSource: effectiveProductSource,
+        productAutoCount: data.productAutoCount,
         videoSource: data.videoSource as VideoSourceType,
         videoIds: data.videoIds,
         videoCategoryId: data.videoCategoryId,
@@ -122,7 +146,10 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         featuredPerformerIds: data.featuredPerformerIds,
         performerSource: effectivePerformerSource,
         performerFreshnessRule: data.performerFreshnessRule,
+        performerMixCount: data.performerMixCount,
         featuredProductIds: data.featuredProductIds,
+        productSource: effectiveProductSource,
+        productAutoCount: data.productAutoCount,
         videoSource: data.videoSource as VideoSourceType,
         videoIds: data.videoIds,
         videoCategoryId: data.videoCategoryId,

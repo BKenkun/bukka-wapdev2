@@ -1,7 +1,14 @@
 import { prisma } from "@/lib/prisma"
 import { ensureDbSchemaSynced } from "@/lib/db-schema-sync"
-import { isPerformerScheduled } from "@/lib/performer-status"
-import { normalizeFreshnessRule, normalizePerformerSource } from "@/lib/megamenu-performer"
+import { isPerformerNew, isPerformerScheduled } from "@/lib/performer-status"
+import {
+  isProductAvailableInStock,
+  normalizeFreshnessRule,
+  normalizePerformerMixCount,
+  normalizePerformerSource,
+  normalizeProductAutoCount,
+  normalizeProductSource,
+} from "@/lib/megamenu-performer"
 import Link from "next/link"
 import { IconArrowLeft } from "@tabler/icons-react"
 import { Button } from "@/components/ui/button"
@@ -98,15 +105,19 @@ export default async function EditMenuPage({ params }: Props) {
     orderBy: { name: "asc" },
   })
 
-  const performers = rawPerformers.map((p) => ({
-    id: p.id,
-    name: p.name,
-    slug: p.slug,
-    profileImage: p.profileImage,
-    comingSoon: isPerformerScheduled(p, nowMs),
-    comingSoonDate: p.comingSoonDate?.toISOString() ?? null,
-    releasedAt: p.releasedAt?.toISOString() ?? null,
-  }))
+  const performers = rawPerformers.map((p) => {
+    const comingSoon = isPerformerScheduled(p, nowMs)
+    return {
+      id: p.id,
+      name: p.name,
+      slug: p.slug,
+      profileImage: p.profileImage,
+      comingSoon,
+      comingSoonDate: p.comingSoonDate?.toISOString() ?? null,
+      releasedAt: p.releasedAt?.toISOString() ?? null,
+      isNew: !comingSoon && isPerformerNew(p, nowMs),
+    }
+  })
 
   // Última protagonista de vídeo publicado en los últimos 3 días (para vista previa de regla LATEST_VIDEO_3D)
   const threeDaysAgo = new Date(nowMs - 3 * 24 * 60 * 60 * 1000)
@@ -140,12 +151,38 @@ export default async function EditMenuPage({ params }: Props) {
     orderBy: { name: "asc" },
   })
 
-  // Obtener productos para el selector de megamenu
-  const products = await prisma.product.findMany({
+  // Obtener productos para el selector y vista previa de megamenu
+  const rawProducts = await prisma.product.findMany({
     where: { status: "ACTIVE" },
-    select: { id: true, name: true, slug: true, images: true },
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      images: true,
+      stock: true,
+      trackInventory: true,
+      productType: true,
+      variants: {
+        where: { isActive: true },
+        select: { stock: true },
+      },
+    },
     orderBy: { name: "asc" },
   })
+
+  const products = rawProducts.map((p) => ({
+    id: p.id,
+    name: p.name,
+    slug: p.slug,
+    images: p.images,
+    inStock: isProductAvailableInStock({
+      status: "ACTIVE",
+      productType: p.productType,
+      trackInventory: p.trackInventory,
+      stock: p.stock,
+      variants: p.variants,
+    }),
+  }))
 
   // Transform menu to properly type megamenuConfig
   const transformedMenu = menu
@@ -159,6 +196,13 @@ export default async function EditMenuPage({ params }: Props) {
                 performerSource: normalizePerformerSource(item.megamenuConfig.performerSource),
                 performerFreshnessRule: normalizeFreshnessRule(
                   item.megamenuConfig.performerFreshnessRule
+                ),
+                performerMixCount: normalizePerformerMixCount(
+                  item.megamenuConfig.performerMixCount
+                ),
+                productSource: normalizeProductSource(item.megamenuConfig.productSource),
+                productAutoCount: normalizeProductAutoCount(
+                  item.megamenuConfig.productAutoCount
                 ),
                 links: (item.megamenuConfig.links as unknown as MegamenuLink[]) || [],
               }

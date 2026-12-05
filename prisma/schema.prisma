@@ -431,7 +431,10 @@ model MegamenuConfig {
   featuredPerformerIds   String[]
   performerSource        String          @default("MANUAL")
   performerFreshnessRule String          @default("DAYS_3")
+  performerMixCount      Int             @default(0)
   featuredProductIds     String[]        @default([])
+  productSource          String          @default("MANUAL")
+  productAutoCount       Int             @default(0)
   videoSource            VideoSourceType @default(MANUAL)
   videoIds               String[]
   videoCategoryId        String?

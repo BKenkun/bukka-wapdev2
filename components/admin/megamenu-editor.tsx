@@ -31,12 +31,18 @@ import type {
   MegamenuLink,
   MegamenuPerformerFreshnessRule,
   MegamenuPerformerSource,
+  MegamenuProductSource,
 } from "@/types/megamenu"
 import {
   FRESHNESS_RULE_OPTIONS,
+  isPerformersMegamenuItem,
+  isShopMegamenuItem,
   isVideosMegamenuItem,
   normalizeFreshnessRule,
+  normalizePerformerMixCount,
   normalizePerformerSource,
+  normalizeProductAutoCount,
+  normalizeProductSource,
   resolveAutoMegamenuPerformer,
 } from "@/lib/megamenu-performer"
 
@@ -48,6 +54,7 @@ interface Performer {
   comingSoon?: boolean
   comingSoonDate?: string | null
   releasedAt?: string | null
+  isNew?: boolean
 }
 
 interface Product {
@@ -55,6 +62,7 @@ interface Product {
   name: string
   slug: string
   images?: string[]
+  inStock?: boolean
 }
 
 interface VideoCategory {
@@ -80,7 +88,10 @@ interface MegamenuConfig {
   featuredPerformerIds: string[]
   performerSource?: MegamenuPerformerSource
   performerFreshnessRule?: MegamenuPerformerFreshnessRule
+  performerMixCount?: number
   featuredProductIds: string[]
+  productSource?: MegamenuProductSource
+  productAutoCount?: number
   videoSource: VideoSourceType
   videoIds: string[]
   videoCategoryId: string | null
@@ -137,12 +148,39 @@ export function MegamenuEditor({
     () => isVideosMegamenuItem({ label: menuItemLabel, url: menuItemUrl }),
     [menuItemLabel, menuItemUrl]
   )
+  const isPerformersItem = React.useMemo(
+    () => !isVideosItem && isPerformersMegamenuItem({ label: menuItemLabel, url: menuItemUrl }),
+    [isVideosItem, menuItemLabel, menuItemUrl]
+  )
+  const isShopItem = React.useMemo(
+    () =>
+      !isVideosItem &&
+      !isPerformersItem &&
+      isShopMegamenuItem({ label: menuItemLabel, url: menuItemUrl }),
+    [isPerformersItem, isVideosItem, menuItemLabel, menuItemUrl]
+  )
 
-  const defaultPerformerSource: MegamenuPerformerSource = isVideosItem
-    ? initialConfig?.performerSource
-      ? normalizePerformerSource(initialConfig.performerSource)
-      : "AUTO_RECENT_OR_RANDOM"
-    : "MANUAL"
+  const resolveInitialSource = React.useCallback((): MegamenuPerformerSource => {
+    if (isVideosItem) {
+      if (!initialConfig?.performerSource) return "AUTO_RECENT_OR_RANDOM"
+      const normalized = normalizePerformerSource(initialConfig.performerSource)
+      return normalized === "AUTO_RECENT_OR_RANDOM" ? "AUTO_RECENT_OR_RANDOM" : "MANUAL"
+    }
+    if (isPerformersItem) {
+      if (!initialConfig?.performerSource) return "AUTO_PERFORMERS_MIX"
+      const normalized = normalizePerformerSource(initialConfig.performerSource)
+      return normalized === "AUTO_PERFORMERS_MIX" ? "AUTO_PERFORMERS_MIX" : "MANUAL"
+    }
+    return "MANUAL"
+  }, [initialConfig?.performerSource, isPerformersItem, isVideosItem])
+
+  const resolveInitialProductSource = React.useCallback((): MegamenuProductSource => {
+    if (isShopItem) {
+      if (!initialConfig?.productSource) return "AUTO_IN_STOCK_RANDOM"
+      return normalizeProductSource(initialConfig.productSource)
+    }
+    return "MANUAL"
+  }, [initialConfig?.productSource, isShopItem])
 
   // Fetch system collections when dialog opens
   React.useEffect(() => {
@@ -154,42 +192,55 @@ export function MegamenuEditor({
     }
   }, [open])
 
-  const [config, setConfig] = React.useState<MegamenuConfig>({
+  const [config, setConfig] = React.useState<MegamenuConfig>(() => ({
     featuredPerformerIds: initialConfig?.featuredPerformerIds || [],
-    performerSource: defaultPerformerSource,
+    performerSource: resolveInitialSource(),
     performerFreshnessRule: normalizeFreshnessRule(initialConfig?.performerFreshnessRule),
+    performerMixCount: normalizePerformerMixCount(initialConfig?.performerMixCount),
     featuredProductIds: initialConfig?.featuredProductIds || [],
+    productSource: resolveInitialProductSource(),
+    productAutoCount: normalizeProductAutoCount(initialConfig?.productAutoCount),
     videoSource: initialConfig?.videoSource || "MANUAL",
     videoIds: initialConfig?.videoIds || [],
     videoCategoryId: initialConfig?.videoCategoryId || null,
     links: initialConfig?.links || [],
     linksSectionTitle: initialConfig?.linksSectionTitle || "Descubre",
-  })
+  }))
 
   React.useEffect(() => {
-    const resolvedSource: MegamenuPerformerSource = isVideosItem
-      ? initialConfig?.performerSource
-        ? normalizePerformerSource(initialConfig.performerSource)
-        : "AUTO_RECENT_OR_RANDOM"
-      : "MANUAL"
-
     setConfig({
       featuredPerformerIds: initialConfig?.featuredPerformerIds || [],
-      performerSource: resolvedSource,
+      performerSource: resolveInitialSource(),
       performerFreshnessRule: normalizeFreshnessRule(initialConfig?.performerFreshnessRule),
+      performerMixCount: normalizePerformerMixCount(initialConfig?.performerMixCount),
       featuredProductIds: initialConfig?.featuredProductIds || [],
+      productSource: resolveInitialProductSource(),
+      productAutoCount: normalizeProductAutoCount(initialConfig?.productAutoCount),
       videoSource: initialConfig?.videoSource || "MANUAL",
       videoIds: initialConfig?.videoIds || [],
       videoCategoryId: initialConfig?.videoCategoryId || null,
       links: initialConfig?.links || [],
       linksSectionTitle: initialConfig?.linksSectionTitle || "Descubre",
     })
-  }, [initialConfig, isVideosItem, menuItemId])
+  }, [initialConfig, menuItemId, resolveInitialProductSource, resolveInitialSource])
 
-  const activePerformerSource = isVideosItem
-    ? normalizePerformerSource(config.performerSource)
-    : "MANUAL"
+  const activePerformerSource: MegamenuPerformerSource = isVideosItem
+    ? config.performerSource === "AUTO_RECENT_OR_RANDOM"
+      ? "AUTO_RECENT_OR_RANDOM"
+      : "MANUAL"
+    : isPerformersItem
+      ? config.performerSource === "AUTO_PERFORMERS_MIX"
+        ? "AUTO_PERFORMERS_MIX"
+        : "MANUAL"
+      : "MANUAL"
   const activeFreshnessRule = normalizeFreshnessRule(config.performerFreshnessRule)
+  const activeMixCount = normalizePerformerMixCount(config.performerMixCount)
+  const activeProductSource: MegamenuProductSource = isShopItem
+    ? config.productSource === "AUTO_IN_STOCK_RANDOM"
+      ? "AUTO_IN_STOCK_RANDOM"
+      : "MANUAL"
+    : "MANUAL"
+  const activeProductAutoCount = normalizeProductAutoCount(config.productAutoCount)
   const selectedRuleMeta =
     FRESHNESS_RULE_OPTIONS.find((opt) => opt.value === activeFreshnessRule) ||
     FRESHNESS_RULE_OPTIONS[0]
@@ -225,6 +276,34 @@ export function MegamenuEditor({
     activeFreshnessRule,
   ])
 
+  const mixPreview = React.useMemo(() => {
+    if (!isPerformersItem || activePerformerSource !== "AUTO_PERFORMERS_MIX") {
+      return null
+    }
+    const scheduledCount = performers.filter((p) => Boolean(p.comingSoon)).length
+    const newCount = performers.filter((p) => !p.comingSoon && Boolean(p.isNew)).length
+    const publishedCount = performers.filter((p) => !p.comingSoon && !p.isNew).length
+    return {
+      scheduledCount,
+      newCount,
+      publishedCount,
+      total: scheduledCount + newCount + publishedCount,
+    }
+  }, [isPerformersItem, activePerformerSource, performers])
+
+  const shopPreview = React.useMemo(() => {
+    if (!isShopItem || activeProductSource !== "AUTO_IN_STOCK_RANDOM") {
+      return null
+    }
+    const inStockCount = products.filter((p) => p.inStock !== false).length
+    const outOfStockCount = Math.max(0, products.length - inStockCount)
+    return {
+      inStockCount,
+      outOfStockCount,
+      totalActive: products.length,
+    }
+  }, [isShopItem, activeProductSource, products])
+
   const handleSave = async () => {
     setIsSubmitting(true)
     try {
@@ -232,6 +311,9 @@ export function MegamenuEditor({
         ...config,
         performerSource: activePerformerSource,
         performerFreshnessRule: activeFreshnessRule,
+        performerMixCount: activeMixCount,
+        productSource: activeProductSource,
+        productAutoCount: activeProductAutoCount,
       })
       toast.success("Megamenu guardado correctamente")
       onOpenChange(false)
@@ -393,7 +475,97 @@ export function MegamenuEditor({
               </div>
             )}
 
-            {(!isVideosItem || activePerformerSource === "MANUAL") && (
+            {isPerformersItem && (
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <Label>Modo de actrices destacadas</Label>
+                  <Select
+                    value={activePerformerSource}
+                    onValueChange={(value) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        performerSource: value as MegamenuPerformerSource,
+                      }))
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="AUTO_PERFORMERS_MIX">
+                        Automático (mezcla rotativa en cada apertura)
+                      </SelectItem>
+                      <SelectItem value="MANUAL">Selección manual</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    {activePerformerSource === "AUTO_PERFORMERS_MIX"
+                      ? "Cada vez que se abre el menú muestra actrices distintas combinando programadas (Coming Soon) y publicadas; si no hay programadas, combina actrices con etiqueta NEW y publicadas."
+                      : "Elige manualmente las actrices concretas que aparecerán en el megamenu."}
+                  </p>
+                </div>
+
+                {activePerformerSource === "AUTO_PERFORMERS_MIX" && (
+                  <>
+                    <div className="space-y-2">
+                      <Label>Actrices en el carrusel</Label>
+                      <Select
+                        value={String(activeMixCount)}
+                        onValueChange={(value) =>
+                          setConfig((prev) => ({
+                            ...prev,
+                            performerMixCount: normalizePerformerMixCount(Number(value)),
+                          }))
+                        }
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="0">Todas las actrices (carrusel infinito completo)</SelectItem>
+                          <SelectItem value="3">3 actrices (sin flechas)</SelectItem>
+                          <SelectItem value="4">4 actrices (bucle infinito)</SelectItem>
+                          <SelectItem value="6">6 actrices (bucle infinito)</SelectItem>
+                          <SelectItem value="9">9 actrices (bucle infinito)</SelectItem>
+                          <SelectItem value="12">12 actrices (bucle infinito)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <p className="text-xs text-muted-foreground">
+                        Se muestran 3 tarjetas visibles a la vez con deslizamiento infinito hacia ambos lados.
+                      </p>
+                    </div>
+
+                    {mixPreview && (
+                      <div className="rounded-md border border-border bg-muted/30 p-3.5 space-y-1">
+                        <p className="text-xs font-medium text-muted-foreground">
+                          Vista previa del comportamiento actual
+                        </p>
+                        {mixPreview.total === 0 ? (
+                          <p className="text-sm text-muted-foreground">
+                            No hay actrices disponibles todavía.
+                          </p>
+                        ) : (
+                          <>
+                            <p className="text-sm text-foreground tabular-nums">
+                              {mixPreview.scheduledCount > 0
+                                ? "Mezcla activa: programadas (Coming Soon) + publicadas en cada apertura"
+                                : mixPreview.newCount > 0
+                                  ? "Sin programadas: mezcla de actrices NEW + publicadas en cada apertura"
+                                  : "Rotación aleatoria entre actrices publicadas en cada apertura"}
+                            </p>
+                            <p className="text-xs text-muted-foreground tabular-nums">
+                              {mixPreview.scheduledCount} programadas · {mixPreview.newCount} con etiqueta NEW · {mixPreview.publishedCount} publicadas
+                            </p>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
+            {activePerformerSource === "MANUAL" && (
               <>
                 <div className="space-y-2">
                   <Label>Featured Performers (max. 6)</Label>
@@ -414,20 +586,117 @@ export function MegamenuEditor({
           </TabsContent>
 
           <TabsContent value="products" className="mt-4 space-y-4">
-            <div className="space-y-2">
-              <Label>Featured Products (max. 6)</Label>
-              <p className="text-xs text-muted-foreground">
-                Select up to 6 products to show in the megamenu
-              </p>
-            </div>
-            <ProductSearch
-              products={products}
-              selectedIds={config.featuredProductIds}
-              onChange={handleProductChange}
-            />
-            <p className="text-xs text-muted-foreground">
-              {config.featuredProductIds.length}/6 selected
-            </p>
+            {isShopItem && (
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <Label>Modo de productos destacados</Label>
+                  <Select
+                    value={activeProductSource}
+                    onValueChange={(value) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        productSource: value as MegamenuProductSource,
+                      }))
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="AUTO_IN_STOCK_RANDOM">
+                        Automático (rotación entre productos disponibles en stock)
+                      </SelectItem>
+                      <SelectItem value="MANUAL">Selección manual</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    {activeProductSource === "AUTO_IN_STOCK_RANDOM"
+                      ? "Cada vez que se abre el menú muestra productos activos y con stock distintos sin repetir hasta recorrer el catálogo disponible."
+                      : "Elige manualmente los productos concretos que aparecerán en el megamenu."}
+                  </p>
+                </div>
+
+                {activeProductSource === "AUTO_IN_STOCK_RANDOM" && (
+                  <>
+                    <div className="space-y-2">
+                      <Label>Productos en el carrusel</Label>
+                      <Select
+                        value={String(activeProductAutoCount)}
+                        onValueChange={(value) =>
+                          setConfig((prev) => ({
+                            ...prev,
+                            productAutoCount: normalizeProductAutoCount(Number(value)),
+                          }))
+                        }
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="0">Todos los productos en stock (carrusel infinito completo)</SelectItem>
+                          <SelectItem value="3">3 productos (sin flechas)</SelectItem>
+                          <SelectItem value="4">4 productos (bucle infinito)</SelectItem>
+                          <SelectItem value="6">6 productos (bucle infinito)</SelectItem>
+                          <SelectItem value="9">9 productos (bucle infinito)</SelectItem>
+                          <SelectItem value="12">12 productos (bucle infinito)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <p className="text-xs text-muted-foreground">
+                        Se muestran 3 tarjetas visibles a la vez con deslizamiento infinito hacia ambos lados.
+                      </p>
+                    </div>
+
+                    {shopPreview && (
+                      <div className="rounded-md border border-border bg-muted/30 p-3.5 space-y-1">
+                        <p className="text-xs font-medium text-muted-foreground">
+                          Vista previa del comportamiento actual
+                        </p>
+                        {shopPreview.inStockCount === 0 ? (
+                          <p className="text-sm text-muted-foreground">
+                            No hay productos activos con stock disponible ahora mismo.
+                          </p>
+                        ) : (
+                          <>
+                            <p className="text-sm text-foreground tabular-nums">
+                              Rotación automática activa ·{" "}
+                              <span className="font-semibold">{shopPreview.inStockCount}</span>{" "}
+                              {shopPreview.inStockCount === 1
+                                ? "producto disponible en stock"
+                                : "productos disponibles en stock"}
+                            </p>
+                            <p className="text-xs text-muted-foreground tabular-nums">
+                              Solo productos activos con existencias
+                              {shopPreview.outOfStockCount > 0
+                                ? ` · ${shopPreview.outOfStockCount} agotados excluidos automáticamente`
+                                : ""}
+                            </p>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
+            {activeProductSource === "MANUAL" && (
+              <>
+                <div className="space-y-2">
+                  <Label>Featured Products (max. 6)</Label>
+                  <p className="text-xs text-muted-foreground">
+                    Select up to 6 products to show in the megamenu
+                  </p>
+                </div>
+                <ProductSearch
+                  products={products}
+                  selectedIds={config.featuredProductIds}
+                  onChange={handleProductChange}
+                />
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  {config.featuredProductIds.length}/6 selected
+                </p>
+              </>
+            )}
           </TabsContent>
 
           <TabsContent value="videos" className="mt-4 space-y-4">
@@ -448,24 +717,24 @@ export function MegamenuEditor({
                 </SelectContent>
               </Select>
               <p className="text-xs text-muted-foreground">
-                {config.videoSource === "MANUAL" && "Selecciona los videos específicos a mostrar"}
-                {config.videoSource === "CATEGORY" && "Se mostrarán los 4 videos más recientes de la categoría"}
-                {config.videoSource === "LATEST" && "Se mostrarán los 4 videos más recientes"}
-                {config.videoSource === "POPULAR" && "Se mostrarán los 4 videos más populares"}
+                {config.videoSource === "MANUAL" && "Selecciona hasta 8 videos específicos para el carrusel infinito"}
+                {config.videoSource === "CATEGORY" && "Se mostrarán los 12 videos más recientes de la categoría en carrusel infinito"}
+                {config.videoSource === "LATEST" && "Se mostrarán los 12 videos más recientes en carrusel infinito"}
+                {config.videoSource === "POPULAR" && "Se mostrarán los 12 videos más populares en carrusel infinito"}
               </p>
             </div>
 
             {config.videoSource === "MANUAL" && (
               <div className="space-y-2">
-                <Label>Videos seleccionados (máx. 4)</Label>
+                <Label>Videos seleccionados (máx. 8)</Label>
                 <VideoSelector
-                  value={config.videoIds.slice(0, 4)}
-                  onChange={(ids) => setConfig((prev) => ({ ...prev, videoIds: ids.slice(0, 4) }))}
+                  value={config.videoIds.slice(0, 8)}
+                  onChange={(ids) => setConfig((prev) => ({ ...prev, videoIds: ids.slice(0, 8) }))}
                   placeholder="Buscar videos..."
                 />
-                {config.videoIds.length >= 4 && (
+                {config.videoIds.length >= 8 && (
                   <p className="text-xs text-amber-500">
-                    Has alcanzado el máximo de 4 videos
+                    Has alcanzado el máximo de 8 videos
                   </p>
                 )}
               </div>

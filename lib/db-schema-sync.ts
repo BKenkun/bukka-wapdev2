@@ -134,9 +134,19 @@ const SCHEMA_SYNC_STATEMENTS: string[] = [
   `CREATE UNIQUE INDEX IF NOT EXISTS "EmailPreference_email_key" ON "EmailPreference"("email")`,
   `CREATE INDEX IF NOT EXISTS "EmailPreference_unsubscribedAllAt_idx" ON "EmailPreference"("unsubscribedAllAt")`,
 
-  // MegamenuConfig smart performer rotation columns (Videos megamenu)
+  // MegamenuConfig smart performer rotation columns (Video & Performers megamenus)
   `ALTER TABLE "MegamenuConfig" ADD COLUMN IF NOT EXISTS "performerSource" TEXT NOT NULL DEFAULT 'MANUAL'`,
   `ALTER TABLE "MegamenuConfig" ADD COLUMN IF NOT EXISTS "performerFreshnessRule" TEXT NOT NULL DEFAULT 'DAYS_3'`,
+  `ALTER TABLE "MegamenuConfig" ADD COLUMN IF NOT EXISTS "performerMixCount" INTEGER NOT NULL DEFAULT 0`,
+  // Ensure Categories or unrelated items that share /videos URL remain MANUAL
+  `UPDATE "MegamenuConfig" mc
+   SET "performerSource" = 'MANUAL',
+       "updatedAt" = CURRENT_TIMESTAMP
+   FROM "MenuItem" mi
+   WHERE mc."menuItemId" = mi.id
+     AND mc."performerSource" = 'AUTO_RECENT_OR_RANDOM'
+     AND LOWER(TRIM(COALESCE(mi.label, ''))) NOT IN ('video', 'videos', 'vídeo', 'vídeos')`,
+  // Enable 3-day recent-or-random spotlight on Video megamenu
   `UPDATE "MegamenuConfig" mc
    SET "performerSource" = 'AUTO_RECENT_OR_RANDOM',
        "performerFreshnessRule" = 'DAYS_3',
@@ -144,10 +154,34 @@ const SCHEMA_SYNC_STATEMENTS: string[] = [
    FROM "MenuItem" mi
    WHERE mc."menuItemId" = mi.id
      AND mc."performerSource" = 'MANUAL'
+     AND LOWER(TRIM(COALESCE(mi.label, ''))) IN ('video', 'videos', 'vídeo', 'vídeos')`,
+  // Enable rotating smart mix (Coming Soon + NEW + published) across full catalog on Performers megamenu
+  `UPDATE "MegamenuConfig" mc
+   SET "performerSource" = 'AUTO_PERFORMERS_MIX',
+       "performerMixCount" = 0,
+       "updatedAt" = CURRENT_TIMESTAMP
+   FROM "MenuItem" mi
+   WHERE mc."menuItemId" = mi.id
+     AND mc."performerSource" = 'MANUAL'
      AND (
-       LOWER(TRIM(COALESCE(mi.url, ''))) IN ('/videos', '/video')
-       OR LOWER(TRIM(COALESCE(mi.label, ''))) LIKE 'video%'
-       OR LOWER(TRIM(COALESCE(mi.label, ''))) LIKE 'vídeo%'
+       LOWER(TRIM(COALESCE(mi.label, ''))) IN ('performer', 'performers', 'model', 'models', 'modelo', 'modelos', 'actriz', 'actrices')
+       OR LOWER(TRIM(COALESCE(mi.url, ''))) IN ('/performers', '/modelos', '/actrices')
+     )`,
+
+  // MegamenuConfig automatic rotating in-stock products columns (Shop megamenu)
+  `ALTER TABLE "MegamenuConfig" ADD COLUMN IF NOT EXISTS "productSource" TEXT NOT NULL DEFAULT 'MANUAL'`,
+  `ALTER TABLE "MegamenuConfig" ADD COLUMN IF NOT EXISTS "productAutoCount" INTEGER NOT NULL DEFAULT 0`,
+  // Enable rotating in-stock products across full catalog on Shop megamenu by default
+  `UPDATE "MegamenuConfig" mc
+   SET "productSource" = 'AUTO_IN_STOCK_RANDOM',
+       "productAutoCount" = 0,
+       "updatedAt" = CURRENT_TIMESTAMP
+   FROM "MenuItem" mi
+   WHERE mc."menuItemId" = mi.id
+     AND mc."productSource" = 'MANUAL'
+     AND (
+       LOWER(TRIM(COALESCE(mi.label, ''))) IN ('shop', 'shop live', 'tienda', 'store', 'merch')
+       OR LOWER(TRIM(COALESCE(mi.url, ''))) IN ('/shop', '/tienda')
      )`,
 ]
 
@@ -181,7 +215,11 @@ async function isSchemaAlreadySynced(): Promise<boolean> {
         )
         AND EXISTS (
           SELECT 1 FROM information_schema.columns
-          WHERE table_schema = 'public' AND table_name = 'MegamenuConfig' AND column_name = 'performerFreshnessRule'
+          WHERE table_schema = 'public' AND table_name = 'MegamenuConfig' AND column_name = 'performerMixCount'
+        )
+        AND EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'MegamenuConfig' AND column_name = 'productAutoCount'
         )
       ) AS ok
     `)

@@ -10,7 +10,10 @@ export interface MegamenuLink {
   openInNewTab: boolean
 }
 
-export type MegamenuPerformerSource = "MANUAL" | "AUTO_RECENT_OR_RANDOM"
+export type MegamenuPerformerSource =
+  | "MANUAL"
+  | "AUTO_RECENT_OR_RANDOM"
+  | "AUTO_PERFORMERS_MIX"
 
 export type MegamenuPerformerFreshnessRule =
   | "DAYS_3"
@@ -20,7 +23,18 @@ export type MegamenuPerformerFreshnessRule =
   | "LATEST_VIDEO_3D"
   | "ALWAYS_RANDOM"
 
-export type MegamenuPerformerMode = "manual" | "pinned" | "random"
+export type MegamenuPerformerMode = "manual" | "pinned" | "random" | "mix"
+
+export type MegamenuProductSource = "MANUAL" | "AUTO_IN_STOCK_RANDOM"
+
+export type MegamenuProductMode = "manual" | "random"
+
+export interface MegamenuPerformerMixBuckets {
+  scheduled: MegamenuPerformer[]
+  newPublished: MegamenuPerformer[]
+  published: MegamenuPerformer[]
+  totalCount: number
+}
 
 export interface MegamenuConfigData {
   id: string
@@ -28,7 +42,10 @@ export interface MegamenuConfigData {
   featuredPerformerIds: string[]
   performerSource?: MegamenuPerformerSource
   performerFreshnessRule?: MegamenuPerformerFreshnessRule
+  performerMixCount?: number
   featuredProductIds: string[]
+  productSource?: MegamenuProductSource
+  productAutoCount?: number
   videoSource: VideoSourceType
   videoIds: string[]
   videoCategoryId: string | null
@@ -78,7 +95,11 @@ export interface MegamenuData {
   performers: MegamenuPerformer[]
   performerMode?: MegamenuPerformerMode
   performerPool?: MegamenuPerformer[]
+  performerMixBuckets?: MegamenuPerformerMixBuckets
   products: MegamenuProduct[]
+  productMode?: MegamenuProductMode
+  productPool?: MegamenuProduct[]
+  productDisplayCount?: number
   videos: MegamenuVideo[]
   links: MegamenuLinkResolved[]
   linksSectionTitle: string

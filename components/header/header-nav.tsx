@@ -2,10 +2,23 @@
 
 import { useState, useRef, useMemo } from "react"
 import Link from "next/link"
-import type { MegamenuPerformer, NavItemWithMegamenu } from "@/types/megamenu"
+import type {
+  MegamenuPerformer,
+  MegamenuPerformerMixBuckets,
+  MegamenuProduct,
+  NavItemWithMegamenu,
+} from "@/types/megamenu"
+import {
+  composePerformerMix,
+  MAX_INFINITE_CAROUSEL_ITEMS,
+  normalizeProductAutoCount,
+} from "@/lib/megamenu-performer"
 import { Megamenu } from "./megamenu"
 
-function shufflePerformers(pool: MegamenuPerformer[], avoidFirstId?: string | null): MegamenuPerformer[] {
+function shuffleItems<T extends { id: string }>(
+  pool: T[],
+  avoidFirstIds?: Set<string> | null
+): T[] {
   const copy = [...pool]
   for (let i = copy.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1))
@@ -13,29 +26,50 @@ function shufflePerformers(pool: MegamenuPerformer[], avoidFirstId?: string | nu
     copy[i] = copy[j]
     copy[j] = tmp
   }
-  if (avoidFirstId && copy.length > 1 && copy[0].id === avoidFirstId) {
-    const swapIdx = 1 + Math.floor(Math.random() * (copy.length - 1))
-    const tmp = copy[0]
-    copy[0] = copy[swapIdx]
-    copy[swapIdx] = tmp
+  if (avoidFirstIds && avoidFirstIds.size > 0 && copy.length > 1) {
+    // Partition fresh (not recently visible) items ahead of recently visible ones while preserving random order within each group
+    const fresh: T[] = []
+    const recent: T[] = []
+    for (const item of copy) {
+      if (avoidFirstIds.has(item.id)) {
+        recent.push(item)
+      } else {
+        fresh.push(item)
+      }
+    }
+    if (fresh.length > 0) {
+      return [...fresh, ...recent]
+    }
   }
   return copy
 }
 
-function getStoredLastPerformerId(menuKey: string): string | null {
+function getStoredLastIds(storagePrefix: string, menuKey: string): string[] {
   try {
-    return window.sessionStorage.getItem(`bukka:megamenu:last-performer:${menuKey}`)
+    const raw = window.sessionStorage.getItem(`${storagePrefix}:${menuKey}`)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : []
   } catch {
-    return null
+    return []
   }
 }
 
-function setStoredLastPerformerId(menuKey: string, performerId: string): void {
+function setStoredLastIds(storagePrefix: string, menuKey: string, ids: string[]): void {
   try {
-    window.sessionStorage.setItem(`bukka:megamenu:last-performer:${menuKey}`, performerId)
+    window.sessionStorage.setItem(`${storagePrefix}:${menuKey}`, JSON.stringify(ids))
   } catch {
     // Ignore storage failures in restricted browsing modes
   }
+}
+
+const LAST_PERFORMERS_STORAGE_PREFIX = "bukka:megamenu:last-performers"
+const LAST_PRODUCTS_STORAGE_PREFIX = "bukka:megamenu:last-products"
+
+interface MixQueueState {
+  scheduled: MegamenuPerformer[]
+  newPublished: MegamenuPerformer[]
+  published: MegamenuPerformer[]
 }
 
 interface NavLinkProps {
@@ -71,10 +105,18 @@ function NavLink({ href, children, openInNewTab, highlight, highlightColor }: Na
 
 export function HeaderNav({ links }: HeaderNavProps) {
   const [openMegamenu, setOpenMegamenu] = useState<string | null>(null)
-  const [selectedPerformerByKey, setSelectedPerformerByKey] = useState<Record<string, MegamenuPerformer>>({})
+  const [selectedPerformersByKey, setSelectedPerformersByKey] = useState<
+    Record<string, MegamenuPerformer[]>
+  >({})
+  const [selectedProductsByKey, setSelectedProductsByKey] = useState<
+    Record<string, MegamenuProduct[]>
+  >({})
   const timeoutRef = useRef<NodeJS.Timeout | null>(null)
   const shuffleQueuesRef = useRef<Record<string, MegamenuPerformer[]>>({})
-  const lastShownIdRef = useRef<Record<string, string | null>>({})
+  const mixQueuesRef = useRef<Record<string, MixQueueState>>({})
+  const lastShownIdsRef = useRef<Record<string, string[]>>({})
+  const productQueuesRef = useRef<Record<string, MegamenuProduct[]>>({})
+  const lastShownProductIdsRef = useRef<Record<string, string[]>>({})
 
   const megamenuLink = openMegamenu
     ? links.find((link, index) => (link.id || String(index)) === openMegamenu)
@@ -83,24 +125,116 @@ export function HeaderNav({ links }: HeaderNavProps) {
   const pickNextRandomPerformer = (key: string, pool: MegamenuPerformer[]) => {
     if (pool.length === 0) return
     if (pool.length === 1) {
-      lastShownIdRef.current[key] = pool[0].id
-      setStoredLastPerformerId(key, pool[0].id)
-      setSelectedPerformerByKey((prev) => ({ ...prev, [key]: pool[0] }))
+      lastShownIdsRef.current[key] = [pool[0].id]
+      setStoredLastIds(LAST_PERFORMERS_STORAGE_PREFIX, key, [pool[0].id])
+      setSelectedPerformersByKey((prev) => ({ ...prev, [key]: [pool[0]] }))
       return
     }
 
     const poolIds = new Set(pool.map((p) => p.id))
     const existingQueue = (shuffleQueuesRef.current[key] || []).filter((p) => poolIds.has(p.id))
-    const lastId = lastShownIdRef.current[key] ?? getStoredLastPerformerId(key)
+    const lastIds = new Set(
+      lastShownIdsRef.current[key] ?? getStoredLastIds(LAST_PERFORMERS_STORAGE_PREFIX, key)
+    )
 
     const queue =
-      existingQueue.length > 0 ? existingQueue : shufflePerformers(pool, lastId)
+      existingQueue.length > 0 ? existingQueue : shuffleItems(pool, lastIds)
 
     const next = queue.shift()!
     shuffleQueuesRef.current[key] = queue
-    lastShownIdRef.current[key] = next.id
-    setStoredLastPerformerId(key, next.id)
-    setSelectedPerformerByKey((prev) => ({ ...prev, [key]: next }))
+    lastShownIdsRef.current[key] = [next.id]
+    setStoredLastIds(LAST_PERFORMERS_STORAGE_PREFIX, key, [next.id])
+    setSelectedPerformersByKey((prev) => ({ ...prev, [key]: [next] }))
+  }
+
+  const pickNextMixPerformers = (key: string, buckets: MegamenuPerformerMixBuckets) => {
+    const avoidIds = new Set(
+      lastShownIdsRef.current[key] ?? getStoredLastIds(LAST_PERFORMERS_STORAGE_PREFIX, key)
+    )
+
+    const currentQueues: MixQueueState = mixQueuesRef.current[key] || {
+      scheduled: [],
+      newPublished: [],
+      published: [],
+    }
+
+    const takeFromBucket = (
+      bucketName: "scheduled" | "newPublished" | "published"
+    ): MegamenuPerformer | undefined => {
+      const source = buckets[bucketName]
+      if (source.length === 0) return undefined
+      const validIds = new Set(source.map((p) => p.id))
+      let queue = currentQueues[bucketName].filter((p) => validIds.has(p.id))
+      if (queue.length === 0) {
+        queue = shuffleItems(source, avoidIds)
+      }
+      const next = queue.shift()
+      currentQueues[bucketName] = queue
+      return next
+    }
+
+    const nextList = composePerformerMix(buckets, {
+      scheduled: () => takeFromBucket("scheduled"),
+      newPublished: () => takeFromBucket("newPublished"),
+      published: () => takeFromBucket("published"),
+    })
+
+    mixQueuesRef.current[key] = currentQueues
+    // Remember the 3 immediately visible cards so the next open prioritizes different actresses
+    const visibleIds = nextList.slice(0, 3).map((p) => p.id)
+    lastShownIdsRef.current[key] = visibleIds
+    setStoredLastIds(LAST_PERFORMERS_STORAGE_PREFIX, key, visibleIds)
+    setSelectedPerformersByKey((prev) => ({ ...prev, [key]: nextList }))
+  }
+
+  const pickNextRandomProducts = (
+    key: string,
+    pool: MegamenuProduct[],
+    displayCount?: number
+  ) => {
+    if (pool.length === 0) return
+    const normalizedCount = normalizeProductAutoCount(displayCount)
+    const targetCount =
+      normalizedCount === 0
+        ? Math.min(pool.length, MAX_INFINITE_CAROUSEL_ITEMS)
+        : Math.min(normalizedCount, pool.length)
+    const poolIds = new Set(pool.map((p) => p.id))
+    let queue = (productQueuesRef.current[key] || []).filter((p) => poolIds.has(p.id))
+
+    const avoidIds = new Set(
+      lastShownProductIdsRef.current[key] ??
+        getStoredLastIds(LAST_PRODUCTS_STORAGE_PREFIX, key)
+    )
+
+    const picked: MegamenuProduct[] = []
+    const pickedIds = new Set<string>()
+
+    if (targetCount >= pool.length) {
+      // Full-catalog infinite carousel: shuffle the entire pool while pushing recently visible cards behind fresh ones
+      const shuffled = shuffleItems(pool, avoidIds)
+      picked.push(...shuffled.slice(0, targetCount))
+      productQueuesRef.current[key] = []
+    } else {
+      while (picked.length < targetCount) {
+        if (queue.length === 0) {
+          // When refilling the shuffle bag, keep items already picked in this batch and recently visible cards at the back
+          const refillAvoid = new Set<string>([...avoidIds, ...pickedIds])
+          queue = shuffleItems(pool, refillAvoid)
+        }
+        const candidate = queue.shift()
+        if (!candidate) break
+        if (!pickedIds.has(candidate.id)) {
+          pickedIds.add(candidate.id)
+          picked.push(candidate)
+        }
+      }
+      productQueuesRef.current[key] = queue
+    }
+
+    const visibleIds = picked.slice(0, 3).map((p) => p.id)
+    lastShownProductIdsRef.current[key] = visibleIds
+    setStoredLastIds(LAST_PRODUCTS_STORAGE_PREFIX, key, visibleIds)
+    setSelectedProductsByKey((prev) => ({ ...prev, [key]: picked }))
   }
 
   const handleMouseEnter = (key: string) => {
@@ -114,12 +248,26 @@ export function HeaderNav({ links }: HeaderNavProps) {
 
     if (isFreshOpen) {
       const targetLink = links.find((link, index) => (link.id || String(index)) === key)
+      const megamenu = targetLink?.megamenu
       if (
-        targetLink?.megamenu?.performerMode === "random" &&
-        targetLink.megamenu.performerPool &&
-        targetLink.megamenu.performerPool.length > 0
+        megamenu?.performerMode === "random" &&
+        megamenu.performerPool &&
+        megamenu.performerPool.length > 0
       ) {
-        pickNextRandomPerformer(key, targetLink.megamenu.performerPool)
+        pickNextRandomPerformer(key, megamenu.performerPool)
+      } else if (
+        megamenu?.performerMode === "mix" &&
+        megamenu.performerMixBuckets
+      ) {
+        pickNextMixPerformers(key, megamenu.performerMixBuckets)
+      }
+
+      if (
+        megamenu?.productMode === "random" &&
+        megamenu.productPool &&
+        megamenu.productPool.length > 0
+      ) {
+        pickNextRandomProducts(key, megamenu.productPool, megamenu.productDisplayCount)
       }
     }
   }
@@ -140,17 +288,30 @@ export function HeaderNav({ links }: HeaderNavProps) {
   const activeMegamenuData = useMemo(() => {
     if (!openMegamenu || !megamenuLink?.megamenu) return null
     const base = megamenuLink.megamenu
-    if (base.performerMode === "random") {
-      const picked = selectedPerformerByKey[openMegamenu]
-      if (picked) {
-        return {
-          ...base,
-          performers: [picked],
+    let nextData = base
+
+    if (base.performerMode === "random" || base.performerMode === "mix") {
+      const picked = selectedPerformersByKey[openMegamenu]
+      if (picked && picked.length > 0) {
+        nextData = {
+          ...nextData,
+          performers: picked,
         }
       }
     }
-    return base
-  }, [openMegamenu, megamenuLink, selectedPerformerByKey])
+
+    if (base.productMode === "random") {
+      const pickedProducts = selectedProductsByKey[openMegamenu]
+      if (pickedProducts && pickedProducts.length > 0) {
+        nextData = {
+          ...nextData,
+          products: pickedProducts,
+        }
+      }
+    }
+
+    return nextData
+  }, [openMegamenu, megamenuLink, selectedPerformersByKey, selectedProductsByKey])
 
   return (
     <>
@@ -205,7 +366,7 @@ export function HeaderNav({ links }: HeaderNavProps) {
       </nav>
 
       {/* Megamenu dropdown - centered, compact */}
-      {activeMegamenuData && (
+      {activeMegamenuData && openMegamenu && (
         <div
           className="fixed left-0 right-0 top-[72px] z-50 flex justify-center"
           onMouseEnter={handleMegamenuEnter}
@@ -219,7 +380,7 @@ export function HeaderNav({ links }: HeaderNavProps) {
             }}
           >
             <div className="max-w-[1400px] mx-auto">
-              <Megamenu data={activeMegamenuData} />
+              <Megamenu key={openMegamenu} data={activeMegamenuData} />
             </div>
           </div>
         </div>
