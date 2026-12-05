@@ -1,7 +1,23 @@
 import { prisma } from "@/lib/prisma"
+import { ensureDbSchemaSynced } from "@/lib/db-schema-sync"
 import { releaseDuePerformers } from "@/lib/performer-release"
 import { isPerformerNew, isPerformerScheduled } from "@/lib/performer-status"
-import type { NavItemWithMegamenu, MegamenuData, MegamenuPerformer, MegamenuProduct, MegamenuVideo, MegamenuLinkResolved, MegamenuLink } from "@/types/megamenu"
+import {
+  isVideosMegamenuItem,
+  normalizeFreshnessRule,
+  normalizePerformerSource,
+  resolveAutoMegamenuPerformer,
+} from "@/lib/megamenu-performer"
+import type {
+  NavItemWithMegamenu,
+  MegamenuData,
+  MegamenuPerformer,
+  MegamenuPerformerMode,
+  MegamenuProduct,
+  MegamenuVideo,
+  MegamenuLinkResolved,
+  MegamenuLink,
+} from "@/types/megamenu"
 
 interface GetHeaderMenuOptions {
   userTierLevel: number | null
@@ -18,6 +34,7 @@ const DEFAULT_NAV_LINKS: NavItemWithMegamenu[] = [
 
 export async function getHeaderMenu({ userTierLevel }: GetHeaderMenuOptions): Promise<NavItemWithMegamenu[]> {
   try {
+    await ensureDbSchemaSynced()
     await releaseDuePerformers()
     const menu = await prisma.menu.findUnique({
       where: { slug: "header-main" },
@@ -62,7 +79,10 @@ export async function getHeaderMenu({ userTierLevel }: GetHeaderMenuOptions): Pr
         // If item has megamenu, hydrate the data
         let megamenu: MegamenuData | null = null
         if (item.hasMegamenu && item.megamenuConfig) {
-          megamenu = await hydrateMegamenuData(item.megamenuConfig)
+          megamenu = await hydrateMegamenuData(item.megamenuConfig, {
+            label: item.label,
+            url,
+          })
         }
 
         return {
@@ -85,64 +105,184 @@ export async function getHeaderMenu({ userTierLevel }: GetHeaderMenuOptions): Pr
   }
 }
 
-async function hydrateMegamenuData(config: {
-  featuredPerformerIds: string[]
-  featuredProductIds: string[]
-  videoSource: string
-  videoIds: string[]
-  videoCategoryId: string | null
-  links: unknown
-  linksSectionTitle: string
-}): Promise<MegamenuData> {
+async function hydrateMegamenuData(
+  config: {
+    featuredPerformerIds: string[]
+    performerSource?: string | null
+    performerFreshnessRule?: string | null
+    featuredProductIds: string[]
+    videoSource: string
+    videoIds: string[]
+    videoCategoryId: string | null
+    links: unknown
+    linksSectionTitle: string
+  },
+  menuItemContext: { label: string; url: string }
+): Promise<MegamenuData> {
   const nowMs = Date.now()
-  // Fetch performers with their video count and total views
-  const performers = config.featuredPerformerIds.length > 0
-    ? await prisma.performer.findMany({
-        where: { id: { in: config.featuredPerformerIds } },
-        select: {
-          id: true,
-          slug: true,
-          name: true,
-          profileImage: true,
-          verified: true,
-          comingSoon: true,
-          comingSoonDate: true,
-          releasedAt: true,
-          VideoPerformer: {
-            select: {
-              video: {
-                select: {
-                  viewCount: true,
-                },
+  const performerSource = normalizePerformerSource(config.performerSource)
+  const freshnessRule = normalizeFreshnessRule(config.performerFreshnessRule)
+  const useAutoPerformer =
+    isVideosMegamenuItem(menuItemContext) && performerSource === "AUTO_RECENT_OR_RANDOM"
+
+  let sortedPerformers: MegamenuPerformer[] = []
+  let performerMode: MegamenuPerformerMode = "manual"
+  let performerPool: MegamenuPerformer[] | undefined
+
+  if (useAutoPerformer) {
+    // Only published performers (never Coming Soon) enter the automatic spotlight or random pool
+    const allPublishedCandidates = await prisma.performer.findMany({
+      where: { comingSoon: false },
+      select: {
+        id: true,
+        slug: true,
+        name: true,
+        profileImage: true,
+        verified: true,
+        comingSoon: true,
+        comingSoonDate: true,
+        releasedAt: true,
+        VideoPerformer: {
+          select: {
+            video: {
+              select: {
+                viewCount: true,
               },
             },
           },
-          _count: {
-            select: { VideoPerformer: true },
+        },
+        _count: {
+          select: { VideoPerformer: true },
+        },
+      },
+      orderBy: { name: "asc" },
+    })
+
+    const publishedPerformers: MegamenuPerformer[] = allPublishedCandidates
+      .filter((p) => !isPerformerScheduled(p, nowMs))
+      .map((p) => ({
+        id: p.id,
+        slug: p.slug,
+        name: p.name,
+        profileImage: p.profileImage,
+        verified: p.verified,
+        videoCount: p._count.VideoPerformer,
+        totalViews: p.VideoPerformer.reduce((sum, vp) => sum + vp.video.viewCount, 0),
+        comingSoon: false,
+        comingSoonDate: p.comingSoonDate?.toISOString() ?? null,
+        releasedAt: p.releasedAt?.toISOString() ?? null,
+        isNew: isPerformerNew(p, nowMs),
+      }))
+
+    let hasUpcomingScheduledPerformer = false
+    if (freshnessRule === "UNTIL_NEXT_SCHEDULED") {
+      const scheduledCount = await prisma.performer.count({
+        where: {
+          comingSoon: true,
+          OR: [{ comingSoonDate: null }, { comingSoonDate: { gt: new Date(nowMs) } }],
+        },
+      })
+      hasUpcomingScheduledPerformer = scheduledCount > 0
+    }
+
+    let latestRecentVideoPerformerId: string | null = null
+    if (freshnessRule === "LATEST_VIDEO_3D") {
+      const threeDaysAgo = new Date(nowMs - 3 * 24 * 60 * 60 * 1000)
+      const latestVideo = await prisma.video.findFirst({
+        where: {
+          status: "PUBLISHED",
+          releaseDate: { gte: threeDaysAgo, lte: new Date(nowMs) },
+          performers: {
+            some: {
+              performer: { comingSoon: false },
+            },
+          },
+        },
+        orderBy: [{ releaseDate: "desc" }, { publishedAt: { sort: "desc", nulls: "last" } }],
+        select: {
+          performers: {
+            select: {
+              performerId: true,
+              performer: { select: { comingSoon: true, comingSoonDate: true } },
+            },
           },
         },
       })
-    : []
 
-  // Transform performers with videoCount and totalViews
-  const transformedPerformers: MegamenuPerformer[] = performers.map(p => ({
-    id: p.id,
-    slug: p.slug,
-    name: p.name,
-    profileImage: p.profileImage,
-    verified: p.verified,
-    videoCount: p._count.VideoPerformer,
-    totalViews: p.VideoPerformer.reduce((sum, vp) => sum + vp.video.viewCount, 0),
-    comingSoon: isPerformerScheduled(p, nowMs),
-    comingSoonDate: p.comingSoonDate?.toISOString() ?? null,
-    releasedAt: p.releasedAt?.toISOString() ?? null,
-    isNew: isPerformerNew(p, nowMs),
-  }))
+      const eligibleVideoPerformer = latestVideo?.performers.find(
+        (vp) => !isPerformerScheduled(vp.performer, nowMs)
+      )
+      latestRecentVideoPerformerId = eligibleVideoPerformer?.performerId ?? null
+    }
 
-  // Sort performers by the order in featuredPerformerIds
-  const sortedPerformers = config.featuredPerformerIds
-    .map(id => transformedPerformers.find(p => p.id === id))
-    .filter((p): p is MegamenuPerformer => p !== undefined)
+    const resolution = resolveAutoMegamenuPerformer({
+      publishedPerformers,
+      hasUpcomingScheduledPerformer,
+      latestRecentVideoPerformerId,
+      rule: freshnessRule,
+      nowMs,
+    })
+
+    performerMode = resolution.mode
+    if (resolution.mode === "pinned" && resolution.pinnedPerformer) {
+      sortedPerformers = [resolution.pinnedPerformer]
+      performerPool = []
+    } else if (resolution.pool.length > 0) {
+      sortedPerformers = [resolution.pool[0]]
+      performerPool = resolution.pool
+    } else {
+      sortedPerformers = []
+      performerPool = []
+    }
+  } else {
+    // Manual performer selection (default for all other megamenus, or if admin switched Videos to Manual)
+    const performers =
+      config.featuredPerformerIds.length > 0
+        ? await prisma.performer.findMany({
+            where: { id: { in: config.featuredPerformerIds } },
+            select: {
+              id: true,
+              slug: true,
+              name: true,
+              profileImage: true,
+              verified: true,
+              comingSoon: true,
+              comingSoonDate: true,
+              releasedAt: true,
+              VideoPerformer: {
+                select: {
+                  video: {
+                    select: {
+                      viewCount: true,
+                    },
+                  },
+                },
+              },
+              _count: {
+                select: { VideoPerformer: true },
+              },
+            },
+          })
+        : []
+
+    const transformedPerformers: MegamenuPerformer[] = performers.map((p) => ({
+      id: p.id,
+      slug: p.slug,
+      name: p.name,
+      profileImage: p.profileImage,
+      verified: p.verified,
+      videoCount: p._count.VideoPerformer,
+      totalViews: p.VideoPerformer.reduce((sum, vp) => sum + vp.video.viewCount, 0),
+      comingSoon: isPerformerScheduled(p, nowMs),
+      comingSoonDate: p.comingSoonDate?.toISOString() ?? null,
+      releasedAt: p.releasedAt?.toISOString() ?? null,
+      isNew: isPerformerNew(p, nowMs),
+    }))
+
+    sortedPerformers = config.featuredPerformerIds
+      .map((id) => transformedPerformers.find((p) => p.id === id))
+      .filter((p): p is MegamenuPerformer => p !== undefined)
+  }
 
   // Fetch videos based on source type
   let videos: MegamenuVideo[] = []
@@ -288,6 +428,8 @@ async function hydrateMegamenuData(config: {
 
   return {
     performers: sortedPerformers,
+    performerMode,
+    performerPool,
     products: sortedProducts,
     videos,
     links,

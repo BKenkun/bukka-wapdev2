@@ -1,9 +1,42 @@
 "use client"
 
-import { useState, useRef } from "react"
+import { useState, useRef, useMemo } from "react"
 import Link from "next/link"
-import type { NavItemWithMegamenu } from "@/types/megamenu"
+import type { MegamenuPerformer, NavItemWithMegamenu } from "@/types/megamenu"
 import { Megamenu } from "./megamenu"
+
+function shufflePerformers(pool: MegamenuPerformer[], avoidFirstId?: string | null): MegamenuPerformer[] {
+  const copy = [...pool]
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    const tmp = copy[i]
+    copy[i] = copy[j]
+    copy[j] = tmp
+  }
+  if (avoidFirstId && copy.length > 1 && copy[0].id === avoidFirstId) {
+    const swapIdx = 1 + Math.floor(Math.random() * (copy.length - 1))
+    const tmp = copy[0]
+    copy[0] = copy[swapIdx]
+    copy[swapIdx] = tmp
+  }
+  return copy
+}
+
+function getStoredLastPerformerId(menuKey: string): string | null {
+  try {
+    return window.sessionStorage.getItem(`bukka:megamenu:last-performer:${menuKey}`)
+  } catch {
+    return null
+  }
+}
+
+function setStoredLastPerformerId(menuKey: string, performerId: string): void {
+  try {
+    window.sessionStorage.setItem(`bukka:megamenu:last-performer:${menuKey}`, performerId)
+  } catch {
+    // Ignore storage failures in restricted browsing modes
+  }
+}
 
 interface NavLinkProps {
   href: string
@@ -38,18 +71,57 @@ function NavLink({ href, children, openInNewTab, highlight, highlightColor }: Na
 
 export function HeaderNav({ links }: HeaderNavProps) {
   const [openMegamenu, setOpenMegamenu] = useState<string | null>(null)
+  const [selectedPerformerByKey, setSelectedPerformerByKey] = useState<Record<string, MegamenuPerformer>>({})
   const timeoutRef = useRef<NodeJS.Timeout | null>(null)
+  const shuffleQueuesRef = useRef<Record<string, MegamenuPerformer[]>>({})
+  const lastShownIdRef = useRef<Record<string, string | null>>({})
 
   const megamenuLink = openMegamenu
     ? links.find((link, index) => (link.id || String(index)) === openMegamenu)
     : null
+
+  const pickNextRandomPerformer = (key: string, pool: MegamenuPerformer[]) => {
+    if (pool.length === 0) return
+    if (pool.length === 1) {
+      lastShownIdRef.current[key] = pool[0].id
+      setStoredLastPerformerId(key, pool[0].id)
+      setSelectedPerformerByKey((prev) => ({ ...prev, [key]: pool[0] }))
+      return
+    }
+
+    const poolIds = new Set(pool.map((p) => p.id))
+    const existingQueue = (shuffleQueuesRef.current[key] || []).filter((p) => poolIds.has(p.id))
+    const lastId = lastShownIdRef.current[key] ?? getStoredLastPerformerId(key)
+
+    const queue =
+      existingQueue.length > 0 ? existingQueue : shufflePerformers(pool, lastId)
+
+    const next = queue.shift()!
+    shuffleQueuesRef.current[key] = queue
+    lastShownIdRef.current[key] = next.id
+    setStoredLastPerformerId(key, next.id)
+    setSelectedPerformerByKey((prev) => ({ ...prev, [key]: next }))
+  }
 
   const handleMouseEnter = (key: string) => {
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current)
       timeoutRef.current = null
     }
+
+    const isFreshOpen = openMegamenu !== key
     setOpenMegamenu(key)
+
+    if (isFreshOpen) {
+      const targetLink = links.find((link, index) => (link.id || String(index)) === key)
+      if (
+        targetLink?.megamenu?.performerMode === "random" &&
+        targetLink.megamenu.performerPool &&
+        targetLink.megamenu.performerPool.length > 0
+      ) {
+        pickNextRandomPerformer(key, targetLink.megamenu.performerPool)
+      }
+    }
   }
 
   const handleMouseLeave = () => {
@@ -64,6 +136,21 @@ export function HeaderNav({ links }: HeaderNavProps) {
       timeoutRef.current = null
     }
   }
+
+  const activeMegamenuData = useMemo(() => {
+    if (!openMegamenu || !megamenuLink?.megamenu) return null
+    const base = megamenuLink.megamenu
+    if (base.performerMode === "random") {
+      const picked = selectedPerformerByKey[openMegamenu]
+      if (picked) {
+        return {
+          ...base,
+          performers: [picked],
+        }
+      }
+    }
+    return base
+  }, [openMegamenu, megamenuLink, selectedPerformerByKey])
 
   return (
     <>
@@ -118,7 +205,7 @@ export function HeaderNav({ links }: HeaderNavProps) {
       </nav>
 
       {/* Megamenu dropdown - centered, compact */}
-      {megamenuLink?.megamenu && (
+      {activeMegamenuData && (
         <div
           className="fixed left-0 right-0 top-[72px] z-50 flex justify-center"
           onMouseEnter={handleMegamenuEnter}
@@ -132,7 +219,7 @@ export function HeaderNav({ links }: HeaderNavProps) {
             }}
           >
             <div className="max-w-[1400px] mx-auto">
-              <Megamenu data={megamenuLink.megamenu} />
+              <Megamenu data={activeMegamenuData} />
             </div>
           </div>
         </div>

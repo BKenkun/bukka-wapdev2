@@ -426,18 +426,20 @@ model MenuItem {
 }
 
 model MegamenuConfig {
-  id                   String          @id @default(cuid())
-  menuItemId           String          @unique
-  featuredPerformerIds String[]
-  featuredProductIds   String[]        @default([])
-  videoSource          VideoSourceType @default(MANUAL)
-  videoIds             String[]
-  videoCategoryId      String?
-  links                Json            @default("[]")
-  linksSectionTitle    String          @default("Descubre")
-  createdAt            DateTime        @default(now())
-  updatedAt            DateTime        @updatedAt
-  menuItem             MenuItem        @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  id                     String          @id @default(cuid())
+  menuItemId             String          @unique
+  featuredPerformerIds   String[]
+  performerSource        String          @default("MANUAL")
+  performerFreshnessRule String          @default("DAYS_3")
+  featuredProductIds     String[]        @default([])
+  videoSource            VideoSourceType @default(MANUAL)
+  videoIds               String[]
+  videoCategoryId        String?
+  links                  Json            @default("[]")
+  linksSectionTitle      String          @default("Descubre")
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
+  menuItem               MenuItem        @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
 }
 
 model Order {

@@ -133,6 +133,22 @@ const SCHEMA_SYNC_STATEMENTS: string[] = [
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "EmailPreference_email_key" ON "EmailPreference"("email")`,
   `CREATE INDEX IF NOT EXISTS "EmailPreference_unsubscribedAllAt_idx" ON "EmailPreference"("unsubscribedAllAt")`,
+
+  // MegamenuConfig smart performer rotation columns (Videos megamenu)
+  `ALTER TABLE "MegamenuConfig" ADD COLUMN IF NOT EXISTS "performerSource" TEXT NOT NULL DEFAULT 'MANUAL'`,
+  `ALTER TABLE "MegamenuConfig" ADD COLUMN IF NOT EXISTS "performerFreshnessRule" TEXT NOT NULL DEFAULT 'DAYS_3'`,
+  `UPDATE "MegamenuConfig" mc
+   SET "performerSource" = 'AUTO_RECENT_OR_RANDOM',
+       "performerFreshnessRule" = 'DAYS_3',
+       "updatedAt" = CURRENT_TIMESTAMP
+   FROM "MenuItem" mi
+   WHERE mc."menuItemId" = mi.id
+     AND mc."performerSource" = 'MANUAL'
+     AND (
+       LOWER(TRIM(COALESCE(mi.url, ''))) IN ('/videos', '/video')
+       OR LOWER(TRIM(COALESCE(mi.label, ''))) LIKE 'video%'
+       OR LOWER(TRIM(COALESCE(mi.label, ''))) LIKE 'vídeo%'
+     )`,
 ]
 
 async function isSchemaAlreadySynced(): Promise<boolean> {
@@ -162,6 +178,10 @@ async function isSchemaAlreadySynced(): Promise<boolean> {
         AND EXISTS (
           SELECT 1 FROM information_schema.tables
           WHERE table_schema = 'public' AND table_name = 'EmailPreference'
+        )
+        AND EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'MegamenuConfig' AND column_name = 'performerFreshnessRule'
         )
       ) AS ok
     `)

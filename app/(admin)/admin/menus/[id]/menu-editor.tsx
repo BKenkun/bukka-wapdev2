@@ -70,7 +70,11 @@ import {
 } from "@/components/ui/dialog"
 import { toast } from "sonner"
 import { MegamenuEditor } from "@/components/admin/megamenu-editor"
-import type { MegamenuLink } from "@/types/megamenu"
+import type {
+  MegamenuLink,
+  MegamenuPerformerFreshnessRule,
+  MegamenuPerformerSource,
+} from "@/types/megamenu"
 import type { VideoSourceType, Prisma } from "@prisma/client"
 
 // Iconos disponibles para los menús
@@ -115,6 +119,8 @@ const AVAILABLE_ICONS = [
 interface MegamenuConfigInput {
   id?: string
   featuredPerformerIds: string[]
+  performerSource?: MegamenuPerformerSource
+  performerFreshnessRule?: MegamenuPerformerFreshnessRule
   featuredProductIds: string[]
   videoSource: VideoSourceType
   videoIds: string[]
@@ -126,6 +132,8 @@ interface MegamenuConfigInput {
 interface MegamenuConfigFromDB {
   id: string
   featuredPerformerIds: string[]
+  performerSource?: MegamenuPerformerSource
+  performerFreshnessRule?: MegamenuPerformerFreshnessRule
   featuredProductIds: string[]
   videoSource: VideoSourceType
   videoIds: string[]
@@ -177,6 +185,9 @@ interface Performer {
   name: string
   slug: string
   profileImage?: string | null
+  comingSoon?: boolean
+  comingSoonDate?: string | null
+  releasedAt?: string | null
 }
 
 interface Product {
@@ -200,11 +211,12 @@ interface MenuEditorProps {
   pages: Page[]
   subscriptionPlans: SubscriptionPlan[]
   performers: Performer[]
+  latestRecentVideoPerformerId?: string | null
   products: Product[]
   videoCategories: VideoCategory[]
 }
 
-export function MenuEditor({ menuSlug, menuName, defaultTitle, existingMenu, pages, subscriptionPlans, performers, products, videoCategories }: MenuEditorProps) {
+export function MenuEditor({ menuSlug, menuName, defaultTitle, existingMenu, pages, subscriptionPlans, performers, latestRecentVideoPerformerId, products, videoCategories }: MenuEditorProps) {
   const router = useRouter()
   const [isSubmitting, setIsSubmitting] = React.useState(false)
   const [items, setItems] = React.useState<MenuItem[]>(
@@ -776,8 +788,10 @@ export function MenuEditor({ menuSlug, menuName, defaultTitle, existingMenu, pag
           onOpenChange={(open) => !open && setMegamenuEditorItem(null)}
           menuItemId={megamenuEditorItem.id}
           menuItemLabel={megamenuEditorItem.label}
+          menuItemUrl={megamenuEditorItem.url}
           initialConfig={megamenuEditorItem.megamenuConfig || null}
           performers={performers}
+          latestRecentVideoPerformerId={latestRecentVideoPerformerId}
           products={products}
           videoCategories={videoCategories}
           pages={pages}

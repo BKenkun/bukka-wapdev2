@@ -1,8 +1,14 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
+import { ensureDbSchemaSynced } from "@/lib/db-schema-sync"
 import { auth } from "@/auth"
 import { z } from "zod"
 import type { VideoSourceType } from "@prisma/client"
+import {
+  isVideosMegamenuItem,
+  MEGAMENU_FRESHNESS_RULES,
+  MEGAMENU_PERFORMER_SOURCES,
+} from "@/lib/megamenu-performer"
 
 interface RouteParams {
   params: Promise<{ menuItemId: string }>
@@ -14,11 +20,14 @@ const megamenuLinkSchema = z.object({
   url: z.string().optional(),
   pageId: z.string().optional(),
   categoryId: z.string().optional(),
+  systemCollectionSlug: z.string().optional(),
   openInNewTab: z.boolean(),
 })
 
 const megamenuConfigSchema = z.object({
   featuredPerformerIds: z.array(z.string()).max(6),
+  performerSource: z.enum(MEGAMENU_PERFORMER_SOURCES).default("MANUAL"),
+  performerFreshnessRule: z.enum(MEGAMENU_FRESHNESS_RULES).default("DAYS_3"),
   featuredProductIds: z.array(z.string()).max(6).default([]),
   videoSource: z.enum(["MANUAL", "CATEGORY", "LATEST", "POPULAR"]),
   videoIds: z.array(z.string()).max(8),
@@ -30,6 +39,7 @@ const megamenuConfigSchema = z.object({
 // GET - Get megamenu config for a menu item
 export async function GET(request: NextRequest, { params }: RouteParams) {
   try {
+    await ensureDbSchemaSynced()
     const session = await auth()
     if (!session?.user?.id) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 })
@@ -60,6 +70,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 // POST/PUT - Create or update megamenu config
 export async function POST(request: NextRequest, { params }: RouteParams) {
   try {
+    await ensureDbSchemaSynced()
     const session = await auth()
     if (!session?.user?.id) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 })
@@ -87,11 +98,18 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: "Menu item no encontrado" }, { status: 404 })
     }
 
+    // Scope safeguard: automatic recent-or-random performer mode only applies to Videos megamenu
+    const effectivePerformerSource = isVideosMegamenuItem(menuItem)
+      ? data.performerSource
+      : "MANUAL"
+
     // Upsert megamenu config
     const config = await prisma.megamenuConfig.upsert({
       where: { menuItemId },
       update: {
         featuredPerformerIds: data.featuredPerformerIds,
+        performerSource: effectivePerformerSource,
+        performerFreshnessRule: data.performerFreshnessRule,
         featuredProductIds: data.featuredProductIds,
         videoSource: data.videoSource as VideoSourceType,
         videoIds: data.videoIds,
@@ -102,6 +120,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       create: {
         menuItemId,
         featuredPerformerIds: data.featuredPerformerIds,
+        performerSource: effectivePerformerSource,
+        performerFreshnessRule: data.performerFreshnessRule,
         featuredProductIds: data.featuredProductIds,
         videoSource: data.videoSource as VideoSourceType,
         videoIds: data.videoIds,

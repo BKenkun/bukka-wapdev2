@@ -1,4 +1,7 @@
 import { prisma } from "@/lib/prisma"
+import { ensureDbSchemaSynced } from "@/lib/db-schema-sync"
+import { isPerformerScheduled } from "@/lib/performer-status"
+import { normalizeFreshnessRule, normalizePerformerSource } from "@/lib/megamenu-performer"
 import Link from "next/link"
 import { IconArrowLeft } from "@tabler/icons-react"
 import { Button } from "@/components/ui/button"
@@ -50,10 +53,12 @@ const SYSTEM_MENUS: Record<string, { name: string; description: string; defaultT
 }
 
 export default async function EditMenuPage({ params }: Props) {
+  await ensureDbSchemaSynced()
   const { id: slug } = await params
+  const nowMs = Date.now()
 
   // Obtener el menú si existe
-  let menu = await prisma.menu.findUnique({
+  const menu = await prisma.menu.findUnique({
     where: { slug },
     include: {
       items: {
@@ -79,11 +84,55 @@ export default async function EditMenuPage({ params }: Props) {
     orderBy: { level: "asc" },
   })
 
-  // Obtener performers para el selector de megamenu
-  const performers = await prisma.performer.findMany({
-    select: { id: true, name: true, slug: true, profileImage: true },
+  // Obtener performers para el selector y vista previa de megamenu
+  const rawPerformers = await prisma.performer.findMany({
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      profileImage: true,
+      comingSoon: true,
+      comingSoonDate: true,
+      releasedAt: true,
+    },
     orderBy: { name: "asc" },
   })
+
+  const performers = rawPerformers.map((p) => ({
+    id: p.id,
+    name: p.name,
+    slug: p.slug,
+    profileImage: p.profileImage,
+    comingSoon: isPerformerScheduled(p, nowMs),
+    comingSoonDate: p.comingSoonDate?.toISOString() ?? null,
+    releasedAt: p.releasedAt?.toISOString() ?? null,
+  }))
+
+  // Última protagonista de vídeo publicado en los últimos 3 días (para vista previa de regla LATEST_VIDEO_3D)
+  const threeDaysAgo = new Date(nowMs - 3 * 24 * 60 * 60 * 1000)
+  const latestRecentVideo = await prisma.video.findFirst({
+    where: {
+      status: "PUBLISHED",
+      releaseDate: { gte: threeDaysAgo, lte: new Date(nowMs) },
+      performers: {
+        some: {
+          performer: { comingSoon: false },
+        },
+      },
+    },
+    orderBy: [{ releaseDate: "desc" }, { publishedAt: { sort: "desc", nulls: "last" } }],
+    select: {
+      performers: {
+        select: {
+          performerId: true,
+          performer: { select: { comingSoon: true, comingSoonDate: true } },
+        },
+      },
+    },
+  })
+  const latestRecentVideoPerformerId =
+    latestRecentVideo?.performers.find((vp) => !isPerformerScheduled(vp.performer, nowMs))
+      ?.performerId ?? null
 
   // Obtener categorías de video para el selector de megamenu
   const videoCategories = await prisma.videoCategory.findMany({
@@ -98,17 +147,25 @@ export default async function EditMenuPage({ params }: Props) {
     orderBy: { name: "asc" },
   })
 
-  // Transform menu to properly type megamenuConfig.links
-  const transformedMenu = menu ? {
-    ...menu,
-    items: menu.items.map(item => ({
-      ...item,
-      megamenuConfig: item.megamenuConfig ? {
-        ...item.megamenuConfig,
-        links: (item.megamenuConfig.links as unknown as MegamenuLink[]) || [],
-      } : null,
-    })),
-  } : null
+  // Transform menu to properly type megamenuConfig
+  const transformedMenu = menu
+    ? {
+        ...menu,
+        items: menu.items.map((item) => ({
+          ...item,
+          megamenuConfig: item.megamenuConfig
+            ? {
+                ...item.megamenuConfig,
+                performerSource: normalizePerformerSource(item.megamenuConfig.performerSource),
+                performerFreshnessRule: normalizeFreshnessRule(
+                  item.megamenuConfig.performerFreshnessRule
+                ),
+                links: (item.megamenuConfig.links as unknown as MegamenuLink[]) || [],
+              }
+            : null,
+        })),
+      }
+    : null
 
   // Info del menú del sistema
   const menuInfo = SYSTEM_MENUS[slug]
@@ -144,6 +201,7 @@ export default async function EditMenuPage({ params }: Props) {
         pages={pages}
         subscriptionPlans={subscriptionPlans}
         performers={performers}
+        latestRecentVideoPerformerId={latestRecentVideoPerformerId}
         products={products}
         videoCategories={videoCategories}
       />

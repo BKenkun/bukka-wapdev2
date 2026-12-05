@@ -43,7 +43,9 @@ export function Megamenu({ data }: MegamenuProps) {
     ? "Featured"
     : hasProducts
       ? "Products"
-      : "Performers"
+      : performers.length === 1
+        ? "Featured Performer"
+        : "Performers"
 
   // CASE 1: Only featured (no videos, no links) - slider de 3 con flechas si hay 4+
   if (hasFeatured && !hasVideos && !hasLinks) {

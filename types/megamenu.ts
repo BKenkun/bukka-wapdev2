@@ -10,10 +10,24 @@ export interface MegamenuLink {
   openInNewTab: boolean
 }
 
+export type MegamenuPerformerSource = "MANUAL" | "AUTO_RECENT_OR_RANDOM"
+
+export type MegamenuPerformerFreshnessRule =
+  | "DAYS_3"
+  | "DAYS_7"
+  | "DAYS_14"
+  | "UNTIL_NEXT_SCHEDULED"
+  | "LATEST_VIDEO_3D"
+  | "ALWAYS_RANDOM"
+
+export type MegamenuPerformerMode = "manual" | "pinned" | "random"
+
 export interface MegamenuConfigData {
   id: string
   menuItemId: string
   featuredPerformerIds: string[]
+  performerSource?: MegamenuPerformerSource
+  performerFreshnessRule?: MegamenuPerformerFreshnessRule
   featuredProductIds: string[]
   videoSource: VideoSourceType
   videoIds: string[]
@@ -62,6 +76,8 @@ export interface MegamenuLinkResolved {
 
 export interface MegamenuData {
   performers: MegamenuPerformer[]
+  performerMode?: MegamenuPerformerMode
+  performerPool?: MegamenuPerformer[]
   products: MegamenuProduct[]
   videos: MegamenuVideo[]
   links: MegamenuLinkResolved[]
