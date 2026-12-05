@@ -11,6 +11,8 @@ interface ProductAvailableProps {
   performerNames?: string | null
   description?: string | null
   imageUrl?: string | null
+  unsubscribeUrl?: string | null
+  preferencesUrl?: string | null
 }
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://bukkakery.com"
@@ -24,6 +26,8 @@ export function ProductAvailableTemplate({
   performerNames,
   description,
   imageUrl,
+  unsubscribeUrl,
+  preferencesUrl,
 }: ProductAvailableProps) {
   const productUrl = `${APP_URL}/shop/${productSlug}`
   const greeting = subscriberName?.trim() ? `Hi ${subscriberName.trim()},` : "Hi there,"
@@ -33,7 +37,11 @@ export function ProductAvailableTemplate({
       : null
 
   return (
-    <BaseEmail preview={`NEW DROP: ${productName} is now available in the BUKKAKERY Shop`}>
+    <BaseEmail
+      preview={`NEW DROP: ${productName} is now available in the BUKKAKERY Shop`}
+      unsubscribeUrl={unsubscribeUrl}
+      preferencesUrl={preferencesUrl}
+    >
       <EmailHeading>New Release in the Shop!</EmailHeading>
 
       <EmailText>{greeting}</EmailText>

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { upsertMailjetContact } from "@/lib/email/mailjet"
+import { syncPreferencesFromNewsletterSubscribe } from "@/lib/email/preferences"
 import { verifyRecaptcha } from "@/lib/recaptcha"
 import { z } from "zod"
 
@@ -37,6 +38,8 @@ export async function POST(request: Request) {
       create: { email, source, isActive: true, confirmedAt: new Date() },
       update: { isActive: true, unsubscribedAt: null },
     })
+
+    await syncPreferencesFromNewsletterSubscribe(email, source)
 
     // Alta best-effort en Mailjet (si está configurado); no bloquea la respuesta
     upsertMailjetContact(email).catch(() => {})

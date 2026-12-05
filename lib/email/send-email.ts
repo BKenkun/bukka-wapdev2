@@ -1,9 +1,15 @@
+import React from "react"
 import { render } from "@react-email/components"
 import { resend, isResendConfigured, EMAIL_FROM, EMAIL_REPLY_TO } from "./resend"
 import { isMailjetConfigured, sendViaMailjet } from "./mailjet"
 import { prisma } from "@/lib/prisma"
 import type { SendEmailOptions, EmailResult, EmailSettings } from "./types"
 import { DEFAULT_EMAIL_SETTINGS } from "./types"
+import {
+  buildEmailUnsubscribeLinks,
+  canReceiveEmail,
+  getCategoryForEmailTemplate,
+} from "./preferences"
 
 let warnedNoEmailProvider = false
 
@@ -58,6 +64,8 @@ export async function sendEmail({
   template,
   react,
   html,
+  headers,
+  skipPreferenceCheck,
   metadata,
 }: SendEmailOptions): Promise<EmailResult> {
   try {
@@ -66,6 +74,52 @@ export async function sendEmail({
     if (!enabled) {
       console.log(`Email template ${template} is disabled, skipping...`)
       return { success: true, data: { id: "skipped" } }
+    }
+
+    // Defense-in-depth preference check + automatic RFC 8058 unsubscribe headers & footer links
+    const preferenceCategory = getCategoryForEmailTemplate(template)
+    const isTestEmail = Boolean(metadata && metadata.isTest === true)
+    let mergedHeaders: Record<string, string> | undefined = headers ? { ...headers } : undefined
+    let preparedReact = react
+
+    if (preferenceCategory) {
+      if (!skipPreferenceCheck && !isTestEmail) {
+        const allowed = await canReceiveEmail(to, preferenceCategory).catch(() => true)
+        if (!allowed) {
+          await prisma.emailLog
+            .create({
+              data: {
+                to,
+                subject,
+                template,
+                status: "skipped",
+                error: `Unsubscribed from ${preferenceCategory}`,
+                metadata: metadata as object,
+              },
+            })
+            .catch(() => undefined)
+          return { success: true, data: { id: "skipped" } }
+        }
+      }
+
+      const links = buildEmailUnsubscribeLinks(to, preferenceCategory)
+      mergedHeaders = {
+        ...links.headers,
+        ...(mergedHeaders || {}),
+      }
+
+      if (preparedReact && React.isValidElement(preparedReact)) {
+        const existingProps = preparedReact.props as Record<string, unknown>
+        if (!existingProps.unsubscribeUrl || !existingProps.preferencesUrl) {
+          preparedReact = React.cloneElement(
+            preparedReact as React.ReactElement<Record<string, unknown>>,
+            {
+              unsubscribeUrl: existingProps.unsubscribeUrl ?? links.quickUnsubscribeUrl,
+              preferencesUrl: existingProps.preferencesUrl ?? links.preferencesUrl,
+            }
+          )
+        }
+      }
     }
 
     // Get settings for from address
@@ -101,7 +155,7 @@ export async function sendEmail({
 
     if (hasMailjet) {
       // Proveedor: Mailjet (prioritario si hay claves configuradas)
-      const htmlBody = html ?? (react ? await render(react) : undefined)
+      const htmlBody = html ?? (preparedReact ? await render(preparedReact) : undefined)
       if (!htmlBody) {
         return { success: false, error: new Error("No email content provided") }
       }
@@ -112,6 +166,7 @@ export async function sendEmail({
         replyTo,
         subject,
         html: htmlBody,
+        headers: mergedHeaders,
       })
       messageId = result.id ?? undefined
       sendError = result.error ? { message: result.error } : undefined
@@ -122,7 +177,8 @@ export async function sendEmail({
         to,
         replyTo,
         subject,
-        ...(html ? { html } : { react }),
+        ...(mergedHeaders && Object.keys(mergedHeaders).length > 0 ? { headers: mergedHeaders } : {}),
+        ...(html ? { html } : { react: preparedReact }),
       })
       messageId = data?.id
       sendError = error ? { message: error.message } : undefined
@@ -175,13 +231,15 @@ export async function sendTemplateEmail({
   to,
   template,
   react,
+  headers,
+  skipPreferenceCheck,
   subjectVariables = {},
   metadata,
 }: Omit<SendEmailOptions, "subject"> & {
   subjectVariables?: Record<string, string>
 }): Promise<EmailResult> {
   const subject = await getTemplateSubject(template, subjectVariables)
-  return sendEmail({ to, subject, template, react, metadata })
+  return sendEmail({ to, subject, template, react, headers, skipPreferenceCheck, metadata })
 }
 
 export { getEmailSettings, isTemplateEnabled, getTemplateSubject }

@@ -155,7 +155,7 @@ async function fetchDbVideosForBanner(
             status: "PUBLISHED",
             id: { notIn: videos.map((v) => v.id) },
           },
-          orderBy: [{ publishedAt: "desc" }, { viewCount: "desc" }],
+          orderBy: [{ releaseDate: "desc" }, { viewCount: "desc" }],
           take: takeCount - videos.length,
           select: bannerVideoSelect,
         })
@@ -173,7 +173,7 @@ async function fetchDbVideosForBanner(
             some: { category: { slug: config.dbCategorySlug.trim() } },
           },
         },
-        orderBy: [{ publishedAt: "desc" }, { releaseDate: "desc" }],
+        orderBy: [{ releaseDate: "desc" }, { publishedAt: { sort: "desc", nulls: "last" } }],
         take: takeCount,
         select: bannerVideoSelect,
       })
@@ -188,7 +188,7 @@ async function fetchDbVideosForBanner(
             some: { tag: { slug: config.dbTagSlug.trim() } },
           },
         },
-        orderBy: [{ publishedAt: "desc" }, { releaseDate: "desc" }],
+        orderBy: [{ releaseDate: "desc" }, { publishedAt: { sort: "desc", nulls: "last" } }],
         take: takeCount,
         select: bannerVideoSelect,
       })
@@ -198,7 +198,7 @@ async function fetchDbVideosForBanner(
     default:
       return prisma.video.findMany({
         where: { status: "PUBLISHED" },
-        orderBy: [{ publishedAt: "desc" }, { releaseDate: "desc" }],
+        orderBy: [{ releaseDate: "desc" }, { publishedAt: { sort: "desc", nulls: "last" } }],
         take: takeCount,
         select: bannerVideoSelect,
       })

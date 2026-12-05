@@ -780,6 +780,21 @@ model NewsletterSubscriber {
   @@index([isActive])
 }
 
+model EmailPreference {
+  id                String    @id @default(cuid())
+  email             String    @unique
+  allowVideos       Boolean   @default(true)
+  allowPerformers   Boolean   @default(true)
+  allowProducts     Boolean   @default(true)
+  allowCasting      Boolean   @default(true)
+  allowMarketing    Boolean   @default(true)
+  unsubscribedAllAt DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([unsubscribedAllAt])
+}
+
 model User {
   id                                           String                   @id @default(cuid())
   email                                        String                   @unique

@@ -10,6 +10,8 @@ interface VideoAvailableProps {
   categoryName?: string | null
   thumbnailUrl?: string | null
   isNewsletter?: boolean
+  unsubscribeUrl?: string | null
+  preferencesUrl?: string | null
 }
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://bukkakery.com"
@@ -22,13 +24,19 @@ export function VideoAvailableTemplate({
   categoryName,
   thumbnailUrl,
   isNewsletter = false,
+  unsubscribeUrl,
+  preferencesUrl,
 }: VideoAvailableProps) {
   const videoUrl = `${APP_URL}/videos/${videoSlug}`
   const greeting = subscriberName?.trim() ? `Hi ${subscriberName.trim()},` : "Hi there,"
   const headline = performerNames?.trim() ? `${performerNames} — ${videoTitle}` : videoTitle
 
   return (
-    <BaseEmail preview={`NEW SCENE: ${headline} is now live on BUKKAKERY`}>
+    <BaseEmail
+      preview={`NEW SCENE: ${headline} is now live on BUKKAKERY`}
+      unsubscribeUrl={unsubscribeUrl}
+      preferencesUrl={preferencesUrl}
+    >
       <EmailHeading>New Scene Available Now!</EmailHeading>
 
       <EmailText>{greeting}</EmailText>

@@ -411,7 +411,7 @@ async function VideoGridSection({ config, title }: { config: Record<string, unkn
   const videos = await prisma.video.findMany({
     where: { status: "PUBLISHED" },
     take: limit,
-    orderBy: { publishedAt: "desc" },
+    orderBy: [{ releaseDate: "desc" }, { publishedAt: { sort: "desc", nulls: "last" } }],
     select: {
       id: true,
       slug: true,
@@ -647,7 +647,7 @@ async function ProductVideosSection({ config, title }: { config: Record<string, 
         ...(pinnedIds.length > 0 ? { id: { notIn: pinnedIds } } : {}),
       },
       take: remaining,
-      orderBy: { publishedAt: "desc" },
+      orderBy: [{ releaseDate: "desc" }, { publishedAt: { sort: "desc", nulls: "last" } }],
       select: videoSelect,
     })
   }

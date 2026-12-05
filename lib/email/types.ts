@@ -38,6 +38,8 @@ export type EmailTemplate =
   | "video/available"
   // Product
   | "product/available"
+  // Preferences
+  | "preferences/manage-link"
   // Admin
   | "admin/new-casting"
   | "admin/new-order"
@@ -49,6 +51,8 @@ export interface SendEmailOptions {
   template: EmailTemplate
   react?: React.ReactElement
   html?: string
+  headers?: Record<string, string>
+  skipPreferenceCheck?: boolean
   metadata?: Record<string, unknown>
 }
 
@@ -110,5 +114,6 @@ export const DEFAULT_EMAIL_SETTINGS: EmailSettings = {
     "performer/payout-update": { subject: "Actualización de tu solicitud de pago en BUKKAKERY", enabled: true },
     "video/available": { subject: "NEW SCENE: {videoTitle} is now live on BUKKAKERY!", enabled: true },
     "product/available": { subject: "NEW DROP: {productName} is now available in the BUKKAKERY Shop!", enabled: true },
+    "preferences/manage-link": { subject: "Manage your BUKKAKERY email preferences", enabled: true },
   },
 }

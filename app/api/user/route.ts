@@ -9,6 +9,7 @@ import {
   resolveUserBadges,
   type CommunityRoleKey,
 } from "@/lib/user-badges"
+import { syncPreferencesFromUserSettings } from "@/lib/email/preferences"
 import { z } from "zod"
 
 // GET - Obtener perfil del usuario actual
@@ -280,6 +281,18 @@ export async function PATCH(request: NextRequest) {
         notifyMarketing: true,
       },
     })
+
+    if (
+      data.notifyEmail !== undefined ||
+      data.notifyNewContent !== undefined ||
+      data.notifyMarketing !== undefined
+    ) {
+      await syncPreferencesFromUserSettings(updatedUser.email, {
+        notifyEmail: data.notifyEmail,
+        notifyNewContent: data.notifyNewContent,
+        notifyMarketing: data.notifyMarketing,
+      })
+    }
 
     const badges = resolveUserBadges({
       isPerformer: updatedUser.isPerformer,

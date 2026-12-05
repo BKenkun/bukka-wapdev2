@@ -5,6 +5,7 @@ import {
   getEmailSettings,
   CastingCampaignOpenedTemplate,
   CastingCampaignClosedTemplate,
+  filterEligibleEmails,
 } from "@/lib/email"
 import {
   buildCampaignKey,
@@ -62,29 +63,33 @@ export async function getCastingAudienceRecipients(
     ...castingSubscribers.map((s) => s.email),
   ]
 
+  let candidateEmails: string[]
   if (audience === "applicants_only") {
-    return normalizeEmails(baseEmails)
+    candidateEmails = normalizeEmails(baseEmails)
+  } else {
+    const allSubscribers = await prisma.newsletterSubscriber.findMany({
+      where: { isActive: true },
+      select: { email: true },
+    })
+
+    const subAndApplicantEmails = [
+      ...baseEmails,
+      ...allSubscribers.map((s) => s.email),
+    ]
+
+    if (audience === "all_subscribers_and_applicants") {
+      candidateEmails = normalizeEmails(subAndApplicantEmails)
+    } else {
+      const users = await prisma.user.findMany({
+        where: { isVirtualProfile: false },
+        select: { email: true },
+      })
+      candidateEmails = normalizeEmails([...subAndApplicantEmails, ...users.map((u) => u.email)])
+    }
   }
 
-  const allSubscribers = await prisma.newsletterSubscriber.findMany({
-    where: { isActive: true },
-    select: { email: true },
-  })
-
-  const subAndApplicantEmails = [
-    ...baseEmails,
-    ...allSubscribers.map((s) => s.email),
-  ]
-
-  if (audience === "all_subscribers_and_applicants") {
-    return normalizeEmails(subAndApplicantEmails)
-  }
-
-  const users = await prisma.user.findMany({
-    select: { email: true },
-  })
-
-  return normalizeEmails([...subAndApplicantEmails, ...users.map((u) => u.email)])
+  const eligible = await filterEligibleEmails(candidateEmails, "casting")
+  return candidateEmails.filter((email) => eligible.has(email))
 }
 
 export async function getCastingAudienceStats(): Promise<CastingAudienceStats> {
@@ -94,7 +99,10 @@ export async function getCastingAudienceStats(): Promise<CastingAudienceStats> {
       where: { isActive: true },
       select: { email: true, source: true },
     }),
-    prisma.user.findMany({ select: { email: true } }),
+    prisma.user.findMany({
+      where: { isVirtualProfile: false },
+      select: { email: true },
+    }),
   ])
 
   const castingSubs = allSubscribers.filter((s) => s.source === "casting")
@@ -111,10 +119,12 @@ export async function getCastingAudienceStats(): Promise<CastingAudienceStats> {
     ...users.map((u) => u.email),
   ])
 
+  const eligible = await filterEligibleEmails(usersAndSubs, "casting")
+
   return {
-    applicants_only: applicantsOnly.length,
-    all_subscribers_and_applicants: allSubsAndApplicants.length,
-    users_and_subscribers: usersAndSubs.length,
+    applicants_only: applicantsOnly.filter((e) => eligible.has(e)).length,
+    all_subscribers_and_applicants: allSubsAndApplicants.filter((e) => eligible.has(e)).length,
+    users_and_subscribers: usersAndSubs.filter((e) => eligible.has(e)).length,
   }
 }
 

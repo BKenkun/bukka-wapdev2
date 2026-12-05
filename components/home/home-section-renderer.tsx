@@ -197,7 +197,7 @@ async function getVideosForSection(config: VideoGridConfig): Promise<VideoData[]
               id: { notIn: videos.map((v) => v.id) },
             },
             orderBy: [
-              { publishedAt: "desc" },
+              { releaseDate: "desc" },
               { viewCount: "desc" },
             ],
             take: limit - videos.length,
@@ -279,7 +279,7 @@ async function getVideosForSection(config: VideoGridConfig): Promise<VideoData[]
           remaining > 0
             ? await prisma.video.findMany({
                 where: { status: "PUBLISHED" },
-                orderBy: [{ publishedAt: "desc" }, { releaseDate: "desc" }],
+                orderBy: [{ releaseDate: "desc" }, { publishedAt: { sort: "desc", nulls: "last" } }],
                 take: remaining,
                 select: videoSelect,
               })

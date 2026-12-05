@@ -9,6 +9,8 @@ interface CastingCampaignClosedProps {
   customMessage?: string
   logoUrl?: string | null
   primaryColor?: string
+  unsubscribeUrl?: string | null
+  preferencesUrl?: string | null
 }
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://bukkakery.com"
@@ -20,6 +22,8 @@ export function CastingCampaignClosedTemplate({
   customMessage,
   logoUrl,
   primaryColor = "#FA4860",
+  unsubscribeUrl,
+  preferencesUrl,
 }: CastingCampaignClosedProps) {
   const hasUpcomingDates = Boolean(auditionsText || resultsText)
 
@@ -28,6 +32,8 @@ export function CastingCampaignClosedTemplate({
       preview={`Applications closed for ${campaignName}`}
       logoUrl={logoUrl}
       primaryColor={primaryColor}
+      unsubscribeUrl={unsubscribeUrl}
+      preferencesUrl={preferencesUrl}
     >
       <EmailHeading>Casting Applications Closed</EmailHeading>
 

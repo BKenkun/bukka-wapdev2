@@ -42,5 +42,8 @@ export { VideoAvailableTemplate } from "./videos/available"
 // Product templates
 export { ProductAvailableTemplate } from "./products/available"
 
+// Preference templates
+export { ManagePreferencesLinkTemplate } from "./preferences/manage-link"
+
 // Base components
 export { BaseEmail, EmailButton, EmailHeading, EmailText, EmailInfoBox } from "./base"

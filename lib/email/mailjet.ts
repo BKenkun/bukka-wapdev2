@@ -20,6 +20,7 @@ export interface MailjetSendOptions {
   replyTo?: string
   subject: string
   html: string
+  headers?: Record<string, string>
 }
 
 export interface MailjetSendResult {
@@ -34,6 +35,7 @@ export async function sendViaMailjet({
   replyTo,
   subject,
   html,
+  headers,
 }: MailjetSendOptions): Promise<MailjetSendResult> {
   try {
     const response = await fetch(MAILJET_SEND_URL, {
@@ -50,6 +52,7 @@ export async function sendViaMailjet({
             ...(replyTo ? { ReplyTo: { Email: replyTo } } : {}),
             Subject: subject,
             HTMLPart: html,
+            ...(headers && Object.keys(headers).length > 0 ? { Headers: headers } : {}),
           },
         ],
       }),

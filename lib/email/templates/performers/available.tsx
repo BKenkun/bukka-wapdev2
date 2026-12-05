@@ -8,6 +8,8 @@ interface PerformerAvailableProps {
   performerSlug: string
   profileImage?: string | null
   isNewsletter?: boolean
+  unsubscribeUrl?: string | null
+  preferencesUrl?: string | null
 }
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://bukkakery.com"
@@ -18,12 +20,18 @@ export function PerformerAvailableTemplate({
   performerSlug,
   profileImage,
   isNewsletter = false,
+  unsubscribeUrl,
+  preferencesUrl,
 }: PerformerAvailableProps) {
   const profileUrl = `${APP_URL}/performers/${performerSlug}`
   const greeting = subscriberName?.trim() ? `Hi ${subscriberName.trim()},` : "Hi there,"
 
   return (
-    <BaseEmail preview={`${performerName} is now available on BUKKAKERY`}>
+    <BaseEmail
+      preview={`${performerName} is now available on BUKKAKERY`}
+      unsubscribeUrl={unsubscribeUrl}
+      preferencesUrl={preferencesUrl}
+    >
       <EmailHeading>{performerName} is now available!</EmailHeading>
 
       <EmailText>{greeting}</EmailText>

@@ -6,6 +6,8 @@ import {
   VideoAvailableTemplate,
   PerformerAvailableTemplate,
   ProductAvailableTemplate,
+  filterEligibleEmails,
+  type EmailPreferenceCategory,
 } from "@/lib/email"
 
 import {
@@ -245,7 +247,8 @@ async function markBroadcastSent(ledgerKey: string): Promise<void> {
 }
 
 async function collectNewsletterRecipients(
-  excludeEmails: Set<string>
+  excludeEmails: Set<string>,
+  category: EmailPreferenceCategory
 ): Promise<Array<{ email: string; name: string | null }>> {
   const [newsletterSubs, optInUsers] = await Promise.all([
     prisma.newsletterSubscriber.findMany({
@@ -276,7 +279,10 @@ async function collectNewsletterRecipients(
     recipientMap.set(normalized, { email: sub.email.trim(), name: null })
   }
 
-  return Array.from(recipientMap.values())
+  const eligible = await filterEligibleEmails(Array.from(recipientMap.keys()), category)
+  return Array.from(recipientMap.entries())
+    .filter(([normalized]) => eligible.has(normalized))
+    .map(([, recipient]) => recipient)
 }
 
 async function sendInBatches<T>(
@@ -526,7 +532,9 @@ async function executeBroadcastVideoRelease(
           })
 
           if (result.success) {
-            notifyMeEmails++
+            if (result.data?.id !== "skipped") {
+              notifyMeEmails++
+            }
             notifiedIds.push(sub.id)
             alreadyEmailed.add(emailLower)
           }
@@ -550,7 +558,7 @@ async function executeBroadcastVideoRelease(
   const newsletterKey = `newsletter:video:${video.id}`
   if (cfg.notifyNewsletter && !(await hasBroadcastBeenSent(newsletterKey))) {
     await markBroadcastSent(newsletterKey)
-    const recipients = await collectNewsletterRecipients(alreadyEmailed)
+    const recipients = await collectNewsletterRecipients(alreadyEmailed, "videos")
 
     newsletterEmails = await sendInBatches(recipients, EMAIL_BATCH_SIZE, async (recipient) => {
       const result = await sendTemplateEmail({
@@ -572,7 +580,7 @@ async function executeBroadcastVideoRelease(
           channel: "newsletter",
         },
       })
-      return result.success
+      return result.success && result.data?.id !== "skipped"
     })
   }
 
@@ -738,7 +746,9 @@ async function executeBroadcastPerformerRelease(
           })
 
           if (result.success) {
-            notifyMeEmails++
+            if (result.data?.id !== "skipped") {
+              notifyMeEmails++
+            }
             notifiedIds.push(sub.id)
             alreadyEmailed.add(emailLower)
           }
@@ -762,7 +772,7 @@ async function executeBroadcastPerformerRelease(
   const newsletterKey = `newsletter:performer:${performer.id}`
   if (cfg.notifyNewsletter && !(await hasBroadcastBeenSent(newsletterKey))) {
     await markBroadcastSent(newsletterKey)
-    const recipients = await collectNewsletterRecipients(alreadyEmailed)
+    const recipients = await collectNewsletterRecipients(alreadyEmailed, "performers")
 
     newsletterEmails = await sendInBatches(recipients, EMAIL_BATCH_SIZE, async (recipient) => {
       const result = await sendTemplateEmail({
@@ -782,7 +792,7 @@ async function executeBroadcastPerformerRelease(
           channel: "newsletter",
         },
       })
-      return result.success
+      return result.success && result.data?.id !== "skipped"
     })
   }
 
@@ -943,7 +953,7 @@ async function executeBroadcastProductRelease(
   const newsletterKey = `newsletter:product:${product.id}`
   if (cfg.notifyNewsletter && !(await hasBroadcastBeenSent(newsletterKey))) {
     await markBroadcastSent(newsletterKey)
-    const recipients = await collectNewsletterRecipients(new Set())
+    const recipients = await collectNewsletterRecipients(new Set(), "products")
 
     newsletterEmails = await sendInBatches(recipients, EMAIL_BATCH_SIZE, async (recipient) => {
       const result = await sendTemplateEmail({
@@ -966,7 +976,7 @@ async function executeBroadcastProductRelease(
           channel: "newsletter",
         },
       })
-      return result.success
+      return result.success && result.data?.id !== "skipped"
     })
   }
 

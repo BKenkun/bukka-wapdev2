@@ -10,6 +10,8 @@ interface CastingCampaignOpenedProps {
   customMessage?: string
   logoUrl?: string | null
   primaryColor?: string
+  unsubscribeUrl?: string | null
+  preferencesUrl?: string | null
 }
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://bukkakery.com"
@@ -22,6 +24,8 @@ export function CastingCampaignOpenedTemplate({
   customMessage,
   logoUrl,
   primaryColor = "#FA4860",
+  unsubscribeUrl,
+  preferencesUrl,
 }: CastingCampaignOpenedProps) {
   const hasDates = Boolean(applicationsCloseText || auditionsText || resultsText)
 
@@ -30,6 +34,8 @@ export function CastingCampaignOpenedTemplate({
       preview={`Casting applications are now open — ${campaignName}`}
       logoUrl={logoUrl}
       primaryColor={primaryColor}
+      unsubscribeUrl={unsubscribeUrl}
+      preferencesUrl={preferencesUrl}
     >
       <EmailHeading>Casting Applications Are Now Open!</EmailHeading>
 

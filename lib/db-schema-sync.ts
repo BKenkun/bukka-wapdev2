@@ -116,6 +116,23 @@ const SCHEMA_SYNC_STATEMENTS: string[] = [
   EXCEPTION
     WHEN duplicate_object THEN NULL;
   END $$;`,
+
+  // EmailPreference table (granular unsubscribe & RFC 8058 1-click preferences)
+  `CREATE TABLE IF NOT EXISTS "EmailPreference" (
+    "id" TEXT NOT NULL,
+    "email" TEXT NOT NULL,
+    "allowVideos" BOOLEAN NOT NULL DEFAULT true,
+    "allowPerformers" BOOLEAN NOT NULL DEFAULT true,
+    "allowProducts" BOOLEAN NOT NULL DEFAULT true,
+    "allowCasting" BOOLEAN NOT NULL DEFAULT true,
+    "allowMarketing" BOOLEAN NOT NULL DEFAULT true,
+    "unsubscribedAllAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "EmailPreference_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "EmailPreference_email_key" ON "EmailPreference"("email")`,
+  `CREATE INDEX IF NOT EXISTS "EmailPreference_unsubscribedAllAt_idx" ON "EmailPreference"("unsubscribedAllAt")`,
 ]
 
 async function isSchemaAlreadySynced(): Promise<boolean> {
@@ -141,6 +158,10 @@ async function isSchemaAlreadySynced(): Promise<boolean> {
         AND EXISTS (
           SELECT 1 FROM information_schema.tables
           WHERE table_schema = 'public' AND table_name = 'ReferralPayout'
+        )
+        AND EXISTS (
+          SELECT 1 FROM information_schema.tables
+          WHERE table_schema = 'public' AND table_name = 'EmailPreference'
         )
       ) AS ok
     `)

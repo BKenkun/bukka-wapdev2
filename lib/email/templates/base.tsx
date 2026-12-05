@@ -16,6 +16,8 @@ interface BaseEmailProps {
   children: React.ReactNode
   logoUrl?: string | null
   primaryColor?: string
+  unsubscribeUrl?: string | null
+  preferencesUrl?: string | null
 }
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://bukkakery.com"
@@ -25,7 +27,11 @@ export function BaseEmail({
   children,
   logoUrl,
   primaryColor = "#FA4860",
+  unsubscribeUrl,
+  preferencesUrl,
 }: BaseEmailProps) {
+  const hasUnsubscribeControls = Boolean(unsubscribeUrl || preferencesUrl)
+
   return (
     <Html>
       <Head />
@@ -53,19 +59,44 @@ export function BaseEmail({
           {/* Footer */}
           <Section style={footer}>
             <Text style={footerText}>
-              This email was sent by BUKKAKERY.
-              <br />
-              If you did not request this email, you can safely ignore it.
+              {hasUnsubscribeControls ? (
+                <>
+                  You received this notification from BUKKAKERY.
+                  <br />
+                  Update your email preferences or unsubscribe at any time below.
+                </>
+              ) : (
+                <>
+                  This email was sent by BUKKAKERY.
+                  <br />
+                  If you did not request this email, you can safely ignore it.
+                </>
+              )}
             </Text>
+            {hasUnsubscribeControls && (
+              <Text style={footerLinks}>
+                {preferencesUrl && (
+                  <Link href={preferencesUrl} style={footerLinkStrong}>
+                    Manage email preferences
+                  </Link>
+                )}
+                {preferencesUrl && unsubscribeUrl ? " · " : ""}
+                {unsubscribeUrl && (
+                  <Link href={unsubscribeUrl} style={footerLink}>
+                    Unsubscribe (1 click)
+                  </Link>
+                )}
+              </Text>
+            )}
             <Text style={footerLinks}>
               <Link href={`${APP_URL}/paginas/privacidad`} style={footerLink}>
                 Privacy
               </Link>
-              {" | "}
+              {" · "}
               <Link href={`${APP_URL}/paginas/terminos`} style={footerLink}>
                 Terms
               </Link>
-              {" | "}
+              {" · "}
               <Link href={`${APP_URL}/contact`} style={footerLink}>
                 Contact
               </Link>
@@ -209,6 +240,12 @@ const footerLinks = {
 
 const footerLink = {
   color: "#6b7280",
+  textDecoration: "underline",
+}
+
+const footerLinkStrong = {
+  color: "#111827",
+  fontWeight: "600",
   textDecoration: "underline",
 }
 
