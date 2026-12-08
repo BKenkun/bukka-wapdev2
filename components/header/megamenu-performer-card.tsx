@@ -117,13 +117,16 @@ export function MegamenuPerformerCard({ performer }: MegamenuPerformerCardProps)
         </div>
 
         {/* Name at bottom */}
-        <div className="absolute bottom-3 left-3 z-10">
+        <div className="absolute bottom-3 left-3 right-3 z-10">
           <span className="text-white text-sm font-medium group-hover:text-white transition-colors inline-flex items-center gap-1">
             {performer.name}
             {performer.verified && <VerifiedBadge className="w-4 h-4 flex-shrink-0" />}
           </span>
           {(performer.videoCount !== undefined || performer.totalViews !== undefined) && (
-            <div className="flex items-center gap-1.5 mt-0.5 text-xs" style={{ color: "var(--text-muted)" }}>
+            <div
+              className="flex items-center gap-1.5 mt-0.5 text-xs"
+              style={{ color: "var(--pc-stats-color, #FFFFFF)" }}
+            >
               {performer.videoCount !== undefined && (
                 <span>{performer.videoCount} {performer.videoCount === 1 ? "Video" : "Videos"}</span>
               )}
