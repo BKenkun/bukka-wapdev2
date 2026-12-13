@@ -4,6 +4,8 @@ import { FooterAccordion } from "@/components/footer/footer-accordion"
 import { NewsletterForm } from "@/components/footer/newsletter-form"
 import { getFooterSettings, type FooterSocialLink } from "@/lib/get-footer-settings"
 import { auth } from "@/auth"
+import { LocaleSwitcher } from "@/components/locale-switcher"
+import { getTranslations } from "@/lib/i18n/server"
 
 interface FooterLink {
   label: string
@@ -280,6 +282,7 @@ export async function Footer() {
     menuSocialLinks,
     informacionPages,
     footerSettings,
+    tFooter,
   ] = await Promise.all([
     getFooterMenuItems("footer-col-1", userTierLevel),
     getFooterMenuItems("footer-col-2", userTierLevel),
@@ -288,26 +291,27 @@ export async function Footer() {
     getSocialLinks(),
     getFooterPages(3),
     getFooterSettings(),
+    getTranslations("footer"),
   ])
 
   const sections: FooterSection[] = [
     {
-      title: serviciosMenu?.title || "SERVICES",
+      title: serviciosMenu?.title || tFooter("services"),
       links: serviciosMenu?.links || DEFAULT_SECTIONS[0].links,
     },
     {
-      title: contactoMenu?.title || "CONTACT",
+      title: contactoMenu?.title || tFooter("contact"),
       links: contactoMenu?.links || DEFAULT_SECTIONS[1].links,
     },
     {
-      title: informacionMenu?.title || "INFORMATION",
+      title: informacionMenu?.title || tFooter("information"),
       links: [
         ...(informacionMenu?.links || DEFAULT_SECTIONS[2].links),
         ...informacionPages,
       ],
     },
     {
-      title: facturacionMenu?.title || "BILLING",
+      title: facturacionMenu?.title || tFooter("billing"),
       links: facturacionMenu?.links || DEFAULT_SECTIONS[3].links,
     },
   ]
@@ -465,20 +469,22 @@ export async function Footer() {
           )}
         </div>
 
-        {/* Bottom: Copyright + Disclaimer */}
+        {/* Bottom: Copyright + Language Switcher + Disclaimer */}
         <div className="mt-10 pt-6" style={{ borderTop: `1px solid var(--footer-border-color)` }}>
-          <p
-            className="mb-3"
-            style={{
-              color: "var(--footer-copyright-color)",
-              fontFamily: "var(--global-font)",
-              fontSize: "11px",
-              fontWeight: 700,
-              lineHeight: "18px",
-            }}
-          >
-            {copyrightText}
-          </p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-3">
+            <p
+              style={{
+                color: "var(--footer-copyright-color)",
+                fontFamily: "var(--global-font)",
+                fontSize: "11px",
+                fontWeight: 700,
+                lineHeight: "18px",
+              }}
+            >
+              {copyrightText}
+            </p>
+            <LocaleSwitcher />
+          </div>
           <div
             className="[&_a]:underline [&_a]:hover:opacity-80 [&_a]:!text-[var(--footer-link-color)]"
             style={{

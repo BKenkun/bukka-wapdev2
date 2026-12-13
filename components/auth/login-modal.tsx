@@ -18,6 +18,7 @@ import {
   clearStoredSessionActivity,
   markSessionExpiredNotice,
 } from "@/lib/session-timeout"
+import { useTranslations } from "@/components/locale-provider"
 
 interface LoginModalProps {
   open: boolean
@@ -37,6 +38,7 @@ const inputStyle = {
 
 export function LoginModal({ open, onOpenChange, defaultView = "login", callbackUrl }: LoginModalProps) {
   const router = useRouter()
+  const t = useTranslations("auth")
   const [view, setView] = useState<ModalView>(defaultView)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState("")
@@ -83,11 +85,9 @@ export function LoginModal({ open, onOpenChange, defaultView = "login", callback
 
       if (result?.error) {
         if (result.error === "MissingCSRF" || result.error === "Configuration") {
-          setError(
-            "Cookies are blocked in this embedded preview. Enable third-party cookies or open the app in a new tab to log in."
-          )
+          setError(t("errCookiesBlocked"))
         } else {
-          setError("Incorrect email or password")
+          setError(t("errInvalidCredentials"))
         }
         setIsLoading(false)
         return
@@ -103,7 +103,7 @@ export function LoginModal({ open, onOpenChange, defaultView = "login", callback
         router.refresh()
       }
     } catch {
-      setError("Error logging in")
+      setError(t("errLoginFailed"))
       setIsLoading(false)
     }
   }
@@ -114,13 +114,13 @@ export function LoginModal({ open, onOpenChange, defaultView = "login", callback
     setError("")
 
     if (registerData.password !== registerData.confirmPassword) {
-      setError("Passwords do not match")
+      setError(t("errPasswordsMismatch"))
       setIsLoading(false)
       return
     }
 
     if (registerData.password.length < 6) {
-      setError("Password must be at least 6 characters")
+      setError(t("errPasswordTooShort"))
       setIsLoading(false)
       return
     }
@@ -144,12 +144,12 @@ export function LoginModal({ open, onOpenChange, defaultView = "login", callback
       const data = await response.json()
 
       if (!response.ok) {
-        setError(data.error || "Error creating account")
+        setError(data.error || t("errCreateFailed"))
         setIsLoading(false)
         return
       }
 
-      setSuccess("Account created! Check your email to verify it.")
+      setSuccess(t("emailSent"))
       setRegisterData({ name: "", email: "", password: "", confirmPassword: "" })
       setIsLoading(false)
 
@@ -158,7 +158,7 @@ export function LoginModal({ open, onOpenChange, defaultView = "login", callback
         setSuccess("")
       }, 3000)
     } catch {
-      setError("Error creating account")
+      setError(t("errCreateFailed"))
       setIsLoading(false)
     }
   }
@@ -180,7 +180,7 @@ export function LoginModal({ open, onOpenChange, defaultView = "login", callback
       const data = await response.json()
 
       if (!response.ok) {
-        setError(data.error || "Error processing the request")
+        setError(data.error || t("errRequestFailed"))
         setIsLoading(false)
         return
       }
@@ -188,7 +188,7 @@ export function LoginModal({ open, onOpenChange, defaultView = "login", callback
       setView("forgot-password-success")
       setIsLoading(false)
     } catch {
-      setError("Error processing the request")
+      setError(t("errRequestFailed"))
       setIsLoading(false)
     }
   }
@@ -196,13 +196,13 @@ export function LoginModal({ open, onOpenChange, defaultView = "login", callback
   const getTitle = () => {
     switch (view) {
       case "login":
-        return "Log In"
+        return t("logIn")
       case "register":
-        return "Create Account"
+        return t("createAccount")
       case "forgot-password":
-        return "Reset Password"
+        return t("resetPassword")
       case "forgot-password-success":
-        return "Email Sent"
+        return t("emailSent")
     }
   }
 
@@ -230,7 +230,7 @@ export function LoginModal({ open, onOpenChange, defaultView = "login", callback
                 borderBottom: view === "login" ? "2px solid var(--accent-color)" : "2px solid transparent",
               }}
             >
-              Log In
+              {t("logIn")}
             </button>
             <button
               type="button"
@@ -241,7 +241,7 @@ export function LoginModal({ open, onOpenChange, defaultView = "login", callback
                 borderBottom: view === "register" ? "2px solid var(--accent-color)" : "2px solid transparent",
               }}
             >
-              Sign Up
+              {t("signUp")}
             </button>
           </div>
         )}
@@ -256,12 +256,12 @@ export function LoginModal({ open, onOpenChange, defaultView = "login", callback
 
             <div className="space-y-2">
               <Label htmlFor="login-email" className="text-sm" style={{ color: "var(--text-primary)" }}>
-                Email
+                {t("email")}
               </Label>
               <Input
                 id="login-email"
                 type="email"
-                placeholder="you@email.com"
+                placeholder={t("emailPlaceholder")}
                 value={loginData.email}
                 onChange={(e) => setLoginData({ ...loginData, email: e.target.value })}
                 required
@@ -273,7 +273,7 @@ export function LoginModal({ open, onOpenChange, defaultView = "login", callback
 
             <div className="space-y-2">
               <Label htmlFor="login-password" className="text-sm" style={{ color: "var(--text-primary)" }}>
-                Password
+                {t("password")}
               </Label>
               <Input
                 id="login-password"
@@ -296,10 +296,10 @@ export function LoginModal({ open, onOpenChange, defaultView = "login", callback
               {isLoading ? (
                 <span className="flex items-center justify-center gap-2">
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Logging in...
+                  {t("loggingIn")}
                 </span>
               ) : (
-                "Log In"
+                t("logIn")
               )}
             </button>
 
@@ -310,7 +310,7 @@ export function LoginModal({ open, onOpenChange, defaultView = "login", callback
                 className="text-sm transition-colors cursor-pointer"
                 style={{ color: "var(--text-muted)" }}
               >
-                Forgot your password?
+                {t("forgotPassword")}
               </button>
             </div>
           </form>
@@ -332,12 +332,12 @@ export function LoginModal({ open, onOpenChange, defaultView = "login", callback
 
             <div className="space-y-2">
               <Label htmlFor="register-name" className="text-sm" style={{ color: "var(--text-primary)" }}>
-                Name
+                {t("name")}
               </Label>
               <Input
                 id="register-name"
                 type="text"
-                placeholder="Your name"
+                placeholder={t("namePlaceholder")}
                 value={registerData.name}
                 onChange={(e) => setRegisterData({ ...registerData, name: e.target.value })}
                 required
@@ -349,12 +349,12 @@ export function LoginModal({ open, onOpenChange, defaultView = "login", callback
 
             <div className="space-y-2">
               <Label htmlFor="register-email" className="text-sm" style={{ color: "var(--text-primary)" }}>
-                Email
+                {t("email")}
               </Label>
               <Input
                 id="register-email"
                 type="email"
-                placeholder="you@email.com"
+                placeholder={t("emailPlaceholder")}
                 value={registerData.email}
                 onChange={(e) => setRegisterData({ ...registerData, email: e.target.value })}
                 required
@@ -366,12 +366,12 @@ export function LoginModal({ open, onOpenChange, defaultView = "login", callback
 
             <div className="space-y-2">
               <Label htmlFor="register-password" className="text-sm" style={{ color: "var(--text-primary)" }}>
-                Password
+                {t("password")}
               </Label>
               <Input
                 id="register-password"
                 type="password"
-                placeholder="At least 6 characters"
+                placeholder={t("passwordMinPlaceholder")}
                 value={registerData.password}
                 onChange={(e) => setRegisterData({ ...registerData, password: e.target.value })}
                 required
@@ -383,12 +383,12 @@ export function LoginModal({ open, onOpenChange, defaultView = "login", callback
 
             <div className="space-y-2">
               <Label htmlFor="register-confirm" className="text-sm" style={{ color: "var(--text-primary)" }}>
-                Confirm Password
+                {t("confirmPassword")}
               </Label>
               <Input
                 id="register-confirm"
                 type="password"
-                placeholder="Repeat your password"
+                placeholder={t("confirmPasswordPlaceholder")}
                 value={registerData.confirmPassword}
                 onChange={(e) => setRegisterData({ ...registerData, confirmPassword: e.target.value })}
                 required
@@ -406,10 +406,10 @@ export function LoginModal({ open, onOpenChange, defaultView = "login", callback
               {isLoading ? (
                 <span className="flex items-center justify-center gap-2">
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Creating account...
+                  {t("creatingAccount")}
                 </span>
               ) : (
-                "Create Account"
+                t("createAccount")
               )}
             </button>
           </form>
@@ -424,11 +424,11 @@ export function LoginModal({ open, onOpenChange, defaultView = "login", callback
               style={{ color: "var(--text-muted)" }}
             >
               <ArrowLeft className="w-4 h-4" />
-              Back
+              {t("back")}
             </button>
 
             <p className="text-sm text-center" style={{ color: "var(--text-muted)" }}>
-              Enter your email and we will send you a link to reset your password.
+              {t("forgotInstructions")}
             </p>
 
             <form onSubmit={handleForgotPasswordSubmit} className="space-y-5">
@@ -440,12 +440,12 @@ export function LoginModal({ open, onOpenChange, defaultView = "login", callback
 
               <div className="space-y-2">
                 <Label htmlFor="forgot-email" className="text-sm" style={{ color: "var(--text-primary)" }}>
-                  Email
+                  {t("email")}
                 </Label>
                 <Input
                   id="forgot-email"
                   type="email"
-                  placeholder="you@email.com"
+                  placeholder={t("emailPlaceholder")}
                   value={forgotPasswordEmail}
                   onChange={(e) => setForgotPasswordEmail(e.target.value)}
                   required
@@ -463,10 +463,10 @@ export function LoginModal({ open, onOpenChange, defaultView = "login", callback
                 {isLoading ? (
                   <span className="flex items-center justify-center gap-2">
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Sending...
+                    {t("sending")}
                   </span>
                 ) : (
-                  "Send link"
+                  t("sendLink")
                 )}
               </button>
             </form>
@@ -479,19 +479,14 @@ export function LoginModal({ open, onOpenChange, defaultView = "login", callback
               <div className="w-16 h-16 bg-green-500/20 flex items-center justify-center">
                 <Mail className="w-8 h-8 text-green-500" />
               </div>
-              <div className="space-y-2">
-                <p className="text-sm" style={{ color: "var(--text-primary)" }}>
-                  We have sent a link to
-                </p>
-                <p className="font-medium" style={{ color: "var(--accent-color)" }}>
-                  {forgotPasswordEmail}
-                </p>
-              </div>
+              <p className="text-sm" style={{ color: "var(--text-primary)" }}>
+                {t("sentLinkTo", { email: forgotPasswordEmail })}
+              </p>
               <p className="text-sm" style={{ color: "var(--text-muted)" }}>
-                If an account exists with that email, you will receive instructions to reset your password.
+                {t("resetEmailHint")}
               </p>
               <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-                The link will expire in 1 hour.
+                {t("linkExpires")}
               </p>
             </div>
 
@@ -500,7 +495,7 @@ export function LoginModal({ open, onOpenChange, defaultView = "login", callback
               onClick={() => setView("login")}
               className="w-full btn-primary"
             >
-              Back to Log In
+              {t("backToLogin")}
             </button>
           </div>
         )}

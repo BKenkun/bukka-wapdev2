@@ -12,6 +12,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet"
 import type { NavItemWithMegamenu } from "@/types/megamenu"
+import { useTranslations } from "@/components/locale-provider"
 
 interface MobileMenuProps {
   links: NavItemWithMegamenu[]
@@ -19,6 +20,7 @@ interface MobileMenuProps {
 
 export function MobileMenu({ links }: MobileMenuProps) {
   const [open, setOpen] = useState(false)
+  const t = useTranslations("nav")
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
@@ -30,7 +32,7 @@ export function MobileMenu({ links }: MobileMenuProps) {
           style={{ color: "var(--header-nav-text)" }}
         >
           <IconMenu2 className="size-6" />
-          <span className="sr-only">Open menu</span>
+          <span className="sr-only">{t("openMenu")}</span>
         </Button>
       </SheetTrigger>
       <SheetContent
@@ -39,7 +41,7 @@ export function MobileMenu({ links }: MobileMenuProps) {
         style={{ backgroundColor: "var(--global-bg)", borderColor: "var(--footer-border-color)" }}
       >
         <SheetHeader className="p-4 border-b" style={{ borderColor: "var(--footer-border-color)" }}>
-          <SheetTitle className="text-left" style={{ color: "var(--text-primary)" }}>Menu</SheetTitle>
+          <SheetTitle className="text-left" style={{ color: "var(--text-primary)" }}>{t("menu")}</SheetTitle>
         </SheetHeader>
         <nav className="flex flex-col py-4">
           {links.map((link, index) => (

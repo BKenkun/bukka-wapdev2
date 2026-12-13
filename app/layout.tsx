@@ -5,6 +5,7 @@ import "./globals.css"
 import { Providers } from "./providers"
 import { getSeoMetadata } from "@/lib/get-site-settings"
 import { ClarityScript } from "@/components/clarity-script"
+import { getRequestLocale, getRequestMessages } from "@/lib/i18n/server"
 
 const Analytics = () => null
 
@@ -48,15 +49,18 @@ export async function generateMetadata(): Promise<Metadata> {
   }
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode
 }>) {
+  const locale = await getRequestLocale()
+  const messages = await getRequestMessages(locale)
+
   return (
-    <html lang="es" suppressHydrationWarning>
+    <html lang={locale} suppressHydrationWarning>
       <body className={`${montserrat.variable} font-sans antialiased bg-black text-white`} suppressHydrationWarning>
-        <Providers>
+        <Providers initialLocale={locale} initialMessages={messages}>
           {children}
         </Providers>
         <Analytics />

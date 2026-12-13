@@ -11,20 +11,23 @@ import { SectionHeader } from "@/components/section-header"
 import { UserBadgeStrip } from "@/components/user-badge-strip"
 import { ProfileTabs } from "./profile-tabs"
 import { stripForumHtmlToText } from "@/lib/forum-rich-text"
+import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
+import { formatLocaleDate, formatLocaleNumber } from "@/lib/i18n/format"
+import type { Translator } from "@/lib/i18n/translate"
 
 interface ForumProfilePageProps {
   params: Promise<{ slug: string }>
 }
 
-function formatTimeAgo(date: Date): string {
+function formatTimeAgo(date: Date, tCommon: Translator): string {
   const now = new Date()
   const diffInSeconds = Math.floor((now.getTime() - date.getTime()) / 1000)
 
-  if (diffInSeconds < 60) return "a few seconds ago"
-  if (diffInSeconds < 3600) return `${Math.floor(diffInSeconds / 60)} min ago`
-  if (diffInSeconds < 86400) return `${Math.floor(diffInSeconds / 3600)} hours ago`
-  if (diffInSeconds < 604800) return `${Math.floor(diffInSeconds / 86400)} days ago`
-  return `${Math.floor(diffInSeconds / 604800)} weeks ago`
+  if (diffInSeconds < 60) return tCommon("fewSecondsAgo")
+  if (diffInSeconds < 3600) return tCommon("minAgo", { count: Math.floor(diffInSeconds / 60) })
+  if (diffInSeconds < 86400) return tCommon("hoursAgo", { count: Math.floor(diffInSeconds / 3600) })
+  if (diffInSeconds < 604800) return tCommon("daysAgo", { count: Math.floor(diffInSeconds / 86400) })
+  return tCommon("weeksAgo", { count: Math.floor(diffInSeconds / 604800) })
 }
 
 export async function generateMetadata({ params }: ForumProfilePageProps) {
@@ -43,7 +46,11 @@ export async function generateMetadata({ params }: ForumProfilePageProps) {
 
 export default async function ForumProfilePage({ params }: ForumProfilePageProps) {
   await ensureDbSchemaSynced()
-  const { slug } = await params
+  const [{ slug }, locale] = await Promise.all([params, getRequestLocale()])
+  const [t, tCommon] = await Promise.all([
+    getTranslations("forum", locale),
+    getTranslations("common", locale),
+  ])
 
   const user = await prisma.user.findUnique({
     where: { id: slug },
@@ -96,7 +103,7 @@ export default async function ForumProfilePage({ params }: ForumProfilePageProps
     >
       <div className="w-full max-w-[1400px] mx-auto px-4 md:px-8 pt-6 md:pt-8 pb-16">
         <div className="mb-6 md:mb-8">
-          <SectionHeader title="MEMBER PROFILE" />
+          <SectionHeader title={t("memberProfile").toUpperCase()} />
         </div>
 
         <div className="mb-5">
@@ -106,7 +113,7 @@ export default async function ForumProfilePage({ params }: ForumProfilePageProps
             style={{ color: "var(--text-muted)" }}
           >
             <ArrowLeft className="w-4 h-4" />
-            Back to Forum
+            {t("backToForum")}
           </Link>
         </div>
 
@@ -147,7 +154,11 @@ export default async function ForumProfilePage({ params }: ForumProfilePageProps
                 style={{ color: "var(--text-secondary)" }}
               >
                 <MessageSquare className="w-3.5 h-3.5" />
-                <span>{authorData.totalComments} community comments</span>
+                <span>
+                  {t("communityCommentsCount", {
+                    count: formatLocaleNumber(authorData.totalComments, locale),
+                  })}
+                </span>
               </div>
 
               {user.bio && (
@@ -164,10 +175,11 @@ export default async function ForumProfilePage({ params }: ForumProfilePageProps
                 className="font-montserrat text-[12px] mb-6"
                 style={{ color: "var(--text-muted)" }}
               >
-                Member since{" "}
-                {new Date(user.createdAt).toLocaleDateString("en-US", {
-                  year: "numeric",
-                  month: "long",
+                {t("memberSince", {
+                  date: formatLocaleDate(user.createdAt, locale, {
+                    year: "numeric",
+                    month: "long",
+                  }),
                 })}
               </p>
 
@@ -190,7 +202,7 @@ export default async function ForumProfilePage({ params }: ForumProfilePageProps
                     className="font-montserrat text-[11px] uppercase tracking-[0.08em]"
                     style={{ color: "var(--text-muted)" }}
                   >
-                    Likes
+                    {t("likes")}
                   </span>
                 </div>
                 <div>
@@ -204,7 +216,7 @@ export default async function ForumProfilePage({ params }: ForumProfilePageProps
                     className="font-montserrat text-[11px] uppercase tracking-[0.08em]"
                     style={{ color: "var(--text-muted)" }}
                   >
-                    Topics
+                    {t("topics")}
                   </span>
                 </div>
                 <div>
@@ -218,7 +230,7 @@ export default async function ForumProfilePage({ params }: ForumProfilePageProps
                     className="font-montserrat text-[11px] uppercase tracking-[0.08em]"
                     style={{ color: "var(--text-muted)" }}
                   >
-                    Rep
+                    {t("rep")}
                   </span>
                 </div>
               </div>
@@ -229,7 +241,7 @@ export default async function ForumProfilePage({ params }: ForumProfilePageProps
                     href={`/performers/${user.Performer.slug}`}
                     className="w-full btn-primary inline-flex items-center justify-center gap-2 text-[13px]"
                   >
-                    <span>View Actress Profile</span>
+                    <span>{t("viewActressProfile")}</span>
                     <ExternalLink className="w-3.5 h-3.5" />
                   </Link>
                 )}
@@ -238,7 +250,7 @@ export default async function ForumProfilePage({ params }: ForumProfilePageProps
                   className="w-full btn-secondary inline-flex items-center justify-center gap-2 text-[13px]"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
-                  Back to Forum
+                  {t("backToForum")}
                 </Link>
               </div>
             </div>
@@ -258,7 +270,7 @@ export default async function ForumProfilePage({ params }: ForumProfilePageProps
                 className="font-montserrat text-[11px] font-bold uppercase tracking-[0.14em] mb-4"
                 style={{ color: "var(--text-muted)" }}
               >
-                Forum Activity
+                {t("forumActivity")}
               </h2>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums">
                 <div
@@ -278,7 +290,7 @@ export default async function ForumProfilePage({ params }: ForumProfilePageProps
                     className="font-montserrat text-[12px]"
                     style={{ color: "var(--text-muted)" }}
                   >
-                    Topics Created
+                    {t("topicsCreated")}
                   </span>
                 </div>
                 <div
@@ -298,7 +310,7 @@ export default async function ForumProfilePage({ params }: ForumProfilePageProps
                     className="font-montserrat text-[12px]"
                     style={{ color: "var(--text-muted)" }}
                   >
-                    Replies
+                    {t("replies")}
                   </span>
                 </div>
                 <div
@@ -318,7 +330,7 @@ export default async function ForumProfilePage({ params }: ForumProfilePageProps
                     className="font-montserrat text-[12px]"
                     style={{ color: "var(--text-muted)" }}
                   >
-                    Likes Received
+                    {t("likesReceived")}
                   </span>
                 </div>
                 <div
@@ -338,7 +350,7 @@ export default async function ForumProfilePage({ params }: ForumProfilePageProps
                     className="font-montserrat text-[12px]"
                     style={{ color: "var(--text-muted)" }}
                   >
-                    Reputation
+                    {t("reputation")}
                   </span>
                 </div>
               </div>
@@ -357,7 +369,7 @@ export default async function ForumProfilePage({ params }: ForumProfilePageProps
                       : plainPreview,
                   likes: post.likeCount,
                   responses: post.replyCount,
-                  timeAgo: formatTimeAgo(post.createdAt),
+                  timeAgo: formatTimeAgo(post.createdAt, tCommon),
                 }
               })}
               replies={user.ForumReply.map((reply) => ({
@@ -368,7 +380,7 @@ export default async function ForumProfilePage({ params }: ForumProfilePageProps
                   reply.content.length > 150
                     ? reply.content.substring(0, 150) + "..."
                     : reply.content,
-                timeAgo: formatTimeAgo(reply.createdAt),
+                timeAgo: formatTimeAgo(reply.createdAt, tCommon),
               }))}
             />
           </main>

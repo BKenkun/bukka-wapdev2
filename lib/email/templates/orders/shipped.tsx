@@ -1,6 +1,8 @@
 import * as React from "react"
 import { Section, Text, Hr } from "@react-email/components"
 import { BaseEmail, EmailButton, EmailHeading, EmailText, EmailInfoBox } from "../base"
+import type { AppLocale } from "@/lib/i18n/config"
+import { getEmailCopy } from "../../i18n"
 
 interface OrderShippedProps {
   customerName: string
@@ -9,6 +11,7 @@ interface OrderShippedProps {
   carrier?: string
   estimatedDelivery?: string
   trackingUrl?: string
+  locale?: AppLocale
 }
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://bukkakery.com"
@@ -20,38 +23,39 @@ export function OrderShippedTemplate({
   carrier,
   estimatedDelivery,
   trackingUrl,
+  locale,
 }: OrderShippedProps) {
+  const copy = getEmailCopy(locale)
+  const t = copy.orderShipped
+
   return (
-    <BaseEmail preview={`Your order #${orderNumber} is on its way`}>
-      <EmailHeading>Your order is on its way</EmailHeading>
+    <BaseEmail preview={t.preview(orderNumber)} locale={locale}>
+      <EmailHeading>{t.heading}</EmailHeading>
+
+      <EmailText>{copy.greeting(customerName)}</EmailText>
 
       <EmailText>
-        Hi {customerName},
-      </EmailText>
-
-      <EmailText>
-        Great news! Your order <strong>#{orderNumber}</strong> has been
-        shipped and is on its way to you.
+        {t.bodyPrefix} <strong>#{orderNumber}</strong> {t.bodySuffix}
       </EmailText>
 
       <Section style={trackingBox}>
-        <Text style={trackingTitle}>Tracking Information</Text>
-        {carrier && <Text style={trackingDetail}>Carrier: {carrier}</Text>}
+        <Text style={trackingTitle}>{t.trackingTitle}</Text>
+        {carrier && <Text style={trackingDetail}>{t.carrier}: {carrier}</Text>}
         {trackingNumber && (
           <Text style={trackingNumber_style}>
-            Tracking number: <strong>{trackingNumber}</strong>
+            {t.trackingNumber}: <strong>{trackingNumber}</strong>
           </Text>
         )}
         {estimatedDelivery && (
           <Text style={trackingDetail}>
-            Estimated delivery: {estimatedDelivery}
+            {t.estimatedDelivery}: {estimatedDelivery}
           </Text>
         )}
       </Section>
 
       {trackingUrl && (
         <div style={{ textAlign: "center", margin: "24px 0" }}>
-          <EmailButton href={trackingUrl}>Track Shipment</EmailButton>
+          <EmailButton href={trackingUrl}>{t.trackShipment}</EmailButton>
         </div>
       )}
 
@@ -59,14 +63,11 @@ export function OrderShippedTemplate({
 
       <EmailInfoBox variant="info">
         <EmailText style={{ margin: 0, fontSize: "14px" }}>
-          You'll receive your package in the coming days. If you're not home,
-          the carrier may leave a notice or attempt delivery at another time.
+          {t.deliveryNotice}
         </EmailText>
       </EmailInfoBox>
 
-      <EmailText>
-        If you have any questions about your shipment, feel free to contact us.
-      </EmailText>
+      <EmailText>{t.questions}</EmailText>
 
       <div style={{ textAlign: "center", margin: "24px 0" }}>
         <a
@@ -77,7 +78,7 @@ export function OrderShippedTemplate({
             fontSize: "14px",
           }}
         >
-          View order details
+          {t.viewOrderDetails}
         </a>
       </div>
     </BaseEmail>

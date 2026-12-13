@@ -1,4 +1,6 @@
 import Link from "next/link"
+import { getI18n } from "@/lib/i18n/server"
+import { formatLocaleDate } from "@/lib/i18n/format"
 
 interface Performer {
   id: string
@@ -28,11 +30,13 @@ function formatDuration(seconds: number): string {
   return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`
 }
 
-export function VideoInformation({ description, performers, tags, director, releaseDate, duration, categories }: VideoInformationProps) {
-  // Si no hay información, no mostrar nada
+export async function VideoInformation({ description, performers, tags, director, releaseDate, duration, categories }: VideoInformationProps) {
+  // Hide block if no metadata is present
   if (!description && performers.length === 0 && tags.length === 0 && !director && !releaseDate && !duration && (!categories || categories.length === 0)) {
     return null
   }
+
+  const { locale, t } = await getI18n("videos")
 
   return (
     <div className="mt-6 space-y-6">
@@ -40,13 +44,13 @@ export function VideoInformation({ description, performers, tags, director, rele
         {performers.length > 0 && (
           <div>
             <span className="font-bold text-base leading-6">
-              {performers.length > 1 ? "Actrices: " : "Actriz: "}
+              {performers.length > 1 ? `${t("performersLabel")}: ` : `${t("performerLabel")}: `}
             </span>
             <span className="font-normal text-base leading-6">
               {performers.map((performer, index) => (
                 <span key={performer.id}>
                   <Link
-                    href={`/modelos/${performer.slug}`}
+                    href={`/performers/${performer.slug}`}
                     className="hover:opacity-80 transition-colors"
                   >
                     {performer.name}
@@ -60,20 +64,20 @@ export function VideoInformation({ description, performers, tags, director, rele
 
         {director && (
           <div>
-            <span className="font-bold text-base leading-6">Dirigido por: </span>
+            <span className="font-bold text-base leading-6">{t("directedBy")}: </span>
             <span className="font-normal text-base leading-6">{director}</span>
           </div>
         )}
 
         {releaseDate && (
           <div>
-            <span className="font-bold text-base leading-6">Fecha de lanzamiento: </span>
+            <span className="font-bold text-base leading-6">{t("releaseDate")}: </span>
             <span className="font-normal text-base leading-6">
-              {new Date(releaseDate).toLocaleDateString('en-US', {
-                year: 'numeric',
-                month: 'long',
-                day: 'numeric',
-                timeZone: 'UTC',
+              {formatLocaleDate(releaseDate, locale, {
+                year: "numeric",
+                month: "long",
+                day: "numeric",
+                timeZone: "UTC",
               })}
             </span>
           </div>
@@ -81,7 +85,7 @@ export function VideoInformation({ description, performers, tags, director, rele
 
         {duration !== null && duration !== undefined && duration > 0 && (
           <div>
-            <span className="font-bold text-base leading-6">Duration: </span>
+            <span className="font-bold text-base leading-6">{t("duration")}: </span>
             <span className="font-normal text-base leading-6">{formatDuration(duration)}</span>
           </div>
         )}
@@ -89,7 +93,7 @@ export function VideoInformation({ description, performers, tags, director, rele
         {categories && categories.length > 0 && (
           <div>
             <span className="font-bold text-base leading-6">
-              {categories.length > 1 ? "Categories: " : "Category: "}
+              {categories.length > 1 ? `${t("categories")}: ` : `${t("category")}: `}
             </span>
             <span className="font-normal text-base leading-6">
               {categories.map((category, index) => (
@@ -109,7 +113,7 @@ export function VideoInformation({ description, performers, tags, director, rele
 
         {description && (
           <div>
-            <span className="font-bold text-base leading-6">Description: </span>
+            <span className="font-bold text-base leading-6">{t("description")}: </span>
             <span className="font-normal text-base leading-6">{description}</span>
           </div>
         )}

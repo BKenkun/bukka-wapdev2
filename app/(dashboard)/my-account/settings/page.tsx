@@ -32,41 +32,14 @@ import {
   type TenureProgress,
 } from "@/lib/user-badges"
 import { CommunityAuthorHeader } from "@/components/user-badge-strip"
-
-const profileSchema = z.object({
-  nombre: z
-    .string()
-    .min(1, "Name is required")
-    .max(100, "Name cannot exceed 100 characters"),
-  username: z
-    .string()
-    .min(3, "Username must be at least 3 characters")
-    .max(30, "Username cannot exceed 30 characters")
-    .regex(/^[a-zA-Z0-9_]+$/, "Only letters, numbers, and underscores")
-    .optional()
-    .or(z.literal("")),
-  bio: z
-    .string()
-    .max(500, "Bio cannot exceed 500 characters")
-    .optional()
-    .or(z.literal("")),
-})
-
-const passwordSchema = z
-  .object({
-    actual: z.string().min(1, "Current password is required"),
-    nueva: z
-      .string()
-      .min(8, "At least 8 characters")
-      .regex(/[a-z]/, "Must contain at least one lowercase letter")
-      .regex(/[A-Z]/, "Must contain at least one uppercase letter")
-      .regex(/\d/, "Must contain at least one number"),
-    confirmar: z.string().min(1, "Please confirm the new password"),
-  })
-  .refine((data) => data.nueva === data.confirmar, {
-    message: "Passwords do not match",
-    path: ["confirmar"],
-  })
+import { useLocale, useTranslations } from "@/components/locale-provider"
+import {
+  DEFAULT_LOCALE,
+  SUPPORTED_LOCALE_OPTIONS,
+  resolveLocale,
+  type AppLocale,
+} from "@/lib/i18n/config"
+import { formatLocaleDate } from "@/lib/i18n/format"
 
 interface UserData {
   id: string
@@ -98,6 +71,7 @@ interface UserData {
   notifyNewContent: boolean
   notifySubscription: boolean
   notifyMarketing: boolean
+  locale?: string | null
 }
 
 interface FormErrors {
@@ -123,6 +97,9 @@ export default function ConfiguracionPage() {
   const [savingNotifications, setSavingNotifications] = useState(false)
   const [loadingUser, setLoadingUser] = useState(true)
 
+  const { locale: activeLocale, setLocale: setActiveLocale } = useLocale()
+  const t = useTranslations("account")
+  const tCommon = useTranslations("common")
   const [formErrors, setFormErrors] = useState<FormErrors>({})
   const [passwordErrors, setPasswordErrors] = useState<PasswordErrors>({})
 
@@ -131,6 +108,7 @@ export default function ConfiguracionPage() {
     email: "",
     username: "",
     bio: "",
+    locale: DEFAULT_LOCALE as AppLocale,
   })
 
   const [badgeConfig, setBadgeConfig] = useState<{
@@ -195,6 +173,7 @@ export default function ConfiguracionPage() {
             email: user.email || "",
             username: user.username || "",
             bio: user.bio || "",
+            locale: resolveLocale(user.locale),
           })
           setBadgeConfig({
             relationshipStatus: user.relationshipStatus || "",
@@ -251,16 +230,59 @@ export default function ConfiguracionPage() {
   }, [userMeta, badgeConfig.relationshipStatus, badgeConfig.communityRole])
 
   const passwordRequirements = [
-    { text: "At least 8 characters", met: passwordData.nueva.length >= 8 },
+    { text: t("settings.reqMinChars"), met: passwordData.nueva.length >= 8 },
     {
-      text: "Contains uppercase and lowercase letters",
+      text: t("settings.reqUpperLower"),
       met: /[a-z]/.test(passwordData.nueva) && /[A-Z]/.test(passwordData.nueva),
     },
-    { text: "Contains at least one number", met: /\d/.test(passwordData.nueva) },
+    { text: t("settings.reqNumber"), met: /\d/.test(passwordData.nueva) },
   ]
 
+  const localizedProfileSchema = useMemo(
+    () =>
+      z.object({
+        nombre: z
+          .string()
+          .min(1, t("settings.valNameRequired"))
+          .max(100, t("settings.valNameMax")),
+        username: z
+          .string()
+          .min(3, t("settings.valUsernameMin"))
+          .max(30, t("settings.valUsernameMax"))
+          .regex(/^[a-zA-Z0-9_]+$/, t("settings.valUsernamePattern"))
+          .optional()
+          .or(z.literal("")),
+        bio: z
+          .string()
+          .max(500, t("settings.valBioMax"))
+          .optional()
+          .or(z.literal("")),
+      }),
+    [t]
+  )
+
+  const localizedPasswordSchema = useMemo(
+    () =>
+      z
+        .object({
+          actual: z.string().min(1, t("settings.valCurrentPwdRequired")),
+          nueva: z
+            .string()
+            .min(8, t("settings.valNewPwdMin"))
+            .regex(/[a-z]/, t("settings.valNewPwdLower"))
+            .regex(/[A-Z]/, t("settings.valNewPwdUpper"))
+            .regex(/\d/, t("settings.valNewPwdNum")),
+          confirmar: z.string().min(1, t("settings.valConfirmPwdRequired")),
+        })
+        .refine((data) => data.nueva === data.confirmar, {
+          message: t("settings.valPasswordsMismatch"),
+          path: ["confirmar"],
+        }),
+    [t]
+  )
+
   const validateProfile = () => {
-    const result = profileSchema.safeParse(formData)
+    const result = localizedProfileSchema.safeParse(formData)
     if (!result.success) {
       const errors: FormErrors = {}
       result.error.errors.forEach((err) => {
@@ -275,7 +297,7 @@ export default function ConfiguracionPage() {
   }
 
   const validatePassword = () => {
-    const result = passwordSchema.safeParse(passwordData)
+    const result = localizedPasswordSchema.safeParse(passwordData)
     if (!result.success) {
       const errors: PasswordErrors = {}
       result.error.errors.forEach((err) => {
@@ -291,7 +313,7 @@ export default function ConfiguracionPage() {
 
   const handleSaveProfile = async () => {
     if (!validateProfile()) {
-      toast.error("Please fix the form errors")
+      toast.error(t("settings.errFixForm"))
       return
     }
 
@@ -304,24 +326,29 @@ export default function ConfiguracionPage() {
           name: formData.nombre,
           username: formData.username || undefined,
           bio: formData.bio || null,
+          locale: formData.locale,
         }),
       })
 
       if (res.ok) {
-        toast.success("Profile updated successfully")
-        await update()
+        if (formData.locale !== activeLocale) {
+          await setActiveLocale(formData.locale)
+        } else {
+          await update()
+        }
+        toast.success(t("settings.toastProfileUpdated"))
       } else {
         const data = await res.json()
         if (data.error === "Username already taken") {
-          setFormErrors({ ...formErrors, username: "This username is already taken" })
-          toast.error("This username is already taken")
+          setFormErrors({ ...formErrors, username: t("settings.errUsernameTaken") })
+          toast.error(t("settings.errUsernameTaken"))
         } else {
-          toast.error(data.error || "Error updating profile")
+          toast.error(data.error || t("settings.errUpdateProfile"))
         }
       }
     } catch (error) {
       console.error("Error saving profile:", error)
-      toast.error("Error saving changes")
+      toast.error(t("settings.errSaveChanges"))
     } finally {
       setSaving(false)
     }
@@ -329,7 +356,7 @@ export default function ConfiguracionPage() {
 
   const handleSaveBadges = async () => {
     if (!userMeta?.canCustomizeBadges) {
-      toast.error("An active paid subscription is required to customize badges")
+      toast.error(t("settings.errPaidForBadges"))
       return
     }
 
@@ -351,13 +378,13 @@ export default function ConfiguracionPage() {
             prev ? { ...prev, badges: data.user.badges } : prev
           )
         }
-        toast.success("Your badge has been set!")
+        toast.success(t("settings.toastBadgeSet"))
       } else {
-        toast.error(data.error || "Could not update badge")
+        toast.error(data.error || t("settings.errUpdateBadge"))
       }
     } catch (error) {
       console.error("Error saving badges:", error)
-      toast.error("Error saving community badge")
+      toast.error(t("settings.errSaveBadge"))
     } finally {
       setSavingBadges(false)
     }
@@ -365,7 +392,7 @@ export default function ConfiguracionPage() {
 
   const handleChangePassword = async () => {
     if (!validatePassword()) {
-      toast.error("Please fix the form errors")
+      toast.error(t("settings.errFixForm"))
       return
     }
 
@@ -382,21 +409,21 @@ export default function ConfiguracionPage() {
       })
 
       if (res.ok) {
-        toast.success("Password updated successfully")
+        toast.success(t("settings.toastPasswordUpdated"))
         setPasswordData({ actual: "", nueva: "", confirmar: "" })
         setPasswordErrors({})
       } else {
         const data = await res.json()
         if (data.error === "Current password is incorrect") {
-          setPasswordErrors({ ...passwordErrors, actual: "Current password is incorrect" })
-          toast.error("Current password is incorrect")
+          setPasswordErrors({ ...passwordErrors, actual: t("settings.errIncorrectPassword") })
+          toast.error(t("settings.errIncorrectPassword"))
         } else {
-          toast.error(data.error || "Error changing password")
+          toast.error(data.error || t("settings.errChangePassword"))
         }
       }
     } catch (error) {
       console.error("Error changing password:", error)
-      toast.error("Error changing password")
+      toast.error(t("settings.errChangePassword"))
     } finally {
       setSavingPassword(false)
     }
@@ -417,13 +444,13 @@ export default function ConfiguracionPage() {
       })
 
       if (res.ok) {
-        toast.success("Notification preferences updated")
+        toast.success(t("settings.toastNotifUpdated"))
       } else {
-        toast.error("Error saving preferences")
+        toast.error(t("settings.errSavePrefs"))
       }
     } catch (error) {
       console.error("Error saving notifications:", error)
-      toast.error("Error saving preferences")
+      toast.error(t("settings.errSavePrefs"))
     } finally {
       setSavingNotifications(false)
     }
@@ -444,8 +471,8 @@ export default function ConfiguracionPage() {
   }
 
   const formatDate = (dateString: string | null) => {
-    if (!dateString) return "N/A"
-    return new Date(dateString).toLocaleDateString("en-US", {
+    if (!dateString) return tCommon("notAvailable")
+    return formatLocaleDate(dateString, activeLocale, {
       day: "numeric",
       month: "long",
       year: "numeric",
@@ -487,13 +514,13 @@ export default function ConfiguracionPage() {
             className="font-montserrat text-[20px] font-semibold leading-[28px] mb-1.5"
             style={{ color: "var(--text-primary)" }}
           >
-            Personal Information
+            {t("settings.personalInfoTitle")}
           </h2>
           <p
             className="font-montserrat text-[14px] font-normal leading-[22px] mb-6"
             style={{ color: "var(--text-muted)" }}
           >
-            Update your public username and account details. Community identity is powered by badges rather than profile photos.
+            {t("settings.personalInfoDesc")}
           </p>
 
           <div
@@ -507,7 +534,7 @@ export default function ConfiguracionPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="nombre" style={{ color: "var(--text-primary)" }}>
-                    Name
+                    {t("settings.nameLabel")}
                   </Label>
                   <input
                     id="nombre"
@@ -516,7 +543,7 @@ export default function ConfiguracionPage() {
                     onChange={(e) => handleFormChange("nombre", e.target.value)}
                     className={`${inputBaseStyles} ${formErrors.nombre ? inputErrorStyles : inputNormalStyles}`}
                     style={inputThemeStyle}
-                    placeholder="Your name"
+                    placeholder={t("settings.namePlaceholder")}
                   />
                   {formErrors.nombre && (
                     <span className="text-red-500 text-xs">{formErrors.nombre}</span>
@@ -525,7 +552,7 @@ export default function ConfiguracionPage() {
 
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="username" style={{ color: "var(--text-primary)" }}>
-                    Username
+                    {t("settings.usernameLabel")}
                   </Label>
                   <input
                     id="username"
@@ -534,7 +561,7 @@ export default function ConfiguracionPage() {
                     onChange={(e) => handleFormChange("username", e.target.value)}
                     className={`${inputBaseStyles} ${formErrors.username ? inputErrorStyles : inputNormalStyles}`}
                     style={inputThemeStyle}
-                    placeholder="Your public username"
+                    placeholder={t("settings.usernamePlaceholder")}
                   />
                   {formErrors.username && (
                     <span className="text-red-500 text-xs">{formErrors.username}</span>
@@ -544,7 +571,7 @@ export default function ConfiguracionPage() {
 
               <div className="flex flex-col gap-2">
                 <Label htmlFor="email" style={{ color: "var(--text-primary)" }}>
-                  Email
+                  {t("settings.emailLabel")}
                 </Label>
                 <input
                   id="email"
@@ -555,13 +582,13 @@ export default function ConfiguracionPage() {
                   style={inputThemeStyle}
                 />
                 <span className="text-xs" style={{ color: "var(--text-muted)" }}>
-                  Email cannot be changed
+                  {t("settings.emailReadOnly")}
                 </span>
               </div>
 
               <div className="flex flex-col gap-2">
                 <Label htmlFor="bio" style={{ color: "var(--text-primary)" }}>
-                  Bio
+                  {t("settings.bioLabel")}
                 </Label>
                 <textarea
                   id="bio"
@@ -569,14 +596,41 @@ export default function ConfiguracionPage() {
                   onChange={(e) => handleFormChange("bio", e.target.value)}
                   className={`${inputBaseStyles} resize-none ${formErrors.bio ? inputErrorStyles : inputNormalStyles}`}
                   style={inputThemeStyle}
-                  placeholder="Tell the community about yourself..."
+                  placeholder={t("settings.bioPlaceholder")}
                   rows={3}
                 />
                 {formErrors.bio && (
                   <span className="text-red-500 text-xs">{formErrors.bio}</span>
                 )}
                 <span className="text-xs tabular-nums" style={{ color: "var(--text-muted)" }}>
-                  {formData.bio.length}/500 characters
+                  {t("settings.bioCounter", { count: formData.bio.length })}
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="preferred-locale" style={{ color: "var(--text-primary)" }}>
+                  {t("settings.preferredLanguageLabel")}
+                </Label>
+                <select
+                  id="preferred-locale"
+                  value={formData.locale}
+                  onChange={(e) =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      locale: resolveLocale(e.target.value),
+                    }))
+                  }
+                  className={`${inputBaseStyles} ${inputNormalStyles} md:max-w-xs`}
+                  style={inputThemeStyle}
+                >
+                  {SUPPORTED_LOCALE_OPTIONS.map((opt) => (
+                    <option key={opt.code} value={opt.code}>
+                      {opt.nativeName} ({opt.shortLabel})
+                    </option>
+                  ))}
+                </select>
+                <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+                  {t("settings.preferredLanguageHint")}
                 </span>
               </div>
 
@@ -585,7 +639,7 @@ export default function ConfiguracionPage() {
                 disabled={saving}
                 className="self-start bg-[var(--brand-color)] hover:opacity-90 text-white px-8 rounded-none cursor-pointer"
               >
-                {saving ? "Saving..." : "Save Changes"}
+                {saving ? tCommon("saving") : tCommon("saveChanges")}
               </Button>
             </div>
           </div>
@@ -599,14 +653,14 @@ export default function ConfiguracionPage() {
               className="font-montserrat text-[20px] font-semibold leading-[28px]"
               style={{ color: "var(--text-primary)" }}
             >
-              Community Badges
+              {t("settings.communityBadgesTitle")}
             </h2>
           </div>
           <p
             className="font-montserrat text-[14px] font-normal leading-[22px] mb-6"
             style={{ color: "var(--text-muted)" }}
           >
-            Stand out in video comments, photo galleries, and the forum with your loyalty rank and Bukkakery identity badge.
+            {t("settings.communityBadgesDesc")}
           </p>
 
           <div
@@ -622,7 +676,7 @@ export default function ConfiguracionPage() {
                 className="font-montserrat text-[11px] font-bold uppercase tracking-[0.14em] mb-3"
                 style={{ color: "var(--text-muted)" }}
               >
-                Live Comment Preview
+                {t("settings.livePreviewLabel")}
               </p>
               <div
                 className="p-5"
@@ -641,7 +695,7 @@ export default function ConfiguracionPage() {
                     totalComments: userMeta?.totalComments ?? 0,
                     badges: previewBadges,
                   }}
-                  timestamp="Just now"
+                  timestamp={tCommon("justNow")}
                   size="sm"
                   interactive={false}
                 />
@@ -649,7 +703,7 @@ export default function ConfiguracionPage() {
                   className="font-montserrat text-[14px] leading-[22px] mt-3"
                   style={{ color: "var(--text-secondary)" }}
                 >
-                  This is how your name, loyalty badge, and community role will appear across Bukkakery comments and discussions.
+                  {t("settings.livePreviewBody")}
                 </p>
               </div>
             </div>
@@ -666,7 +720,7 @@ export default function ConfiguracionPage() {
                       className="font-montserrat text-[15px] font-semibold"
                       style={{ color: "var(--text-primary)" }}
                     >
-                      Membership Loyalty Rank
+                      {t("settings.loyaltyRankTitle")}
                     </h3>
                     <p
                       className="font-montserrat text-[13px] mt-0.5"
@@ -674,15 +728,19 @@ export default function ConfiguracionPage() {
                     >
                       {userMeta.badges.primary
                         ? userMeta.badges.primary.tooltip
-                        : "Stay subscribed continuously for 3 months to unlock your first loyalty badge."}
+                        : t("settings.loyaltyUnlockHint")}
                     </p>
                   </div>
                   <span
                     className="font-montserrat text-[13px] font-semibold tabular-nums whitespace-nowrap shrink-0"
                     style={{ color: "var(--text-primary)" }}
                   >
-                    {userMeta.tenureProgress.activeMonths}{" "}
-                    {userMeta.tenureProgress.activeMonths === 1 ? "month" : "months"} active
+                    {t(
+                      userMeta.tenureProgress.activeMonths === 1
+                        ? "settings.monthSingular"
+                        : "settings.monthPlural",
+                      { count: userMeta.tenureProgress.activeMonths }
+                    )}
                   </span>
                 </div>
 
@@ -733,7 +791,7 @@ export default function ConfiguracionPage() {
                           className="font-montserrat text-[12px] tabular-nums block"
                           style={{ color: "var(--text-muted)" }}
                         >
-                          {tier.minMonths}+ months
+                          {t("settings.monthsPlus", { count: tier.minMonths })}
                         </span>
                       </div>
                     )
@@ -745,7 +803,7 @@ export default function ConfiguracionPage() {
                   style={{ color: "var(--text-muted)" }}
                 >
                   <Clock className="w-3.5 h-3.5 shrink-0" />
-                  Includes a {TENURE_GRACE_PERIOD_DAYS}-day billing grace period so short card renewal issues never reset your loyalty streak.
+                  {t("settings.gracePeriodNote", { days: TENURE_GRACE_PERIOD_DAYS })}
                 </p>
               </div>
             )}
@@ -760,13 +818,13 @@ export default function ConfiguracionPage() {
                   className="font-montserrat text-[15px] font-semibold"
                   style={{ color: "var(--text-primary)" }}
                 >
-                  Custom Identity Badge
+                  {t("settings.customIdentityTitle")}
                 </h3>
                 <p
                   className="font-montserrat text-[13px] mt-0.5"
                   style={{ color: "var(--text-muted)" }}
                 >
-                  Optional status icon and Bukkakery role displayed beside your username. You can update or clear it at any time while subscribed.
+                  {t("settings.customIdentityDesc")}
                 </p>
               </div>
 
@@ -788,13 +846,13 @@ export default function ConfiguracionPage() {
                         className="font-montserrat text-[14px] font-semibold"
                         style={{ color: "var(--text-primary)" }}
                       >
-                        Active paid membership required to set or edit custom badges
+                        {t("settings.paidRequiredTitle")}
                       </p>
                       <p
                         className="font-montserrat text-[12px] mt-1"
                         style={{ color: "var(--text-muted)" }}
                       >
-                        Upgrade to Premium, Gold, Platinum, or Diamond to customize your community identity badge. Previously set badges remain visible on your past comments.
+                        {t("settings.paidRequiredDesc")}
                       </p>
                     </div>
                   </div>
@@ -802,7 +860,7 @@ export default function ConfiguracionPage() {
                     href="/my-account/subscription"
                     className="btn-primary text-[13px] px-5 py-2.5 whitespace-nowrap shrink-0 text-center"
                   >
-                    Upgrade Plan
+                    {t("settings.upgradePlan")}
                   </Link>
                 </div>
               )}
@@ -810,7 +868,7 @@ export default function ConfiguracionPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="relationship-status" style={{ color: "var(--text-primary)" }}>
-                    Relationship Status (optional icon)
+                    {t("settings.relationshipStatusLabel")}
                   </Label>
                   <select
                     id="relationship-status"
@@ -825,7 +883,7 @@ export default function ConfiguracionPage() {
                     className={`${inputBaseStyles} disabled:opacity-55 disabled:cursor-not-allowed`}
                     style={inputThemeStyle}
                   >
-                    <option value="">None</option>
+                    <option value="">{tCommon("none")}</option>
                     {RELATIONSHIP_STATUS_OPTIONS.map((opt) => (
                       <option key={opt.key} value={opt.key}>
                         {opt.label}
@@ -836,7 +894,7 @@ export default function ConfiguracionPage() {
 
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="community-role" style={{ color: "var(--text-primary)" }}>
-                    Bukkakery Community Role
+                    {t("settings.communityRoleLabel")}
                   </Label>
                   <select
                     id="community-role"
@@ -851,7 +909,7 @@ export default function ConfiguracionPage() {
                     className={`${inputBaseStyles} disabled:opacity-55 disabled:cursor-not-allowed`}
                     style={inputThemeStyle}
                   >
-                    <option value="">None (hide custom badge)</option>
+                    <option value="">{t("settings.hideCustomBadge")}</option>
                     {COMMUNITY_ROLE_OPTIONS.map((opt) => (
                       <option key={opt.key} value={opt.key}>
                         {opt.label}
@@ -872,7 +930,7 @@ export default function ConfiguracionPage() {
                   disabled={!userMeta?.canCustomizeBadges || savingBadges}
                   className="bg-[var(--brand-color)] hover:opacity-90 text-white px-8 rounded-none cursor-pointer disabled:opacity-50"
                 >
-                  {savingBadges ? "Saving..." : "Save Badge"}
+                  {savingBadges ? tCommon("saving") : t("settings.saveBadge")}
                 </Button>
 
                 {userMeta?.canCustomizeBadges &&
@@ -890,7 +948,7 @@ export default function ConfiguracionPage() {
                         color: "var(--text-secondary)",
                       }}
                     >
-                      Clear Selection
+                      {t("settings.clearSelection")}
                     </Button>
                   )}
               </div>
@@ -906,14 +964,14 @@ export default function ConfiguracionPage() {
               className="font-montserrat text-[20px] font-semibold leading-[28px]"
               style={{ color: "var(--text-primary)" }}
             >
-              Password & Security
+              {t("settings.passwordSecurityTitle")}
             </h2>
           </div>
           <p
             className="font-montserrat text-[14px] font-normal leading-[22px] mb-6"
             style={{ color: "var(--text-muted)" }}
           >
-            Manage your password and account security settings
+            {t("settings.passwordSecurityDesc")}
           </p>
 
           <div
@@ -927,7 +985,7 @@ export default function ConfiguracionPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="password-actual" style={{ color: "var(--text-primary)" }}>
-                    Current Password
+                    {t("settings.currentPasswordLabel")}
                   </Label>
                   <input
                     id="password-actual"
@@ -936,7 +994,7 @@ export default function ConfiguracionPage() {
                     onChange={(e) => handlePasswordChange("actual", e.target.value)}
                     className={`${inputBaseStyles} ${passwordErrors.actual ? inputErrorStyles : inputNormalStyles}`}
                     style={inputThemeStyle}
-                    placeholder="Enter current password"
+                    placeholder={t("settings.currentPasswordPlaceholder")}
                   />
                   {passwordErrors.actual && (
                     <span className="text-red-500 text-xs">{passwordErrors.actual}</span>
@@ -947,7 +1005,7 @@ export default function ConfiguracionPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="password-nueva" style={{ color: "var(--text-primary)" }}>
-                    New Password
+                    {t("settings.newPasswordLabel")}
                   </Label>
                   <input
                     id="password-nueva"
@@ -956,7 +1014,7 @@ export default function ConfiguracionPage() {
                     onChange={(e) => handlePasswordChange("nueva", e.target.value)}
                     className={`${inputBaseStyles} ${passwordErrors.nueva ? inputErrorStyles : inputNormalStyles}`}
                     style={inputThemeStyle}
-                    placeholder="Enter new password"
+                    placeholder={t("settings.newPasswordPlaceholder")}
                   />
                   {passwordErrors.nueva && (
                     <span className="text-red-500 text-xs">{passwordErrors.nueva}</span>
@@ -965,7 +1023,7 @@ export default function ConfiguracionPage() {
 
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="password-confirmar" style={{ color: "var(--text-primary)" }}>
-                    Confirm Password
+                    {t("settings.confirmPasswordLabel")}
                   </Label>
                   <input
                     id="password-confirmar"
@@ -974,7 +1032,7 @@ export default function ConfiguracionPage() {
                     onChange={(e) => handlePasswordChange("confirmar", e.target.value)}
                     className={`${inputBaseStyles} ${passwordErrors.confirmar ? inputErrorStyles : inputNormalStyles}`}
                     style={inputThemeStyle}
-                    placeholder="Confirm new password"
+                    placeholder={t("settings.confirmPasswordPlaceholder")}
                   />
                   {passwordErrors.confirmar && (
                     <span className="text-red-500 text-xs">{passwordErrors.confirmar}</span>
@@ -987,7 +1045,7 @@ export default function ConfiguracionPage() {
                   className="font-montserrat text-[14px] font-semibold mb-3"
                   style={{ color: "var(--text-primary)" }}
                 >
-                  Password Requirements:
+                  {t("settings.passwordRequirementsTitle")}
                 </h4>
                 <ul className="flex flex-col gap-2">
                   {passwordRequirements.map((req, index) => (
@@ -1018,7 +1076,7 @@ export default function ConfiguracionPage() {
                 }
                 className="self-start bg-[var(--brand-color)] hover:opacity-90 text-white px-8 rounded-none cursor-pointer"
               >
-                {savingPassword ? "Changing..." : "Change Password"}
+                {savingPassword ? t("settings.changing") : t("settings.changePassword")}
               </Button>
             </div>
           </div>
@@ -1030,7 +1088,7 @@ export default function ConfiguracionPage() {
             className="font-montserrat text-[20px] font-semibold leading-normal mb-6"
             style={{ color: "var(--text-primary)" }}
           >
-            Subscription Management
+            {t("settings.subscriptionMgmtTitle")}
           </h2>
 
           {subscriptionData?.plan && (
@@ -1044,7 +1102,7 @@ export default function ConfiguracionPage() {
               <div className="flex items-center justify-between gap-4">
                 <div>
                   <p className="text-sm" style={{ color: "var(--text-muted)" }}>
-                    Current plan
+                    {t("settings.currentPlan")}
                   </p>
                   <p className="text-xl font-semibold" style={{ color: "var(--brand-color)" }}>
                     {subscriptionData.plan.name}
@@ -1052,7 +1110,7 @@ export default function ConfiguracionPage() {
                 </div>
                 <div className="text-right">
                   <p className="text-sm" style={{ color: "var(--text-muted)" }}>
-                    Valid until
+                    {t("settings.validUntil")}
                   </p>
                   <p className="font-medium" style={{ color: "var(--text-primary)" }}>
                     {formatDate(subscriptionData.end)}
@@ -1085,10 +1143,10 @@ export default function ConfiguracionPage() {
                       className="font-montserrat text-[16px] font-semibold leading-[24px]"
                       style={{ color: "var(--text-primary)" }}
                     >
-                      Renew early
+                      {t("settings.renewEarlyTitle")}
                     </h3>
                     <p className="font-montserrat text-[13px]" style={{ color: "var(--text-muted)" }}>
-                      Extend your subscription now
+                      {t("settings.renewEarlySubtitle")}
                     </p>
                   </div>
                 </div>
@@ -1096,14 +1154,14 @@ export default function ConfiguracionPage() {
                   className="font-montserrat text-[14px] leading-[21px] mb-6"
                   style={{ color: "var(--text-secondary)" }}
                 >
-                  Renew your subscription early to ensure uninterrupted service and keep your continuous loyalty badge streak active.
+                  {t("settings.renewEarlyDesc")}
                 </p>
               </div>
               <Button
                 className="w-full bg-[var(--brand-color)] text-white font-semibold py-3 hover:opacity-90 rounded-none cursor-pointer"
                 onClick={() => router.push("/my-account/subscription")}
               >
-                Renew Now
+                {t("settings.renewNow")}
               </Button>
             </div>
 
@@ -1129,10 +1187,10 @@ export default function ConfiguracionPage() {
                       className="font-montserrat text-[16px] font-semibold leading-[24px]"
                       style={{ color: "var(--text-primary)" }}
                     >
-                      Cancel subscription
+                      {t("settings.cancelSubTitle")}
                     </h3>
                     <p className="font-montserrat text-[13px]" style={{ color: "var(--text-muted)" }}>
-                      End your subscription
+                      {t("settings.cancelSubSubtitle")}
                     </p>
                   </div>
                 </div>
@@ -1140,15 +1198,15 @@ export default function ConfiguracionPage() {
                   className="font-montserrat text-[14px] leading-[21px] mb-6"
                   style={{ color: "var(--text-secondary)" }}
                 >
-                  Cancel your subscription at any time. You will continue to have access until the end of your current billing period.
+                  {t("settings.cancelSubDesc")}
                 </p>
               </div>
               <Button
                 variant="outline"
                 className="w-full border-[var(--brand-color)] bg-transparent text-[var(--brand-color)] font-semibold py-3 hover:bg-[var(--brand-color)]/10 rounded-none cursor-pointer"
-                onClick={() => toast.info("Contact support to cancel your subscription")}
+                onClick={() => toast.info(t("settings.cancelSubToast"))}
               >
-                Cancel Subscription
+                {t("settings.cancelSubButton")}
               </Button>
             </div>
           </div>
@@ -1162,14 +1220,14 @@ export default function ConfiguracionPage() {
               className="font-montserrat text-[20px] font-semibold leading-[28px]"
               style={{ color: "var(--text-primary)" }}
             >
-              Notification Preferences
+              {t("settings.notifPrefsTitle")}
             </h2>
           </div>
           <p
             className="font-montserrat text-[14px] font-normal leading-[22px] mb-6"
             style={{ color: "var(--text-muted)" }}
           >
-            Choose how you want to be notified
+            {t("settings.notifPrefsDesc")}
           </p>
 
           <div
@@ -1186,10 +1244,10 @@ export default function ConfiguracionPage() {
                     className="font-montserrat text-[15px] font-medium leading-[22px]"
                     style={{ color: "var(--text-primary)" }}
                   >
-                    Email Notifications
+                    {t("settings.emailNotifTitle")}
                   </h4>
                   <p className="font-montserrat text-[13px]" style={{ color: "var(--text-muted)" }}>
-                    Receive updates via email
+                    {t("settings.emailNotifDesc")}
                   </p>
                 </div>
                 <Switch
@@ -1204,10 +1262,10 @@ export default function ConfiguracionPage() {
                     className="font-montserrat text-[15px] font-medium leading-[22px]"
                     style={{ color: "var(--text-primary)" }}
                   >
-                    New Content Alerts
+                    {t("settings.newContentTitle")}
                   </h4>
                   <p className="font-montserrat text-[13px]" style={{ color: "var(--text-muted)" }}>
-                    Get notified when new content is available
+                    {t("settings.newContentDesc")}
                   </p>
                 </div>
                 <Switch
@@ -1222,10 +1280,10 @@ export default function ConfiguracionPage() {
                     className="font-montserrat text-[15px] font-medium leading-[22px]"
                     style={{ color: "var(--text-primary)" }}
                   >
-                    Subscription Reminders
+                    {t("settings.subRemindersTitle")}
                   </h4>
                   <p className="font-montserrat text-[13px]" style={{ color: "var(--text-muted)" }}>
-                    Reminders about subscription renewals
+                    {t("settings.subRemindersDesc")}
                   </p>
                 </div>
                 <Switch
@@ -1240,10 +1298,10 @@ export default function ConfiguracionPage() {
                     className="font-montserrat text-[15px] font-medium leading-[22px]"
                     style={{ color: "var(--text-primary)" }}
                   >
-                    Marketing Communications
+                    {t("settings.marketingTitle")}
                   </h4>
                   <p className="font-montserrat text-[13px]" style={{ color: "var(--text-muted)" }}>
-                    Promotional offers and updates
+                    {t("settings.marketingDesc")}
                   </p>
                 </div>
                 <Switch
@@ -1257,7 +1315,7 @@ export default function ConfiguracionPage() {
                 disabled={savingNotifications}
                 className="self-start bg-[var(--brand-color)] hover:opacity-90 text-white px-8 rounded-none mt-2 cursor-pointer"
               >
-                {savingNotifications ? "Saving..." : "Save Preferences"}
+                {savingNotifications ? tCommon("saving") : t("settings.savePreferences")}
               </Button>
             </div>
           </div>

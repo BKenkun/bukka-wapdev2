@@ -29,6 +29,7 @@ import {
   IconTruck,
   IconFlag,
   IconShare,
+  IconLanguage,
 } from "@tabler/icons-react"
 import { performClientSignOut } from "@/lib/client-logout"
 
@@ -233,6 +234,12 @@ const navBusiness: NavItem[] = [
 
 // Configuración
 const navSettings: NavItem[] = [
+  {
+    title: "Traducciones",
+    url: "/admin/translations",
+    icon: IconLanguage,
+    permission: "settings",
+  },
   {
     title: "Configuración",
     url: "/admin/settings",

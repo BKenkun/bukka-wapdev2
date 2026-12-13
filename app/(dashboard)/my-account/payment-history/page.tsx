@@ -1,6 +1,8 @@
 import { AccountNav } from "@/components/account-nav"
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
+import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
+import { formatLocaleDate } from "@/lib/i18n/format"
 import { redirect } from "next/navigation"
 
 function getTierDisplayName(tier: string): string {
@@ -16,19 +18,18 @@ function getTierDisplayName(tier: string): string {
 }
 
 // Status badge component
-function StatusBadge({ status }: { status: "PAID" | "PENDING" | "FAILED" | "REFUNDED" }) {
+function StatusBadge({
+  status,
+  labels,
+}: {
+  status: "PAID" | "PENDING" | "FAILED" | "REFUNDED"
+  labels: Record<"PAID" | "PENDING" | "FAILED" | "REFUNDED", string>
+}) {
   const styles = {
     PAID: "bg-[#DCFCE7] text-[#166534]",
     PENDING: "bg-[#FEF9C3] text-[#854D0E]",
     FAILED: "bg-[#FEE2E2] text-[#991B1B]",
     REFUNDED: "bg-[#E0E7FF] text-[#3730A3]",
-  }
-
-  const labels = {
-    PAID: "Completed",
-    PENDING: "Pending",
-    FAILED: "Failed",
-    REFUNDED: "Refunded",
   }
 
   return <span className={`px-3 py-1 text-[14px] font-medium ${styles[status]}`}>{labels[status]}</span>
@@ -75,14 +76,14 @@ function StatusIcon({ status }: { status: "PAID" | "PENDING" | "FAILED" | "REFUN
 }
 
 // Payment method display
-function PaymentMethod({ gateway }: { gateway: string }) {
+function PaymentMethod({ gateway, cardLabel }: { gateway: string; cardLabel: string }) {
   const gatewayLower = gateway.toLowerCase()
 
   if (gatewayLower.includes("ccbill")) {
     return (
       <div className="flex items-center gap-2">
         <div className="bg-[#1A1F71] text-white text-[10px] font-bold px-2 py-1">CCBILL</div>
-        <span className="text-[14px]" style={{ color: "var(--text-muted)" }}>Card</span>
+        <span className="text-[14px]" style={{ color: "var(--text-muted)" }}>{cardLabel}</span>
       </div>
     )
   }
@@ -90,7 +91,7 @@ function PaymentMethod({ gateway }: { gateway: string }) {
     return (
       <div className="flex items-center gap-2">
         <div className="bg-[#003087] text-white text-[10px] font-bold px-2 py-1">EPOCH</div>
-        <span className="text-[14px]" style={{ color: "var(--text-muted)" }}>Card</span>
+        <span className="text-[14px]" style={{ color: "var(--text-muted)" }}>{cardLabel}</span>
       </div>
     )
   }
@@ -117,10 +118,22 @@ type Transaction = {
 }
 
 export default async function HistorialDePagosPage() {
-  const session = await auth()
+  const [session, locale] = await Promise.all([auth(), getRequestLocale()])
 
   if (!session?.user?.id) {
     redirect("/login")
+  }
+
+  const [t, tCommon] = await Promise.all([
+    getTranslations("account", locale),
+    getTranslations("common", locale),
+  ])
+
+  const statusLabels = {
+    PAID: t("paymentHistory.statusCompleted"),
+    PENDING: t("paymentHistory.statusPending"),
+    FAILED: t("paymentHistory.statusFailed"),
+    REFUNDED: t("paymentHistory.statusRefunded"),
   }
 
   // Fetch subscription history and orders
@@ -141,12 +154,15 @@ export default async function HistorialDePagosPage() {
     ...subscriptionHistory.map((item) => ({
       id: item.id,
       type: "subscription" as const,
-      name: `Subscription ${getTierDisplayName(item.SubscriptionPlan.name)}`,
-      date: item.createdAt.toLocaleDateString("en-US", {
+      name: t("paymentHistory.subscriptionItem", {
+        tier: getTierDisplayName(item.SubscriptionPlan.name),
+      }),
+      date: formatLocaleDate(item.createdAt, locale, {
         day: "numeric",
         month: "long",
         year: "numeric",
       }),
+      createdAtMs: item.createdAt.getTime(),
       amount: `${Number(item.amount).toFixed(2)} €`,
       gateway: item.paymentGateway,
       status: "PAID" as const,
@@ -155,14 +171,15 @@ export default async function HistorialDePagosPage() {
     ...orders.map((order) => ({
       id: order.id,
       type: "order" as const,
-      name: `Order ${order.orderNumber}`,
-      date: order.createdAt.toLocaleDateString("en-US", {
+      name: t("paymentHistory.orderItem", { orderNumber: order.orderNumber }),
+      date: formatLocaleDate(order.createdAt, locale, {
         day: "numeric",
         month: "long",
         year: "numeric",
       }),
+      createdAtMs: order.createdAt.getTime(),
       amount: `${Number(order.total).toFixed(2)} €`,
-      gateway: order.paymentGateway || "N/A",
+      gateway: order.paymentGateway || tCommon("notAvailable"),
       status: (order.paymentStatus === "PAID"
         ? "PAID"
         : order.paymentStatus === "PENDING"
@@ -172,7 +189,9 @@ export default async function HistorialDePagosPage() {
         : "REFUNDED") as "PAID" | "PENDING" | "FAILED" | "REFUNDED",
       invoiceUrl: null,
     })),
-  ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+  ]
+    .sort((a, b) => b.createdAtMs - a.createdAtMs)
+    .map(({ createdAtMs: _createdAtMs, ...transaction }) => transaction)
 
   return (
     <div className="flex-1 flex flex-col" style={{ backgroundColor: "var(--global-bg)", color: "var(--text-primary)" }}>
@@ -184,18 +203,18 @@ export default async function HistorialDePagosPage() {
           {/* Header */}
           <div className="flex items-center justify-between mb-2">
             <h2 className="font-montserrat text-[18px] font-semibold leading-[28px]" style={{ color: "var(--text-primary)" }}>
-              Transaction History
+              {t("paymentHistory.transactionHistoryTitle")}
             </h2>
           </div>
 
           {/* Transactions count */}
           <p className="font-montserrat text-[14px] font-normal leading-[20px] mb-6" style={{ color: "var(--text-primary)" }}>
-            {transactions.length} transactions found
+            {t("paymentHistory.foundCount", { count: transactions.length })}
           </p>
 
           {transactions.length === 0 ? (
             <div className="text-center py-12" style={{ color: "var(--text-muted)" }}>
-              No transactions yet
+              {t("paymentHistory.emptyTitle")}
             </div>
           ) : (
             <>
@@ -203,13 +222,13 @@ export default async function HistorialDePagosPage() {
               <div className="w-full">
                 {/* Table Header */}
                 <div className="grid grid-cols-[2fr_1fr_1fr_1.5fr_1fr_1fr] gap-4 py-3 border-b border-[#E5E7EB]">
-                  <span className="font-montserrat text-[12px] font-medium tracking-[0.6px]" style={{ color: "var(--text-primary)" }}>Transaction</span>
-                  <span className="font-montserrat text-[12px] font-medium tracking-[0.6px]" style={{ color: "var(--text-primary)" }}>Date</span>
-                  <span className="font-montserrat text-[12px] font-medium tracking-[0.6px]" style={{ color: "var(--text-primary)" }}>Amount</span>
-                  <span className="font-montserrat text-[12px] font-medium tracking-[0.6px]" style={{ color: "var(--text-primary)" }}>Method</span>
-                  <span className="font-montserrat text-[12px] font-medium tracking-[0.6px]" style={{ color: "var(--text-primary)" }}>Status</span>
+                  <span className="font-montserrat text-[12px] font-medium tracking-[0.6px]" style={{ color: "var(--text-primary)" }}>{t("paymentHistory.colTransaction")}</span>
+                  <span className="font-montserrat text-[12px] font-medium tracking-[0.6px]" style={{ color: "var(--text-primary)" }}>{t("paymentHistory.colDate")}</span>
+                  <span className="font-montserrat text-[12px] font-medium tracking-[0.6px]" style={{ color: "var(--text-primary)" }}>{t("paymentHistory.colAmount")}</span>
+                  <span className="font-montserrat text-[12px] font-medium tracking-[0.6px]" style={{ color: "var(--text-primary)" }}>{t("paymentHistory.colMethod")}</span>
+                  <span className="font-montserrat text-[12px] font-medium tracking-[0.6px]" style={{ color: "var(--text-primary)" }}>{t("paymentHistory.colStatus")}</span>
                   <span className="font-montserrat text-[12px] font-medium tracking-[0.6px] text-right" style={{ color: "var(--text-primary)" }}>
-                    Actions
+                    {t("paymentHistory.colActions")}
                   </span>
                 </div>
 
@@ -225,7 +244,9 @@ export default async function HistorialDePagosPage() {
                       <div className="flex flex-col">
                         <span className="font-montserrat text-[14px] font-medium" style={{ color: "var(--text-primary)" }}>{transaction.name}</span>
                         <span className="font-montserrat text-[12px]" style={{ color: "var(--text-muted)" }}>
-                          {transaction.type === "subscription" ? "Subscription" : "Shop"}
+                          {transaction.type === "subscription"
+                            ? t("paymentHistory.subscriptionType")
+                            : t("paymentHistory.shopType")}
                         </span>
                       </div>
                     </div>
@@ -237,16 +258,19 @@ export default async function HistorialDePagosPage() {
                     <span className="font-montserrat text-[14px] font-medium" style={{ color: "var(--text-primary)" }}>{transaction.amount}</span>
 
                     {/* Method */}
-                    <PaymentMethod gateway={transaction.gateway} />
+                    <PaymentMethod
+                      gateway={transaction.gateway}
+                      cardLabel={t("paymentHistory.cardLabel")}
+                    />
 
                     {/* Status */}
-                    <StatusBadge status={transaction.status} />
+                    <StatusBadge status={transaction.status} labels={statusLabels} />
 
                     {/* Actions */}
                     <div className="flex items-center gap-3 justify-end">
                       {/* Download */}
                       {transaction.invoiceUrl && (
-                        <a href={transaction.invoiceUrl} className="text-[#00B1DE] hover:opacity-80" title="Download invoice">
+                        <a href={transaction.invoiceUrl} className="text-[#00B1DE] hover:opacity-80" title={t("paymentHistory.downloadInvoiceTitle")}>
                           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none">
                             <path
                               d="M21 15V19C21 19.5304 20.7893 20.0391 20.4142 20.4142C20.0391 20.7893 19.5304 21 19 21H5C4.46957 21 3.96086 20.7893 3.58579 20.4142C3.21071 20.0391 3 19.5304 3 19V15M7 10L12 15M12 15L17 10M12 15V3"
@@ -259,7 +283,7 @@ export default async function HistorialDePagosPage() {
                         </a>
                       )}
                       {/* View */}
-                      <button className="hover:opacity-80" style={{ color: "var(--text-muted)" }} title="View details">
+                      <button className="hover:opacity-80" style={{ color: "var(--text-muted)" }} title={t("paymentHistory.viewDetailsTitle")}>
                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none">
                           <path
                             d="M1 12C1 12 5 4 12 4C19 4 23 12 23 12C23 12 19 20 12 20C5 20 1 12 1 12Z"
@@ -279,7 +303,7 @@ export default async function HistorialDePagosPage() {
               {/* Summary */}
               <div className="mt-6 pb-8">
                 <span className="font-montserrat text-[14px]" style={{ color: "var(--text-muted)" }}>
-                  Showing {transactions.length} transactions
+                  {t("paymentHistory.showingCount", { count: transactions.length })}
                 </span>
               </div>
             </>

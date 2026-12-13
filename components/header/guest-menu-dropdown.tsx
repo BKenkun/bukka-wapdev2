@@ -38,6 +38,7 @@ import {
   IconLogin,
 } from "@tabler/icons-react"
 import type { GuestMenuData, GuestMenuItem } from "@/lib/get-guest-menu"
+import { useTranslations } from "@/components/locale-provider"
 
 // Map icon names to components
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -110,6 +111,7 @@ export function GuestMenuDropdown({
 }: GuestMenuDropdownProps) {
   const [isOpen, setIsOpen] = useState(false)
   const timeoutRef = useRef<NodeJS.Timeout | null>(null)
+  const t = useTranslations("nav")
 
   const handleMouseEnter = () => {
     if (timeoutRef.current) {
@@ -142,7 +144,7 @@ export function GuestMenuDropdown({
   const defaultFeaturedItems: GuestMenuItem[] = [
     {
       id: "register",
-      label: "Sign Up",
+      label: t("signUp"),
       url: "/?register=true",
       icon: "IconUserPlus",
       customIcon: null,
@@ -152,7 +154,7 @@ export function GuestMenuDropdown({
     },
     {
       id: "login",
-      label: "Log In",
+      label: t("logIn"),
       url: "/?login=true",
       icon: "IconUser",
       customIcon: null,
@@ -177,7 +179,7 @@ export function GuestMenuDropdown({
       <button
         className="cursor-pointer hover:opacity-80 transition-opacity p-1"
         style={{ color: "var(--header-nav-text)" }}
-        aria-label="User menu"
+        aria-label={t("userMenu")}
       >
         <svg width="20" height="19" viewBox="0 0 20 19" fill="none" xmlns="http://www.w3.org/2000/svg">
           <path

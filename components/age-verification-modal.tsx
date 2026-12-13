@@ -2,6 +2,33 @@
 
 import * as React from "react"
 import { ArrowRight, Check, Loader2, Mail, ShieldCheck } from "lucide-react"
+import { useTranslations } from "@/components/locale-provider"
+
+const STOCK_ENGLISH_TITLES = new Set([
+  "this is an adult website",
+  "warning: this website is for adults only",
+  "age verification required",
+  "age verification",
+])
+
+const STOCK_ENGLISH_DESCRIPTIONS = new Set([
+  "this website contains age-restricted material, including nudity and explicit depictions of sexual activity. by entering, you affirm that you are at least 18 years of age or the age of majority in the jurisdiction from which you are accessing the website, and that you consent to viewing sexually explicit content.",
+  "this website contains age-restricted adult content. by entering, you confirm that you are at least 18 years old.",
+])
+
+const STOCK_ENGLISH_ENTER = new Set([
+  "yes, i'm older than 18",
+  "i am 18 or older - enter",
+  "i am 18 or older — enter",
+  "enter",
+])
+
+const STOCK_ENGLISH_EXIT = new Set([
+  "i am under 18 - exit",
+  "i am under 18 — exit",
+  "exit",
+  "leave",
+])
 
 interface AgeVerificationModalProps {
   enabled?: boolean
@@ -26,6 +53,7 @@ export function AgeVerificationModal({
   initialError = "",
   onVerified,
 }: AgeVerificationModalProps) {
+  const t = useTranslations("ageGate")
   const [email, setEmail] = React.useState("")
   const [isSubmitting, setIsSubmitting] = React.useState(false)
   const [isInputFocused, setIsInputFocused] = React.useState(false)
@@ -62,7 +90,7 @@ export function AgeVerificationModal({
       const data = await res.json()
 
       if (!res.ok) {
-        setError(data.error || "Error starting verification")
+        setError(data.error || t("errorStarting"))
         return
       }
 
@@ -75,7 +103,7 @@ export function AgeVerificationModal({
         window.location.href = data.verificationUrl
       }
     } catch {
-      setError("Connection error. Please try again.")
+      setError(t("errorConnection"))
     } finally {
       setIsSubmitting(false)
     }
@@ -97,8 +125,34 @@ export function AgeVerificationModal({
   const fontStack =
     "var(--global-font, var(--font-montserrat, Montserrat, sans-serif))"
 
-  const resolvedEnterLabel = enterButtonText?.trim() || "Yes, I'm older than 18"
-  const resolvedExitLabel = exitButtonText?.trim() || "I am under 18 - Exit"
+  const trimmedTitle = title?.trim() || ""
+  const resolvedSimpleTitle =
+    !trimmedTitle || STOCK_ENGLISH_TITLES.has(trimmedTitle.toLowerCase())
+      ? t("simpleWarningTitle")
+      : trimmedTitle
+
+  const resolvedOkyTitle =
+    !trimmedTitle || STOCK_ENGLISH_TITLES.has(trimmedTitle.toLowerCase())
+      ? t("defaultTitle")
+      : trimmedTitle
+
+  const trimmedDesc = description?.trim() || ""
+  const resolvedDescription =
+    !trimmedDesc || STOCK_ENGLISH_DESCRIPTIONS.has(trimmedDesc.toLowerCase())
+      ? t("defaultDescription")
+      : trimmedDesc
+
+  const trimmedEnter = enterButtonText?.trim() || ""
+  const resolvedEnterLabel =
+    !trimmedEnter || STOCK_ENGLISH_ENTER.has(trimmedEnter.toLowerCase())
+      ? t("defaultEnterButton")
+      : trimmedEnter
+
+  const trimmedExit = exitButtonText?.trim() || ""
+  const resolvedExitLabel =
+    !trimmedExit || STOCK_ENGLISH_EXIT.has(trimmedExit.toLowerCase())
+      ? t("defaultExitButton")
+      : trimmedExit
 
   return (
     <div
@@ -157,7 +211,7 @@ export function AgeVerificationModal({
                   style={{ color: "var(--text-primary)" }}
                 />
                 <span style={{ color: "var(--text-primary)" }}>
-                  18+ RESTRICTED
+                  {t("restrictedBadge")}
                 </span>
                 <span
                   aria-hidden="true"
@@ -170,7 +224,7 @@ export function AgeVerificationModal({
                   |
                 </span>
                 <span style={{ color: "var(--text-primary)" }}>
-                  ADULTS ONLY
+                  {t("adultsOnlyBadge")}
                 </span>
               </div>
             </div>
@@ -190,28 +244,15 @@ export function AgeVerificationModal({
                     color: "var(--text-primary)",
                   }}
                 >
-                  {title?.trim() || "Warning: This Website is for Adults Only"}
+                  {resolvedSimpleTitle}
                 </h1>
 
                 <div
                   className="mt-4 space-y-3 text-[13px] sm:text-[14px] leading-relaxed"
                   style={{ color: "var(--text-muted)" }}
                 >
-                  <p>
-                    This Website is for use solely by individuals who are at
-                    least 18 years of age and have reached the age of majority
-                    or age of consent as determined by the laws of the
-                    jurisdiction from which they are accessing the Website.
-                    Accessing this Website while underage might be prohibited by
-                    law.
-                  </p>
-                  <p>
-                    In accordance with 47 U.S.C. &sect; 230(d), you are notified
-                    that parental control protections (including computer
-                    hardware, software, or filtering services) are commercially
-                    available that might help in limiting access to material
-                    that is harmful to minors.
-                  </p>
+                  <p>{t("simpleParagraph1")}</p>
+                  <p>{t("simpleParagraph2")}</p>
                 </div>
 
                 {/* Structured Confirmation Surface */}
@@ -226,8 +267,7 @@ export function AgeVerificationModal({
                     className="text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.08em] leading-snug"
                     style={{ color: "var(--text-primary)" }}
                   >
-                    By clicking &ldquo;{resolvedEnterLabel}&rdquo; below, you
-                    confirm that:
+                    {t("confirmHeading")}
                   </p>
 
                   <ul
@@ -239,42 +279,28 @@ export function AgeVerificationModal({
                         className="size-3.5 mt-1 shrink-0"
                         style={{ color: "var(--brand-color, #FA4860)" }}
                       />
-                      <span>
-                        You are at least 18 years of age and have reached the
-                        age of majority or age of consent in your jurisdiction.
-                      </span>
+                      <span>{t("confirmPoint1")}</span>
                     </li>
                     <li className="flex items-start gap-2.5">
                       <Check
                         className="size-3.5 mt-1 shrink-0"
                         style={{ color: "var(--brand-color, #FA4860)" }}
                       />
-                      <span>
-                        You will promptly leave this Website if sexually
-                        explicit content offends you.
-                      </span>
+                      <span>{t("confirmPoint2")}</span>
                     </li>
                     <li className="flex items-start gap-2.5">
                       <Check
                         className="size-3.5 mt-1 shrink-0"
                         style={{ color: "var(--brand-color, #FA4860)" }}
                       />
-                      <span>
-                        You will not hold the Website&rsquo;s owners or its
-                        employees responsible for any materials located on the
-                        Website.
-                      </span>
+                      <span>{t("confirmPoint3")}</span>
                     </li>
                     <li className="flex items-start gap-2.5">
                       <Check
                         className="size-3.5 mt-1 shrink-0"
                         style={{ color: "var(--brand-color, #FA4860)" }}
                       />
-                      <span>
-                        You acknowledge that the Website&rsquo;s Terms of
-                        Service govern your use of the Website, and you have
-                        reviewed and agree to be bound by them.
-                      </span>
+                      <span>{t("confirmPoint4")}</span>
                     </li>
                   </ul>
                 </div>
@@ -283,8 +309,7 @@ export function AgeVerificationModal({
                   className="mt-4 text-center text-[12.5px] sm:text-[13px]"
                   style={{ color: "var(--text-muted)" }}
                 >
-                  If you disagree with any of the above, select &ldquo;
-                  {resolvedExitLabel}&rdquo; to leave immediately.
+                  {t("disagreeNotice")}
                 </p>
 
                 {/* Primary / Secondary Actions */}
@@ -322,14 +347,14 @@ export function AgeVerificationModal({
                     color: "var(--text-primary)",
                   }}
                 >
-                  {title}
+                  {resolvedOkyTitle}
                 </h1>
 
                 <p
                   className="mt-3.5 text-[13.5px] sm:text-[14.5px] leading-relaxed max-w-lg mx-auto"
                   style={{ color: "var(--text-muted)" }}
                 >
-                  {description}
+                  {resolvedDescription}
                 </p>
 
                 <form
@@ -337,7 +362,7 @@ export function AgeVerificationModal({
                   className="mt-6 w-full max-w-md mx-auto space-y-3"
                 >
                   <label htmlFor="age-gate-email" className="sr-only">
-                    Your email
+                    {t("emailLabel")}
                   </label>
                   <div
                     className="flex items-center gap-3 px-4 min-h-[48px] border transition-colors"
@@ -359,7 +384,7 @@ export function AgeVerificationModal({
                       onChange={(e) => setEmail(e.target.value)}
                       onFocus={() => setIsInputFocused(true)}
                       onBlur={() => setIsInputFocused(false)}
-                      placeholder="Your email"
+                      placeholder={t("emailPlaceholder")}
                       required
                       autoComplete="email"
                       disabled={isSubmitting}
@@ -388,11 +413,11 @@ export function AgeVerificationModal({
                     {isSubmitting ? (
                       <>
                         <Loader2 className="size-4 animate-spin" />
-                        <span>Verifying...</span>
+                        <span>{t("verifying")}</span>
                       </>
                     ) : (
                       <>
-                        <span>Verify My Age</span>
+                        <span>{t("verifyMyAge")}</span>
                         <ArrowRight className="size-4 shrink-0" />
                       </>
                     )}
@@ -423,7 +448,7 @@ export function AgeVerificationModal({
                 className="text-[11px] font-medium uppercase tracking-[0.16em]"
                 style={{ color: "var(--text-muted)" }}
               >
-                &copy; {currentYear} BUKKAKERY &middot; 18+ Adult Entertainment
+                &copy; {currentYear} BUKKAKERY &middot; {t("footerMeta")}
               </p>
             </div>
           </div>

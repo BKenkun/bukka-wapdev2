@@ -20,6 +20,19 @@ import {
 import Image from "next/image"
 import Link from "next/link"
 import { ArrowRight } from "lucide-react"
+import type { Metadata } from "next"
+import { getRequestLocale } from "@/lib/i18n/server"
+import { formatLocaleNumber } from "@/lib/i18n/format"
+import {
+  getCachedTranslations,
+  getCachedTranslationsBatch,
+  pickBatchTranslation,
+} from "@/lib/i18n/content-translation"
+import {
+  EntityTranslationProvider,
+  TranslatedText,
+  TranslationStatusToggle,
+} from "@/components/i18n/entity-translation-provider"
 
 export const dynamic = "force-dynamic"
 
@@ -29,9 +42,35 @@ interface ModelDetailPageProps {
   }>
 }
 
+export async function generateMetadata({ params }: ModelDetailPageProps): Promise<Metadata> {
+  const [{ slug }, locale] = await Promise.all([params, getRequestLocale()])
+  const performer = await prisma.performer.findUnique({
+    where: { slug },
+    select: { id: true, name: true, bio: true, profileImage: true },
+  })
+
+  if (!performer) return { title: "Performer not found" }
+
+  const cached = performer.bio
+    ? await getCachedTranslations("PERFORMER", performer.id, locale, { bio: performer.bio })
+    : { fields: {} as Record<string, string> }
+  const description = (cached.fields.bio || performer.bio || "").slice(0, 160) || undefined
+
+  return {
+    title: performer.name,
+    description,
+    openGraph: {
+      title: performer.name,
+      description,
+      images: performer.profileImage ? [performer.profileImage] : undefined,
+    },
+  }
+}
+
 export default async function ModelDetailPage({ params }: ModelDetailPageProps) {
   await ensureDbSchemaSynced()
   await Promise.all([releaseDuePerformers(), releaseDueVideos()])
+  const locale = await getRequestLocale()
   const now = new Date()
   const nowMs = now.getTime()
   const { slug } = await params
@@ -349,11 +388,50 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
   }
 
   const ownVideoIdSet = new Set(ownRelatedVideos.map((v) => v.id))
+  const videoIdsForCache = Array.from(
+    new Set([
+      ...(latestRelease ? [latestRelease.id] : []),
+      ...combinedRelatedVideos.map((v) => v.id),
+    ])
+  )
 
-  const [latestReleaseWithPreview, videosWithPreviews] = await Promise.all([
+  const [
+    latestReleaseWithPreviewRaw,
+    videosWithPreviewsRaw,
+    cachedPerformer,
+    videoTitleCache,
+    productNameCache,
+  ] = await Promise.all([
     latestRelease ? enrichVideo(latestRelease, true) : Promise.resolve(null),
     Promise.all(combinedRelatedVideos.map((v) => enrichVideo(v, ownVideoIdSet.has(v.id)))),
+    performer.bio
+      ? getCachedTranslations("PERFORMER", performer.id, locale, { bio: performer.bio })
+      : Promise.resolve({ fields: {}, cachedFields: [], missingFields: [] }),
+    getCachedTranslationsBatch("VIDEO", videoIdsForCache, locale, ["title"]),
+    getCachedTranslationsBatch(
+      "PRODUCT",
+      performer.products.map((p) => p.product.id),
+      locale,
+      ["name"]
+    ),
   ])
+
+  const latestReleaseWithPreview = latestReleaseWithPreviewRaw
+    ? {
+        ...latestReleaseWithPreviewRaw,
+        title: pickBatchTranslation(
+          videoTitleCache,
+          latestReleaseWithPreviewRaw.id,
+          "title",
+          latestReleaseWithPreviewRaw.title
+        ),
+      }
+    : null
+
+  const videosWithPreviews = videosWithPreviewsRaw.map((v) => ({
+    ...v,
+    title: pickBatchTranslation(videoTitleCache, v.id, "title", v.title),
+  }))
 
   // Format follower count
   const formatFollowers = (count: number) => {
@@ -551,31 +629,42 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
 
                 {/* Biography */}
                 {performer.bio && (
-                  <div className="mb-6">
-                    <h2
-                      style={{
-                        color: "var(--text-primary)",
-                        fontFamily: "var(--global-font)",
-                        fontSize: "24px",
-                        fontWeight: 700,
-                        lineHeight: "32px",
-                        marginBottom: "12px",
-                      }}
-                    >
-                      Biography
-                    </h2>
-                    <p
-                      style={{
-                        color: "var(--text-primary)",
-                        fontFamily: "var(--global-font)",
-                        fontSize: "16px",
-                        fontWeight: 400,
-                        lineHeight: "26px",
-                      }}
-                    >
-                      {performer.bio}
-                    </p>
-                  </div>
+                  <EntityTranslationProvider
+                    entityType="PERFORMER"
+                    entityId={performer.id}
+                    originalFields={{ bio: performer.bio }}
+                    cachedFields={cachedPerformer.fields}
+                    missingFields={cachedPerformer.missingFields}
+                  >
+                    <div className="mb-6">
+                      <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
+                        <h2
+                          style={{
+                            color: "var(--text-primary)",
+                            fontFamily: "var(--global-font)",
+                            fontSize: "24px",
+                            fontWeight: 700,
+                            lineHeight: "32px",
+                          }}
+                        >
+                          Biography
+                        </h2>
+                        <TranslationStatusToggle />
+                      </div>
+                      <TranslatedText
+                        field="bio"
+                        fallback={performer.bio}
+                        as="p"
+                        style={{
+                          color: "var(--text-primary)",
+                          fontFamily: "var(--global-font)",
+                          fontSize: "16px",
+                          fontWeight: 400,
+                          lineHeight: "26px",
+                        }}
+                      />
+                    </div>
+                  </EntityTranslationProvider>
                 )}
               </div>
             </div>
@@ -589,7 +678,14 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
           <div className="w-full">
             <SectionHeader title="PRODUCTS" />
             <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4 mt-6">
-              {performer.products.map(({ product }) => (
+              {performer.products.map(({ product }) => {
+                const localizedProductName = pickBatchTranslation(
+                  productNameCache,
+                  product.id,
+                  "name",
+                  product.name
+                )
+                return (
                 <Link
                   key={product.id}
                   href={`/shop/${product.slug}`}
@@ -597,7 +693,7 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
                 >
                   <Image
                     src={product.images[0] || "/images/2.jpg"}
-                    alt={product.name}
+                    alt={localizedProductName}
                     fill
                     className="object-cover transition-transform duration-300"
                     sizes="(max-width: 768px) 100vw, (max-width: 1024px) 33vw, 20vw"
@@ -613,7 +709,7 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
                         marginBottom: "8px",
                       }}
                     >
-                      {product.name}
+                      {localizedProductName}
                     </h3>
                     <p
                       style={{
@@ -632,7 +728,7 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
                     </button>
                   </div>
                 </Link>
-              ))}
+              )})}
             </div>
           </div>
         </div>
@@ -662,8 +758,8 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
               <VideoCard
                 title={latestReleaseWithPreview.title}
                 subtitle={performer.name}
-                views={latestReleaseWithPreview.viewCount.toLocaleString("en-US")}
-                likes={latestReleaseWithPreview.likeCount.toLocaleString("en-US")}
+                views={formatLocaleNumber(latestReleaseWithPreview.viewCount, locale)}
+                likes={formatLocaleNumber(latestReleaseWithPreview.likeCount, locale)}
                 imageUrl={latestReleaseWithPreview.thumbnailUrl || "/images/2.jpg"}
                 previewUrl={latestReleaseWithPreview.previewUrl}
                 previewStartTime={latestReleaseWithPreview.previewStartTime}
@@ -701,8 +797,8 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
                   key={video.id}
                   title={video.title}
                   subtitle={video.subtitle}
-                  views={video.viewCount.toLocaleString("en-US")}
-                  likes={video.likeCount.toLocaleString("en-US")}
+                  views={formatLocaleNumber(video.viewCount, locale)}
+                  likes={formatLocaleNumber(video.likeCount, locale)}
                   imageUrl={video.thumbnailUrl || "/images/2.jpg"}
                   previewUrl={video.previewUrl}
                   previewStartTime={video.previewStartTime}

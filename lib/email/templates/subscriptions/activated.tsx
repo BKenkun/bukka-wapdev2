@@ -1,6 +1,8 @@
 import * as React from "react"
 import { Section, Text } from "@react-email/components"
 import { BaseEmail, EmailButton, EmailHeading, EmailText, EmailInfoBox } from "../base"
+import type { AppLocale } from "@/lib/i18n/config"
+import { getEmailCopy, getEmailLocaleTag } from "../../i18n"
 
 interface SubscriptionActivatedProps {
   customerName: string
@@ -9,6 +11,7 @@ interface SubscriptionActivatedProps {
   startDate: Date
   nextBillingDate?: Date
   amount: number
+  locale?: AppLocale
 }
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://bukkakery.com"
@@ -20,47 +23,49 @@ export function SubscriptionActivatedTemplate({
   startDate,
   nextBillingDate,
   amount,
+  locale,
 }: SubscriptionActivatedProps) {
+  const copy = getEmailCopy(locale)
+  const t = copy.subscriptionActivated
+  const localeTag = getEmailLocaleTag(locale)
+
   const formatDate = (date: Date) =>
-    new Intl.DateTimeFormat("en-US", { dateStyle: "long" }).format(date)
+    new Intl.DateTimeFormat(localeTag, { dateStyle: "long" }).format(date)
 
   const formatPrice = (price: number) =>
-    new Intl.NumberFormat("en-US", {
+    new Intl.NumberFormat(localeTag, {
       style: "currency",
       currency: "EUR",
     }).format(price)
 
   return (
-    <BaseEmail preview={`Your ${planName} subscription is active`}>
-      <EmailHeading>Subscription Activated</EmailHeading>
+    <BaseEmail preview={t.preview(planName)} locale={locale}>
+      <EmailHeading>{t.heading}</EmailHeading>
+
+      <EmailText>{copy.greeting(customerName)}</EmailText>
 
       <EmailText>
-        Hi {customerName},
-      </EmailText>
-
-      <EmailText>
-        Welcome to the club! Your <strong>{planName}</strong> subscription is now
-        active and you have access to all exclusive content.
+        {t.bodyPrefix} <strong>{planName}</strong> {t.bodySuffix}
       </EmailText>
 
       <EmailInfoBox variant="success">
         <EmailText style={{ margin: 0, fontSize: "14px" }}>
-          Your subscription was successfully activated on {formatDate(startDate)}
+          {t.activatedOn(formatDate(startDate))}
         </EmailText>
       </EmailInfoBox>
 
       <Section style={planBox}>
         <Text style={planTitle}>{planName}</Text>
-        <Text style={planPrice}>{formatPrice(amount)}/month</Text>
+        <Text style={planPrice}>{formatPrice(amount)}{t.perMonth}</Text>
         {nextBillingDate && (
           <Text style={planBilling}>
-            Next billing date: {formatDate(nextBillingDate)}
+            {t.nextBilling}: {formatDate(nextBillingDate)}
           </Text>
         )}
       </Section>
 
       <Section style={featuresBox}>
-        <Text style={featuresTitle}>You can now enjoy:</Text>
+        <Text style={featuresTitle}>{t.featuresTitle}</Text>
         {features.map((feature, index) => (
           <Text key={index} style={featureItem}>
             ✓ {feature}
@@ -70,14 +75,11 @@ export function SubscriptionActivatedTemplate({
 
       <div style={{ textAlign: "center", margin: "32px 0" }}>
         <EmailButton href={`${APP_URL}/videos`}>
-          Browse Exclusive Videos
+          {t.browseVideos}
         </EmailButton>
       </div>
 
-      <EmailText>
-        Thank you for choosing BUKKAKERY. If you have any questions about
-        your subscription, we're here to help.
-      </EmailText>
+      <EmailText>{t.closing}</EmailText>
     </BaseEmail>
   )
 }

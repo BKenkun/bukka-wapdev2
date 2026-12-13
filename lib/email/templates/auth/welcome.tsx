@@ -1,43 +1,40 @@
 import * as React from "react"
 import { Section, Text } from "@react-email/components"
 import { BaseEmail, EmailButton, EmailHeading, EmailText } from "../base"
+import type { AppLocale } from "@/lib/i18n/config"
+import { getEmailCopy } from "../../i18n"
 
 interface WelcomeEmailProps {
   name: string
+  locale?: AppLocale
 }
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://bukkakery.com"
 
-export function WelcomeEmailTemplate({ name }: WelcomeEmailProps) {
+export function WelcomeEmailTemplate({ name, locale }: WelcomeEmailProps) {
+  const copy = getEmailCopy(locale)
+  const t = copy.welcome
+
   return (
-    <BaseEmail preview="Your account has been verified. Explore all our exclusive content.">
-      <EmailHeading>Welcome to BUKKAKERY</EmailHeading>
+    <BaseEmail preview={t.preview} locale={locale}>
+      <EmailHeading>{t.heading}</EmailHeading>
 
-      <EmailText>
-        Hi {name || "there"},
-      </EmailText>
+      <EmailText>{copy.greeting(name)}</EmailText>
 
-      <EmailText>
-        Your account has been successfully verified. You now have full access to
-        our platform with the highest quality exclusive content.
-      </EmailText>
+      <EmailText>{t.body}</EmailText>
 
       <Section style={featuresContainer}>
-        <Text style={featureTitle}>What you can do now:</Text>
-        <Text style={featureItem}>✓ Browse our exclusive video collection</Text>
-        <Text style={featureItem}>✓ Discover our performers</Text>
-        <Text style={featureItem}>✓ Shop products in our store</Text>
-        <Text style={featureItem}>✓ Subscribe for premium access</Text>
+        <Text style={featureTitle}>{t.featuresTitle}</Text>
+        {t.features.map((feature, idx) => (
+          <Text key={idx} style={featureItem}>✓ {feature}</Text>
+        ))}
       </Section>
 
       <div style={{ textAlign: "center", margin: "32px 0" }}>
-        <EmailButton href={`${APP_URL}/videos`}>Browse Videos</EmailButton>
+        <EmailButton href={`${APP_URL}/videos`}>{t.browseVideos}</EmailButton>
       </div>
 
-      <EmailText>
-        Want unlimited access to all our content? Check out our subscription
-        plans to unlock exclusive videos, downloads, and much more.
-      </EmailText>
+      <EmailText>{t.unlimitedText}</EmailText>
 
       <div style={{ textAlign: "center", margin: "24px 0" }}>
         <a
@@ -48,18 +45,16 @@ export function WelcomeEmailTemplate({ name }: WelcomeEmailProps) {
             fontSize: "16px",
           }}
         >
-          View subscription plans
+          {t.viewPlans}
         </a>
       </div>
 
-      <EmailText>
-        If you have any questions, feel free to contact us.
-      </EmailText>
+      <EmailText>{t.questions}</EmailText>
 
       <EmailText>
-        Best regards,
+        {copy.regards}
         <br />
-        The BUKKAKERY Team
+        {copy.teamName}
       </EmailText>
     </BaseEmail>
   )

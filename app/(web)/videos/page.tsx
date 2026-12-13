@@ -4,6 +4,8 @@ import { VideosPageClient } from "./videos-page-client"
 import { getVideoToken, getVideoPreviewUrl, isMuxSigningConfigured } from "@/lib/mux/client"
 import { releaseDueVideos } from "@/lib/video-release"
 import { getPublicVideoPoolWhere, isVideoNew, isVideoScheduled } from "@/lib/video-status"
+import { getRequestLocale } from "@/lib/i18n/server"
+import { getCachedTranslationsBatch, pickBatchTranslation } from "@/lib/i18n/content-translation"
 
 interface SearchParams {
   page?: string
@@ -80,7 +82,8 @@ export default async function VideosPage({
   }
 
   // Fetch all data in parallel
-  const [videos, totalCount, categories, performers, tags, selectedCategory, ctaSection] = await Promise.all([
+  const [locale, videos, totalCount, categories, performers, tags, selectedCategory, ctaSection] = await Promise.all([
+    getRequestLocale(),
     prisma.video.findMany({
       where: whereClause,
       skip,
@@ -114,7 +117,7 @@ export default async function VideosPage({
         categories: {
           include: {
             category: {
-              select: { name: true },
+              select: { id: true, name: true },
             },
           },
           take: 1,
@@ -138,7 +141,7 @@ export default async function VideosPage({
     categorySlug
       ? prisma.videoCategory.findUnique({
           where: { slug: categorySlug },
-          select: { name: true },
+          select: { id: true, name: true },
         })
       : null,
     prisma.homeSection.findFirst({
@@ -146,6 +149,24 @@ export default async function VideosPage({
       select: { id: true, type: true, title: true, enabled: true, order: true, config: true },
     }),
   ])
+
+  const categoryIdsForCache = Array.from(
+    new Set([
+      ...categories.map((c) => c.id),
+      ...(selectedCategory ? [selectedCategory.id] : []),
+      ...videos.flatMap((v) => v.categories.map((c) => c.category.id)),
+    ])
+  )
+
+  const [videoTitleCache, categoryNameCache] = await Promise.all([
+    getCachedTranslationsBatch("VIDEO", videos.map((v) => v.id), locale, ["title"]),
+    getCachedTranslationsBatch("VIDEO_CATEGORY", categoryIdsForCache, locale, ["name"]),
+  ])
+
+  const localizedCategories = categories.map((c) => ({
+    ...c,
+    name: pickBatchTranslation(categoryNameCache, c.id, "name", c.name),
+  }))
 
   const totalPages = Math.ceil(totalCount / pageSize)
 
@@ -171,17 +192,20 @@ export default async function VideosPage({
         }
       }
 
+      const firstCat = video.categories[0]?.category
       return {
         id: video.id,
         slug: video.slug,
-        title: video.title,
+        title: pickBatchTranslation(videoTitleCache, video.id, "title", video.title),
         views: formatViews(video.viewCount),
         imageUrl: video.thumbnailUrl || "/fashion-model-portrait.png",
         previewUrl: videoPreviewUrl,
         previewStartTime: video.previewStartTime,
         previewEndTime: video.previewEndTime,
         isVerified: true,
-        category: video.categories[0]?.category.name,
+        category: firstCat
+          ? pickBatchTranslation(categoryNameCache, firstCat.id, "name", firstCat.name)
+          : undefined,
         performers: video.performers.map((p) => ({ name: p.performer.name, slug: p.performer.slug })),
         publishedAt: video.releaseDate,
         comingSoon: scheduled,
@@ -197,7 +221,9 @@ export default async function VideosPage({
 
   // Get active filter names for display
   const activeFilters = {
-    category: selectedCategory?.name,
+    category: selectedCategory
+      ? pickBatchTranslation(categoryNameCache, selectedCategory.id, "name", selectedCategory.name)
+      : undefined,
     performers: performerSlugs.length > 0 ? performerSlugs.length : undefined,
     tags: tagSlugs.length > 0 ? tagSlugs.length : undefined,
   }
@@ -206,7 +232,7 @@ export default async function VideosPage({
     <main className="min-h-screen flex flex-col font-sans">
       <VideosPageClient
         videos={transformedVideos}
-        categories={categories}
+        categories={localizedCategories}
         performers={performers}
         tags={tags}
         totalCount={totalCount}

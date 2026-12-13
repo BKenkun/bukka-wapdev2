@@ -5,6 +5,8 @@ import { Search, X, Loader2, ShoppingBag, Play, User, TrendingUp } from "lucide-
 import Link from "next/link"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
+import { useLocale, useTranslations } from "@/components/locale-provider"
+import { formatLocaleDate, formatLocaleNumber } from "@/lib/i18n/format"
 
 interface Product {
   id: string
@@ -107,6 +109,9 @@ export function SearchModal({ open, onOpenChange }: SearchModalProps) {
   const [selectedIndex, setSelectedIndex] = useState(-1)
   const inputRef = useRef<HTMLInputElement>(null)
   const router = useRouter()
+  const { locale } = useLocale()
+  const t = useTranslations("search")
+  const tCommon = useTranslations("common")
 
   // Fetch trending data when modal opens
   useEffect(() => {
@@ -261,7 +266,7 @@ export function SearchModal({ open, onOpenChange }: SearchModalProps) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Search Bukkakery"
+            placeholder={t("placeholder")}
             className="bg-transparent border-none outline-none text-white placeholder-zinc-500 w-full font-['Montserrat'] text-base"
           />
           {isLoading && <Loader2 className="w-5 h-5 text-[#FA4860] animate-spin shrink-0 mr-3" />}
@@ -283,7 +288,7 @@ export function SearchModal({ open, onOpenChange }: SearchModalProps) {
               <div className="p-4 border-b border-zinc-800">
                 <div className="flex items-center gap-2 mb-3">
                   <TrendingUp className="w-4 h-4 text-[#FA4860]" />
-                  <span className="text-sm font-semibold text-white">Trending Searches</span>
+                  <span className="text-sm font-semibold text-white">{t("trendingSearches")}</span>
                 </div>
                 <div className="space-y-1">
                   {trending.searches.map((search, index) => (
@@ -303,13 +308,13 @@ export function SearchModal({ open, onOpenChange }: SearchModalProps) {
             {trending.performers.length > 0 && (
               <div className="p-4 border-b border-zinc-800">
                 <div className="flex items-center justify-between mb-4">
-                  <span className="text-sm font-semibold text-white">Trending porn stars and models</span>
+                  <span className="text-sm font-semibold text-white">{t("trendingPerformers")}</span>
                   <Link
                     href="/performers"
                     onClick={() => onOpenChange(false)}
                     className="text-[#FA4860] text-sm font-medium hover:underline"
                   >
-                    View All
+                    {t("viewAll")}
                   </Link>
                 </div>
                 <div className="space-y-3">
@@ -335,29 +340,35 @@ export function SearchModal({ open, onOpenChange }: SearchModalProps) {
                             <p className="text-white text-sm font-medium truncate">{performer.name}</p>
                             {performer.comingSoon ? (
                               <span className="px-1.5 py-0.5 text-[9px] font-bold tracking-wider uppercase bg-zinc-700 text-white">
-                                Coming Soon
+                                {tCommon("comingSoon")}
                               </span>
                             ) : performer.isNew ? (
                               <span className="px-1.5 py-0.5 text-[9px] font-bold tracking-wider uppercase bg-[#FA4860] text-white">
-                                NEW
+                                {tCommon("new")}
                               </span>
                             ) : null}
                           </div>
                           {performer.comingSoon ? (
                             <p className="text-zinc-500 text-xs">
                               {performer.comingSoonDate
-                                ? `Releases ${new Date(performer.comingSoonDate).toLocaleDateString("en-US", { dateStyle: "medium" })}`
-                                : "Scheduled debut"}
+                                ? t("releasesOn", {
+                                    date: formatLocaleDate(performer.comingSoonDate, locale, { dateStyle: "medium" }),
+                                  })
+                                : t("scheduledDebut")}
                             </p>
                           ) : (
                             (performer.videoCount !== undefined || performer.totalViews !== undefined) && (
                               <p className="text-zinc-500 text-xs">
                                 {performer.videoCount !== undefined && (
-                                  <span>{performer.videoCount} {performer.videoCount === 1 ? "video" : "videos"}</span>
+                                  <span>
+                                    {t(performer.videoCount === 1 ? "videoSingular" : "videoPlural", {
+                                      count: performer.videoCount,
+                                    })}
+                                  </span>
                                 )}
                                 {performer.videoCount !== undefined && performer.totalViews !== undefined && " · "}
                                 {performer.totalViews !== undefined && (
-                                  <span>{formatViews(performer.totalViews)} views</span>
+                                  <span>{t("viewsCount", { count: formatViews(performer.totalViews) })}</span>
                                 )}
                               </p>
                             )
@@ -385,13 +396,13 @@ export function SearchModal({ open, onOpenChange }: SearchModalProps) {
             {trending.videos.length > 0 && (
               <div className="p-4 border-b border-zinc-800">
                 <div className="flex items-center justify-between mb-4">
-                  <span className="text-sm font-semibold text-white">Popular videos</span>
+                  <span className="text-sm font-semibold text-white">{t("popularVideos")}</span>
                   <Link
                     href="/videos"
                     onClick={() => onOpenChange(false)}
                     className="text-[#FA4860] text-sm font-medium hover:underline"
                   >
-                    View All
+                    {t("viewAll")}
                   </Link>
                 </div>
                 <div className="space-y-3">
@@ -424,7 +435,7 @@ export function SearchModal({ open, onOpenChange }: SearchModalProps) {
                       <div className="flex-1 min-w-0">
                         <p className="text-white text-sm font-medium truncate">{video.title}</p>
                         <p className="text-zinc-500 text-xs">
-                          {video.viewCount.toLocaleString()} views
+                          {t("viewsCount", { count: formatLocaleNumber(video.viewCount, locale) })}
                         </p>
                       </div>
                     </Link>
@@ -437,13 +448,13 @@ export function SearchModal({ open, onOpenChange }: SearchModalProps) {
             {trending.products && trending.products.length > 0 && (
               <div className="p-4">
                 <div className="flex items-center justify-between mb-4">
-                  <span className="text-sm font-semibold text-white">Featured products</span>
+                  <span className="text-sm font-semibold text-white">{t("featuredProducts")}</span>
                   <Link
                     href="/shop"
                     onClick={() => onOpenChange(false)}
                     className="text-[#FA4860] text-sm font-medium hover:underline"
                   >
-                    View All
+                    {t("viewAll")}
                   </Link>
                 </div>
                 <div className="space-y-3">
@@ -495,7 +506,7 @@ export function SearchModal({ open, onOpenChange }: SearchModalProps) {
               <div className="p-4">
                 <div className="flex items-center gap-2 mb-3">
                   <ShoppingBag className="w-4 h-4 text-[#FA4860]" />
-                  <span className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Products</span>
+                  <span className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">{t("products")}</span>
                 </div>
                 <div className="space-y-2">
                   {results.products.map((product) => {
@@ -550,7 +561,7 @@ export function SearchModal({ open, onOpenChange }: SearchModalProps) {
               <div className="p-4">
                 <div className="flex items-center gap-2 mb-3">
                   <Play className="w-4 h-4 text-[#FA4860]" />
-                  <span className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Videos</span>
+                  <span className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">{t("videos")}</span>
                 </div>
                 <div className="space-y-2">
                   {results.videos.map((video) => {
@@ -592,23 +603,25 @@ export function SearchModal({ open, onOpenChange }: SearchModalProps) {
                             <p className="text-white text-sm font-medium truncate">{video.title}</p>
                             {video.comingSoon ? (
                               <span className="px-1.5 py-0.5 text-[9px] font-bold tracking-wider uppercase bg-zinc-700 text-white shrink-0">
-                                Coming Soon
+                                {tCommon("comingSoon")}
                               </span>
                             ) : video.isNew ? (
                               <span className="px-1.5 py-0.5 text-[9px] font-bold tracking-wider uppercase bg-[#FA4860] text-white shrink-0">
-                                NEW
+                                {tCommon("new")}
                               </span>
                             ) : null}
                           </div>
                           {video.comingSoon ? (
                             <p className="text-zinc-500 text-xs">
                               {video.releaseDate
-                                ? `Releases ${new Date(video.releaseDate).toLocaleDateString("en-US", { dateStyle: "medium" })}`
-                                : "Scheduled release"}
+                                ? t("releasesOn", {
+                                    date: formatLocaleDate(video.releaseDate, locale, { dateStyle: "medium" }),
+                                  })
+                                : t("scheduledRelease")}
                             </p>
                           ) : (
                             <p className="text-zinc-500 text-xs">
-                              {video.viewCount.toLocaleString()} views
+                              {t("viewsCount", { count: formatLocaleNumber(video.viewCount, locale) })}
                             </p>
                           )}
                         </div>
@@ -624,7 +637,7 @@ export function SearchModal({ open, onOpenChange }: SearchModalProps) {
               <div className="p-4">
                 <div className="flex items-center gap-2 mb-3">
                   <User className="w-4 h-4 text-[#FA4860]" />
-                  <span className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Models</span>
+                  <span className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">{t("models")}</span>
                 </div>
                 <div className="space-y-2">
                   {results.performers.map((performer) => {
@@ -651,24 +664,29 @@ export function SearchModal({ open, onOpenChange }: SearchModalProps) {
                             <p className="text-white text-sm font-medium truncate">{performer.name}</p>
                             {performer.comingSoon ? (
                               <span className="px-1.5 py-0.5 text-[9px] font-bold tracking-wider uppercase bg-zinc-700 text-white">
-                                Coming Soon
+                                {tCommon("comingSoon")}
                               </span>
                             ) : performer.isNew ? (
                               <span className="px-1.5 py-0.5 text-[9px] font-bold tracking-wider uppercase bg-[#FA4860] text-white">
-                                NEW
+                                {tCommon("new")}
                               </span>
                             ) : null}
                           </div>
                           {performer.comingSoon ? (
                             <p className="text-zinc-500 text-xs">
                               {performer.comingSoonDate
-                                ? `Releases ${new Date(performer.comingSoonDate).toLocaleDateString("en-US", { dateStyle: "medium" })}`
-                                : "Scheduled debut"}
+                                ? t("releasesOn", {
+                                    date: formatLocaleDate(performer.comingSoonDate, locale, { dateStyle: "medium" }),
+                                  })
+                                : t("scheduledDebut")}
                             </p>
                           ) : (
                             <p className="text-zinc-500 text-xs">
-                              {performer.videoCount} {performer.videoCount === 1 ? "video" : "videos"}
-                              {performer.totalViews !== undefined && ` · ${formatViews(performer.totalViews)} views`}
+                              {t(performer.videoCount === 1 ? "videoSingular" : "videoPlural", {
+                                count: performer.videoCount,
+                              })}
+                              {performer.totalViews !== undefined &&
+                                ` · ${t("viewsCount", { count: formatViews(performer.totalViews) })}`}
                             </p>
                           )}
                         </div>
@@ -701,8 +719,8 @@ export function SearchModal({ open, onOpenChange }: SearchModalProps) {
         {noResults && (
           <div className="mt-2 bg-zinc-900 border border-zinc-700 p-8 text-center">
             <Search className="w-12 h-12 text-zinc-600 mx-auto mb-3" />
-            <p className="text-white font-medium">No results found</p>
-            <p className="text-zinc-500 text-sm mt-1">Try different search terms</p>
+            <p className="text-white font-medium">{t("noResultsTitle", { query })}</p>
+            <p className="text-zinc-500 text-sm mt-1">{t("noResultsSubtitle")}</p>
           </div>
         )}
       </div>

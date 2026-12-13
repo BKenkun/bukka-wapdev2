@@ -29,6 +29,7 @@ const pageTitles: Record<string, string> = {
   "/admin/forum": "Foro",
   "/admin/promo-codes": "Códigos Promocionales",
   "/admin/casting": "Solicitudes de Casting",
+  "/admin/translations": "Traducciones",
   "/admin/settings": "Configuración",
 }
 

@@ -2,6 +2,9 @@ import Link from "next/link"
 import { prisma } from "@/lib/prisma"
 import { ProductCard } from "@/components/shop/product-card"
 import { ShopSectionRenderer } from "@/components/shop/shop-section-renderer"
+import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
+import { formatLocaleNumber } from "@/lib/i18n/format"
+import { getCachedTranslationsBatch, pickBatchTranslation } from "@/lib/i18n/content-translation"
 
 interface SearchParams {
   page?: string
@@ -49,7 +52,7 @@ export default async function TiendaPage({
       orderBy = { createdAt: "desc" }
   }
 
-  const [sections, productsRaw, totalCount] = await Promise.all([
+  const [sections, productsRaw, totalCount, locale] = await Promise.all([
     getShopSections(),
     prisma.product.findMany({
       where: { status: "ACTIVE" },
@@ -71,6 +74,13 @@ export default async function TiendaPage({
       },
     }),
     prisma.product.count({ where: { status: "ACTIVE" } }),
+    getRequestLocale(),
+  ])
+
+  const [t, tCommon, productNameCache] = await Promise.all([
+    getTranslations("shop", locale),
+    getTranslations("common", locale),
+    getCachedTranslationsBatch("PRODUCT", productsRaw.map((p) => p.id), locale, ["name"]),
   ])
 
   const products = productsRaw.map((p) => {
@@ -80,6 +90,7 @@ export default async function TiendaPage({
 
     return {
       ...p,
+      name: pickBatchTranslation(productNameCache, p.id, "name", p.name),
       stock: effectiveStock,
     }
   })
@@ -143,14 +154,17 @@ export default async function TiendaPage({
                 className="text-3xl md:text-4xl font-bold mb-2"
                 style={{ color: "var(--text-primary, #000)", fontFamily: "var(--global-font)" }}
               >
-                All Products
+                {t("allProducts")}
               </h2>
               <p
                 className="text-sm"
                 style={{ color: "var(--text-muted, #6b7280)", fontFamily: "var(--global-font)" }}
               >
-                Showing {skip + 1}-{Math.min(skip + pageSize, totalCount)} of{" "}
-                {totalCount.toLocaleString("en-US")} products
+                {t("showingRange", {
+                  start: totalCount > 0 ? skip + 1 : 0,
+                  end: Math.min(skip + pageSize, totalCount),
+                  total: formatLocaleNumber(totalCount, locale),
+                })}
               </p>
             </div>
 
@@ -159,14 +173,14 @@ export default async function TiendaPage({
                 className="text-sm"
                 style={{ color: "var(--text-muted, #6b7280)" }}
               >
-                Sort by:
+                {tCommon("sortBy")}:
               </span>
               <div className="flex gap-2 flex-wrap">
                 {[
-                  { value: "newest", label: "Newest" },
-                  { value: "popular", label: "Popular" },
-                  { value: "price_asc", label: "Price ↑" },
-                  { value: "price_desc", label: "Price ↓" },
+                  { value: "newest", label: tCommon("newest") },
+                  { value: "popular", label: tCommon("popular") },
+                  { value: "price_asc", label: tCommon("priceUp") },
+                  { value: "price_desc", label: tCommon("priceDown") },
                 ].map((option) => (
                   <Link
                     key={option.value}
@@ -214,7 +228,7 @@ export default async function TiendaPage({
                 className="text-lg"
                 style={{ color: "var(--text-muted, #6b7280)" }}
               >
-                No products available
+                {t("noProducts")}
               </p>
             </div>
           )}
@@ -231,7 +245,7 @@ export default async function TiendaPage({
                     fontFamily: "var(--global-font)",
                   }}
                 >
-                  Previous
+                  {tCommon("previous")}
                 </Link>
               )}
 
@@ -277,7 +291,7 @@ export default async function TiendaPage({
                     fontFamily: "var(--global-font)",
                   }}
                 >
-                  Next
+                  {tCommon("next")}
                 </Link>
               )}
             </div>

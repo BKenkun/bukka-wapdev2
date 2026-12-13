@@ -14,22 +14,25 @@ import { CommunityAuthorHeader } from "@/components/user-badge-strip"
 import { ForumReplies } from "./forum-replies"
 import { ForumAccessDenied } from "../forum-access-denied"
 import { PollWidget } from "@/components/forum/poll-widget"
-import { ForumRichContent } from "@/components/forum/forum-rich-content"
+import { TranslatableForumPost } from "@/components/forum/translatable-forum-post"
 import { stripForumHtmlToText } from "@/lib/forum-rich-text"
+import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
+import { formatLocaleNumber } from "@/lib/i18n/format"
+import type { Translator } from "@/lib/i18n/translate"
 
 interface ForoTopicPageProps {
   params: Promise<{ id: string }>
 }
 
-function formatTimeAgo(date: Date): string {
+function formatTimeAgo(date: Date, tCommon: Translator): string {
   const now = new Date()
   const diffInSeconds = Math.floor((now.getTime() - date.getTime()) / 1000)
 
-  if (diffInSeconds < 60) return "a few seconds ago"
-  if (diffInSeconds < 3600) return `${Math.floor(diffInSeconds / 60)} min ago`
-  if (diffInSeconds < 86400) return `${Math.floor(diffInSeconds / 3600)} hours ago`
-  if (diffInSeconds < 604800) return `${Math.floor(diffInSeconds / 86400)} days ago`
-  return `${Math.floor(diffInSeconds / 604800)} weeks ago`
+  if (diffInSeconds < 60) return tCommon("fewSecondsAgo")
+  if (diffInSeconds < 3600) return tCommon("minAgo", { count: Math.floor(diffInSeconds / 60) })
+  if (diffInSeconds < 86400) return tCommon("hoursAgo", { count: Math.floor(diffInSeconds / 3600) })
+  if (diffInSeconds < 604800) return tCommon("daysAgo", { count: Math.floor(diffInSeconds / 86400) })
+  return tCommon("weeksAgo", { count: Math.floor(diffInSeconds / 604800) })
 }
 
 export async function generateMetadata({ params }: ForoTopicPageProps) {
@@ -49,8 +52,11 @@ export async function generateMetadata({ params }: ForoTopicPageProps) {
 
 export default async function ForoTopicPage({ params }: ForoTopicPageProps) {
   await ensureDbSchemaSynced()
-  const { id } = await params
-  const session = await auth()
+  const [{ id }, session, locale] = await Promise.all([params, auth(), getRequestLocale()])
+  const [t, tCommon] = await Promise.all([
+    getTranslations("forum", locale),
+    getTranslations("common", locale),
+  ])
   const userId = session?.user?.id || null
 
   const userPlan = userId ? await getUserPlan(userId) : null
@@ -159,7 +165,7 @@ export default async function ForoTopicPage({ params }: ForoTopicPageProps) {
     >
       <div className="w-full max-w-[1400px] mx-auto px-4 md:px-8 pt-6 md:pt-8 pb-16">
         <div className="mb-6 md:mb-8">
-          <SectionHeader title="COMMUNITY FORUM" />
+          <SectionHeader title={t("communityForum").toUpperCase()} />
         </div>
 
         <div className="mb-5">
@@ -169,7 +175,7 @@ export default async function ForoTopicPage({ params }: ForoTopicPageProps) {
             style={{ color: "var(--text-muted)" }}
           >
             <ArrowLeft className="w-4 h-4" />
-            Back to Forum
+            {t("backToForum")}
           </Link>
         </div>
 
@@ -181,7 +187,7 @@ export default async function ForoTopicPage({ params }: ForoTopicPageProps) {
               className="w-full btn-primary flex items-center justify-center gap-2"
             >
               <Plus className="w-4 h-4" />
-              New Topic
+              {t("newTopic")}
             </Link>
 
             <div
@@ -198,15 +204,15 @@ export default async function ForoTopicPage({ params }: ForoTopicPageProps) {
                   borderBottom: "1px solid var(--border-color)",
                 }}
               >
-                Categories
+                {t("categories")}
               </h2>
-              <nav className="flex flex-col gap-1" aria-label="Forum categories">
+              <nav className="flex flex-col gap-1" aria-label={t("forumCategoriesAria")}>
                 <Link
                   href="/forum"
                   className="flex items-center justify-between px-3 py-2.5 transition-colors hover:opacity-80"
                   style={{ color: "var(--text-primary)" }}
                 >
-                  <span className="font-montserrat text-[14px] font-medium">All Topics</span>
+                  <span className="font-montserrat text-[14px] font-medium">{t("allTopics")}</span>
                   <span
                     className="font-montserrat text-[12px] font-semibold tabular-nums"
                     style={{ color: "var(--text-muted)" }}
@@ -259,7 +265,7 @@ export default async function ForoTopicPage({ params }: ForoTopicPageProps) {
                   borderBottom: "1px solid var(--border-color)",
                 }}
               >
-                Community Stats
+                {t("communityStats")}
               </h2>
               <div className="flex flex-col divide-y" style={{ borderColor: "var(--border-color)" }}>
                 <div className="flex items-center justify-between py-2.5">
@@ -267,13 +273,13 @@ export default async function ForoTopicPage({ params }: ForoTopicPageProps) {
                     className="font-montserrat text-[13px]"
                     style={{ color: "var(--text-secondary)" }}
                   >
-                    Total Topics
+                    {t("totalTopics")}
                   </span>
                   <span
                     className="font-montserrat text-[14px] font-semibold tabular-nums"
                     style={{ color: "var(--text-primary)" }}
                   >
-                    {totalTopics.toLocaleString()}
+                    {formatLocaleNumber(totalTopics, locale)}
                   </span>
                 </div>
                 <div
@@ -284,13 +290,13 @@ export default async function ForoTopicPage({ params }: ForoTopicPageProps) {
                     className="font-montserrat text-[13px]"
                     style={{ color: "var(--text-secondary)" }}
                   >
-                    Active Members
+                    {t("activeMembers")}
                   </span>
                   <span
                     className="font-montserrat text-[14px] font-semibold tabular-nums"
                     style={{ color: "var(--text-primary)" }}
                   >
-                    {activeUsers.toLocaleString()}
+                    {formatLocaleNumber(activeUsers, locale)}
                   </span>
                 </div>
                 <div
@@ -301,13 +307,13 @@ export default async function ForoTopicPage({ params }: ForoTopicPageProps) {
                     className="font-montserrat text-[13px]"
                     style={{ color: "var(--text-secondary)" }}
                   >
-                    New Today
+                    {t("newToday")}
                   </span>
                   <span
                     className="font-montserrat text-[14px] font-semibold tabular-nums"
                     style={{ color: "var(--brand-color)" }}
                   >
-                    {newToday.toLocaleString()}
+                    {formatLocaleNumber(newToday, locale)}
                   </span>
                 </div>
               </div>
@@ -316,18 +322,11 @@ export default async function ForoTopicPage({ params }: ForoTopicPageProps) {
 
           {/* Main Content - Topic Detail */}
           <main className="flex-1 flex flex-col min-w-0">
-            <article
-              style={{
-                backgroundColor: "var(--surface-bg)",
-                border: "1px solid var(--border-color)",
-              }}
-            >
-              {/* Topic Header */}
-              <div
-                className="p-5 md:p-7"
-                style={{ borderBottom: "1px solid var(--border-color)" }}
-              >
-                {/* Kicker */}
+            <TranslatableForumPost
+              postId={post.id}
+              title={post.title}
+              content={post.content}
+              kickerSlot={
                 <div className="flex flex-wrap items-center gap-2 font-montserrat text-[11px] uppercase tracking-[0.12em] mb-3">
                   {post.isPinned && (
                     <>
@@ -336,7 +335,7 @@ export default async function ForoTopicPage({ params }: ForoTopicPageProps) {
                         style={{ color: "var(--brand-color)" }}
                       >
                         <Pin className="w-3 h-3" />
-                        Pinned
+                        {t("pinned")}
                       </span>
                       <span style={{ color: "var(--border-color)" }}>·</span>
                     </>
@@ -356,26 +355,18 @@ export default async function ForoTopicPage({ params }: ForoTopicPageProps) {
                         style={{ color: "var(--text-muted)" }}
                       >
                         <Lock className="w-3 h-3" />
-                        Closed
+                        {t("closed")}
                       </span>
                     </>
                   )}
                 </div>
-
-                {/* Title */}
-                <h1
-                  className="font-montserrat text-[20px] md:text-[26px] font-bold leading-snug mb-4"
-                  style={{ color: "var(--text-primary)" }}
-                >
-                  {post.title}
-                </h1>
-
-                {/* Author & Metrics — zero avatars, 2-line badge header */}
+              }
+              metaActionsSlot={
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                   <div className="min-w-0 flex flex-col gap-2">
                     <CommunityAuthorHeader
                       author={postAuthorData}
-                      timestamp={formatTimeAgo(post.createdAt)}
+                      timestamp={formatTimeAgo(post.createdAt, tCommon)}
                       size="md"
                       profileHref={`/forum/perfil/${post.user.id}`}
                     />
@@ -383,17 +374,17 @@ export default async function ForoTopicPage({ params }: ForoTopicPageProps) {
                       className="flex items-center gap-2.5 font-montserrat text-[12px] flex-wrap tabular-nums"
                       style={{ color: "var(--text-muted)" }}
                     >
-                      <span className="inline-flex items-center gap-1" title="Views">
+                      <span className="inline-flex items-center gap-1" title={t("viewsTitle")}>
                         <Eye className="w-3.5 h-3.5" />
-                        {post.viewCount.toLocaleString()}
+                        {formatLocaleNumber(post.viewCount, locale)}
                       </span>
                       <span aria-hidden="true">·</span>
-                      <span className="inline-flex items-center gap-1" title="Replies">
+                      <span className="inline-flex items-center gap-1" title={t("repliesTitle")}>
                         <MessageSquare className="w-3.5 h-3.5" />
                         {post.replyCount}
                       </span>
                       <span aria-hidden="true">·</span>
-                      <span className="inline-flex items-center gap-1" title="Likes">
+                      <span className="inline-flex items-center gap-1" title={t("likesTitle")}>
                         <Heart className="w-3.5 h-3.5" />
                         {post.likeCount}
                       </span>
@@ -408,7 +399,7 @@ export default async function ForoTopicPage({ params }: ForoTopicPageProps) {
                         className="btn-secondary inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-[13px]"
                       >
                         <Pencil className="w-3.5 h-3.5" />
-                        Edit
+                        {t("edit")}
                       </Link>
                     )}
                     {!post.isLocked && (
@@ -416,18 +407,13 @@ export default async function ForoTopicPage({ params }: ForoTopicPageProps) {
                         href="#forum-reply-form"
                         className="btn-primary inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[13px] w-full sm:w-auto"
                       >
-                        Reply
+                        {t("reply")}
                       </a>
                     )}
                   </div>
                 </div>
-              </div>
-
-              {/* Topic Body */}
-              <div className="p-5 md:p-7">
-                <ForumRichContent content={post.content} />
-              </div>
-            </article>
+              }
+            />
 
             {/* Poll */}
             {post.poll && (
@@ -454,7 +440,7 @@ export default async function ForoTopicPage({ params }: ForoTopicPageProps) {
                 id: reply.id,
                 parentId: reply.parentId,
                 author: serializeCommunityAuthor(reply.user, now),
-                timeAgo: formatTimeAgo(reply.createdAt),
+                timeAgo: formatTimeAgo(reply.createdAt, tCommon),
                 content: reply.content,
                 likeCount: reply.likeCount,
                 isLiked: likedReplyIds.has(reply.id),

@@ -13,20 +13,23 @@ import { SectionHeader } from "@/components/section-header"
 import { ForumSortSelect } from "./forum-sort-select"
 import { ForumAccessDenied } from "./forum-access-denied"
 import { stripForumHtmlToText } from "@/lib/forum-rich-text"
+import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
+import { formatLocaleNumber } from "@/lib/i18n/format"
+import type { Translator } from "@/lib/i18n/translate"
 
 interface ForoPageProps {
   searchParams: Promise<{ categoria?: string; page?: string; orden?: string }>
 }
 
-function formatTimeAgo(date: Date): string {
+function formatTimeAgo(date: Date, tCommon: Translator): string {
   const now = new Date()
   const diffInSeconds = Math.floor((now.getTime() - date.getTime()) / 1000)
 
-  if (diffInSeconds < 60) return "a few seconds ago"
-  if (diffInSeconds < 3600) return `${Math.floor(diffInSeconds / 60)} min ago`
-  if (diffInSeconds < 86400) return `${Math.floor(diffInSeconds / 3600)} hours ago`
-  if (diffInSeconds < 604800) return `${Math.floor(diffInSeconds / 86400)} days ago`
-  return `${Math.floor(diffInSeconds / 604800)} weeks ago`
+  if (diffInSeconds < 60) return tCommon("fewSecondsAgo")
+  if (diffInSeconds < 3600) return tCommon("minAgo", { count: Math.floor(diffInSeconds / 60) })
+  if (diffInSeconds < 86400) return tCommon("hoursAgo", { count: Math.floor(diffInSeconds / 3600) })
+  if (diffInSeconds < 604800) return tCommon("daysAgo", { count: Math.floor(diffInSeconds / 86400) })
+  return tCommon("weeksAgo", { count: Math.floor(diffInSeconds / 604800) })
 }
 
 function buildForumUrl(params: { categoria?: string; orden?: string; page?: number }): string {
@@ -40,7 +43,11 @@ function buildForumUrl(params: { categoria?: string; orden?: string; page?: numb
 
 export default async function ForoPage({ searchParams }: ForoPageProps) {
   await ensureDbSchemaSynced()
-  const session = await auth()
+  const [session, locale] = await Promise.all([auth(), getRequestLocale()])
+  const [t, tCommon] = await Promise.all([
+    getTranslations("forum", locale),
+    getTranslations("common", locale),
+  ])
   const userPlan = session?.user?.id ? await getUserPlan(session.user.id) : null
 
   if (!canUserAccessForum(userPlan)) {
@@ -119,7 +126,7 @@ export default async function ForoPage({ searchParams }: ForoPageProps) {
     >
       <div className="w-full max-w-[1400px] mx-auto px-4 md:px-8 pt-6 md:pt-8 pb-16">
         <div className="mb-8 md:mb-10">
-          <SectionHeader title="COMMUNITY FORUM" />
+          <SectionHeader title={t("communityForum").toUpperCase()} />
         </div>
 
         {/* Mobile: New Topic Button + Category Bar */}
@@ -129,7 +136,7 @@ export default async function ForoPage({ searchParams }: ForoPageProps) {
             className="w-full btn-primary flex items-center justify-center gap-2"
           >
             <Plus className="w-4 h-4" />
-            New Topic
+            {t("newTopic")}
           </Link>
 
           <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
@@ -144,7 +151,7 @@ export default async function ForoPage({ searchParams }: ForoPageProps) {
                   : "1px solid var(--border-color)",
               }}
             >
-              All ({totalTopics})
+              {t("allCount", { count: formatLocaleNumber(totalTopics, locale) })}
             </Link>
             {categories.map((category) => {
               const isActive = categorySlug === category.slug
@@ -176,7 +183,7 @@ export default async function ForoPage({ searchParams }: ForoPageProps) {
               className="w-full btn-primary flex items-center justify-center gap-2"
             >
               <Plus className="w-4 h-4" />
-              New Topic
+              {t("newTopic")}
             </Link>
 
             <div
@@ -193,9 +200,9 @@ export default async function ForoPage({ searchParams }: ForoPageProps) {
                   borderBottom: "1px solid var(--border-color)",
                 }}
               >
-                Categories
+                {t("categories")}
               </h2>
-              <nav className="flex flex-col gap-1" aria-label="Forum categories">
+              <nav className="flex flex-col gap-1" aria-label={t("forumCategoriesAria")}>
                 <Link
                   href="/forum"
                   className="flex items-center justify-between px-3 py-2.5 transition-colors"
@@ -206,7 +213,7 @@ export default async function ForoPage({ searchParams }: ForoPageProps) {
                     color: !categorySlug ? "var(--brand-color)" : "var(--text-primary)",
                   }}
                 >
-                  <span className="font-montserrat text-[14px] font-medium">All Topics</span>
+                  <span className="font-montserrat text-[14px] font-medium">{t("allTopics")}</span>
                   <span
                     className="font-montserrat text-[12px] font-semibold tabular-nums"
                     style={{
@@ -262,7 +269,7 @@ export default async function ForoPage({ searchParams }: ForoPageProps) {
                   borderBottom: "1px solid var(--border-color)",
                 }}
               >
-                Community Stats
+                {t("communityStats")}
               </h2>
               <div className="flex flex-col divide-y" style={{ borderColor: "var(--border-color)" }}>
                 <div className="flex items-center justify-between py-2.5">
@@ -270,13 +277,13 @@ export default async function ForoPage({ searchParams }: ForoPageProps) {
                     className="font-montserrat text-[13px]"
                     style={{ color: "var(--text-secondary)" }}
                   >
-                    Total Topics
+                    {t("totalTopics")}
                   </span>
                   <span
                     className="font-montserrat text-[14px] font-semibold tabular-nums"
                     style={{ color: "var(--text-primary)" }}
                   >
-                    {totalTopics.toLocaleString()}
+                    {formatLocaleNumber(totalTopics, locale)}
                   </span>
                 </div>
                 <div
@@ -287,13 +294,13 @@ export default async function ForoPage({ searchParams }: ForoPageProps) {
                     className="font-montserrat text-[13px]"
                     style={{ color: "var(--text-secondary)" }}
                   >
-                    Active Members
+                    {t("activeMembers")}
                   </span>
                   <span
                     className="font-montserrat text-[14px] font-semibold tabular-nums"
                     style={{ color: "var(--text-primary)" }}
                   >
-                    {activeUsers.toLocaleString()}
+                    {formatLocaleNumber(activeUsers, locale)}
                   </span>
                 </div>
                 <div
@@ -304,13 +311,13 @@ export default async function ForoPage({ searchParams }: ForoPageProps) {
                     className="font-montserrat text-[13px]"
                     style={{ color: "var(--text-secondary)" }}
                   >
-                    New Today
+                    {t("newToday")}
                   </span>
                   <span
                     className="font-montserrat text-[14px] font-semibold tabular-nums"
                     style={{ color: "var(--brand-color)" }}
                   >
-                    {newToday.toLocaleString()}
+                    {formatLocaleNumber(newToday, locale)}
                   </span>
                 </div>
               </div>
@@ -329,13 +336,15 @@ export default async function ForoPage({ searchParams }: ForoPageProps) {
                   className="font-montserrat text-[20px] md:text-[22px] font-bold leading-tight"
                   style={{ color: "var(--text-primary)" }}
                 >
-                  {selectedCategory ? selectedCategory.name : "All Discussions"}
+                  {selectedCategory ? selectedCategory.name : t("allDiscussions")}
                 </h1>
                 <span
                   className="font-montserrat text-[13px] tabular-nums"
                   style={{ color: "var(--text-muted)" }}
                 >
-                  {totalCount.toLocaleString()} {totalCount === 1 ? "topic" : "topics"}
+                  {totalCount === 1
+                    ? t("topicSingular", { count: formatLocaleNumber(totalCount, locale) })
+                    : t("topicPlural", { count: formatLocaleNumber(totalCount, locale) })}
                 </span>
               </div>
 
@@ -356,11 +365,11 @@ export default async function ForoPage({ searchParams }: ForoPageProps) {
                     className="font-montserrat text-[15px] mb-5"
                     style={{ color: "var(--text-secondary)" }}
                   >
-                    There are no topics in this category yet.
+                    {t("noTopicsYet")}
                   </p>
                   <Link href="/forum/nuevo" className="btn-primary inline-flex items-center gap-2">
                     <Plus className="w-4 h-4" />
-                    Start the First Topic
+                    {t("startFirstTopic")}
                   </Link>
                 </div>
               ) : (
@@ -378,8 +387,8 @@ export default async function ForoPage({ searchParams }: ForoPageProps) {
                         : plainPreview
                     }
                     author={serializeCommunityAuthor(post.user)}
-                    timeAgo={formatTimeAgo(post.createdAt)}
-                    views={post.viewCount.toLocaleString()}
+                    timeAgo={formatTimeAgo(post.createdAt, tCommon)}
+                    views={formatLocaleNumber(post.viewCount, locale)}
                     comments={post.replyCount}
                     likes={post.likeCount}
                     isPinned={post.isPinned}
@@ -397,7 +406,7 @@ export default async function ForoPage({ searchParams }: ForoPageProps) {
 
             {/* Pagination */}
             {totalPages > 1 && (
-              <nav aria-label="Forum pagination" className="flex justify-center mt-8 gap-2">
+              <nav aria-label={t("forumPaginationAria")} className="flex justify-center mt-8 gap-2">
                 {currentPage > 1 && (
                   <Link
                     href={buildForumUrl({

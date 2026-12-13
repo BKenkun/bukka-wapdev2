@@ -25,6 +25,18 @@ import {
 } from "@/lib/system-collections"
 import { ensureDbSchemaSynced } from "@/lib/db-schema-sync"
 import { COMMUNITY_AUTHOR_SELECT, serializeCommunityAuthor } from "@/lib/community-author"
+import { getRequestLocale } from "@/lib/i18n/server"
+import { formatLocaleDate, formatLocaleNumber } from "@/lib/i18n/format"
+import {
+  getCachedTranslations,
+  getCachedTranslationsBatch,
+  pickBatchTranslation,
+} from "@/lib/i18n/content-translation"
+import {
+  EntityTranslationProvider,
+  TranslatedText,
+  TranslationStatusToggle,
+} from "@/components/i18n/entity-translation-provider"
 import type { Metadata } from "next"
 
 interface PageProps {
@@ -38,7 +50,7 @@ interface PageProps {
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const { slug } = await params
+  const [{ slug }, locale] = await Promise.all([params, getRequestLocale()])
 
   // Check if it's a system collection
   const systemCollection = await getSystemCollectionBySlug(slug)
@@ -52,26 +64,36 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   // Check if it's a category
   const category = await prisma.videoCategory.findUnique({
     where: { slug },
-    select: { name: true, description: true },
+    select: { id: true, name: true, description: true },
   })
 
   if (category) {
+    const cachedCat = await getCachedTranslations("VIDEO_CATEGORY", category.id, locale, {
+      name: category.name,
+      description: category.description,
+    })
+    const catName = cachedCat.fields.name || category.name
+    const catDesc = cachedCat.fields.description || category.description
     return {
-      title: `${category.name} - Videos`,
-      description: category.description || `Videos de ${category.name}`,
+      title: `${catName} - Videos`,
+      description: catDesc || `${catName} videos`,
     }
   }
 
   // Check if it's a video (only expose PUBLISHED or SCHEDULED metadata)
   const video = await prisma.video.findUnique({
     where: { slug },
-    select: { title: true, description: true, status: true },
+    select: { id: true, title: true, description: true, status: true },
   })
 
   if (video && (video.status === "PUBLISHED" || video.status === "SCHEDULED")) {
-    return {
+    const cachedVideo = await getCachedTranslations("VIDEO", video.id, locale, {
       title: video.title,
-      description: video.description || undefined,
+      description: video.description,
+    })
+    return {
+      title: cachedVideo.fields.title || video.title,
+      description: cachedVideo.fields.description || video.description || undefined,
     }
   }
 
@@ -169,7 +191,8 @@ async function CategoryPage({
     }
   }
 
-  const [videos, totalCount, categories, performers, tags, ctaSection] = await Promise.all([
+  const [locale, videos, totalCount, categories, performers, tags, ctaSection, cachedCategory] = await Promise.all([
+    getRequestLocale(),
     prisma.video.findMany({
       where: whereClause,
       skip,
@@ -203,7 +226,7 @@ async function CategoryPage({
         categories: {
           include: {
             category: {
-              select: { name: true },
+              select: { id: true, name: true },
             },
           },
           take: 1,
@@ -228,7 +251,32 @@ async function CategoryPage({
       where: { type: "CTA_BANNER", enabled: true },
       select: { id: true, type: true, title: true, enabled: true, order: true, config: true },
     }),
+    getRequestLocale().then((loc) =>
+      getCachedTranslations("VIDEO_CATEGORY", category.id, loc, {
+        name: category.name,
+        description: category.description,
+      })
+    ),
   ])
+
+  const catIdsForCache = Array.from(
+    new Set([
+      ...categories.map((c) => c.id),
+      ...videos.flatMap((v) => v.categories.map((c) => c.category.id)),
+    ])
+  )
+
+  const [videoTitleCache, categoryNameCache] = await Promise.all([
+    getCachedTranslationsBatch("VIDEO", videos.map((v) => v.id), locale, ["title"]),
+    getCachedTranslationsBatch("VIDEO_CATEGORY", catIdsForCache, locale, ["name"]),
+  ])
+
+  const localizedCategoryName = cachedCategory.fields.name || category.name
+  const localizedCategoryDescription = cachedCategory.fields.description || category.description
+  const localizedCategories = categories.map((c) => ({
+    ...c,
+    name: pickBatchTranslation(categoryNameCache, c.id, "name", c.name),
+  }))
 
   const totalPages = Math.ceil(totalCount / pageSize)
 
@@ -250,17 +298,20 @@ async function CategoryPage({
         }
       }
 
+      const firstCat = video.categories[0]?.category
       return {
         id: video.id,
         slug: video.slug,
-        title: video.title,
+        title: pickBatchTranslation(videoTitleCache, video.id, "title", video.title),
         views: formatViews(video.viewCount),
         imageUrl: video.thumbnailUrl || "/fashion-model-portrait.png",
         previewUrl: videoPreviewUrl,
         previewStartTime: video.previewStartTime,
         previewEndTime: video.previewEndTime,
         isVerified: true,
-        category: video.categories[0]?.category.name,
+        category: firstCat
+          ? pickBatchTranslation(categoryNameCache, firstCat.id, "name", firstCat.name)
+          : undefined,
         performers: video.performers.map((p) => ({ name: p.performer.name, slug: p.performer.slug })),
         publishedAt: video.releaseDate,
         comingSoon: scheduled,
@@ -275,7 +326,7 @@ async function CategoryPage({
   )
 
   const activeFilters = {
-    category: category.name,
+    category: localizedCategoryName,
     performers: performerSlugs.length > 0 ? performerSlugs.length : undefined,
     tags: tagSlugs.length > 0 ? tagSlugs.length : undefined,
   }
@@ -284,7 +335,7 @@ async function CategoryPage({
     <main className="min-h-screen flex flex-col font-sans">
       <VideosPageClient
         videos={transformedVideos}
-        categories={categories}
+        categories={localizedCategories}
         performers={performers}
         tags={tags}
         totalCount={totalCount}
@@ -295,8 +346,8 @@ async function CategoryPage({
         selectedPerformers={performerSlugs}
         selectedTags={tagSlugs}
         activeFilters={activeFilters}
-        categoryTitle={category.name}
-        categoryDescription={category.description}
+        categoryTitle={localizedCategoryName}
+        categoryDescription={localizedCategoryDescription}
         basePath={`/videos/${category.slug}`}
       />
 
@@ -336,7 +387,8 @@ async function SystemCollectionPage({
   const skip = (page - 1) * pageSize
 
   // Get videos for this system collection
-  const [videos, totalCount, categories, performers, tags, ctaSection] = await Promise.all([
+  const [locale, videos, totalCount, categories, performers, tags, ctaSection] = await Promise.all([
+    getRequestLocale(),
     getVideosForSystemCollection(collection.type as import("@prisma/client").SystemCollectionType, {
       skip,
       take: pageSize,
@@ -360,6 +412,16 @@ async function SystemCollectionPage({
       select: { id: true, type: true, title: true, enabled: true, order: true, config: true },
     }),
   ])
+
+  const [videoTitleCache, categoryNameCache] = await Promise.all([
+    getCachedTranslationsBatch("VIDEO", videos.map((v) => v.id), locale, ["title"]),
+    getCachedTranslationsBatch("VIDEO_CATEGORY", categories.map((c) => c.id), locale, ["name"]),
+  ])
+
+  const localizedCategories = categories.map((c) => ({
+    ...c,
+    name: pickBatchTranslation(categoryNameCache, c.id, "name", c.name),
+  }))
 
   const totalPages = Math.ceil(totalCount / pageSize)
 
@@ -385,7 +447,7 @@ async function SystemCollectionPage({
       return {
         id: video.id,
         slug: video.slug,
-        title: video.title,
+        title: pickBatchTranslation(videoTitleCache, video.id, "title", video.title),
         views: formatViews(video.viewCount),
         imageUrl: video.thumbnailUrl || "/fashion-model-portrait.png",
         previewUrl: videoPreviewUrl,
@@ -410,7 +472,7 @@ async function SystemCollectionPage({
     <main className="min-h-screen flex flex-col font-sans">
       <VideosPageClient
         videos={transformedVideos}
-        categories={categories}
+        categories={localizedCategories}
         performers={performers}
         tags={tags}
         totalCount={totalCount}
@@ -441,6 +503,7 @@ async function SystemCollectionPage({
 async function VideoDetailPage({ slug }: { slug: string }) {
   await ensureDbSchemaSynced()
   await releaseDueVideos()
+  const locale = await getRequestLocale()
 
   const video = await prisma.video.findUnique({
     where: { slug },
@@ -626,11 +689,31 @@ async function VideoDetailPage({ slug }: { slug: string }) {
     )
   }
 
-  // Incrementar contador de vistas
-  await prisma.video.update({
-    where: { id: video.id },
-    data: { viewCount: { increment: 1 } },
-  })
+  const activeRelatedProducts = video.relatedProducts.filter((vp) => vp.product.status === "ACTIVE")
+
+  // Incrementar contador de vistas y leer traducciones cacheadas en paralelo
+  const [, cachedVideo, relatedProductNameCache, videoCategoryNameCache] = await Promise.all([
+    prisma.video.update({
+      where: { id: video.id },
+      data: { viewCount: { increment: 1 } },
+    }),
+    getCachedTranslations("VIDEO", video.id, locale, {
+      title: video.title,
+      description: video.description,
+    }),
+    getCachedTranslationsBatch(
+      "PRODUCT",
+      activeRelatedProducts.map((vp) => vp.product.id),
+      locale,
+      ["name"]
+    ),
+    getCachedTranslationsBatch(
+      "VIDEO_CATEGORY",
+      video.categories.map((c) => c.category.id),
+      locale,
+      ["name"]
+    ),
+  ])
 
   // Get previous and next videos (by publishedAt order)
   const [prevVideo, nextVideo] = await Promise.all([
@@ -746,15 +829,13 @@ async function VideoDetailPage({ slug }: { slug: string }) {
     verified: performer.verified || false,
   }))
 
-  const sidebarProducts = video.relatedProducts
-    .filter((vp) => vp.product.status === "ACTIVE")
-    .map((vp) => ({
-      id: vp.product.id,
-      slug: vp.product.slug,
-      imageUrl: vp.product.images[0] || "/placeholder-product.jpg",
-      title: vp.product.name,
-      price: Number(vp.product.price),
-    }))
+  const sidebarProducts = activeRelatedProducts.map((vp) => ({
+    id: vp.product.id,
+    slug: vp.product.slug,
+    imageUrl: vp.product.images[0] || "/placeholder-product.jpg",
+    title: pickBatchTranslation(relatedProductNameCache, vp.product.id, "name", vp.product.name),
+    price: Number(vp.product.price),
+  }))
 
   const performersList = video.performers.map(({ performer }) => ({
     id: performer.id,
@@ -1016,58 +1097,74 @@ async function VideoDetailPage({ slug }: { slug: string }) {
           <div className="grid lg:grid-cols-10 gap-8 items-start">
             {/* Video Details */}
             <div className={`transition-all duration-300 ${detailsSpan}`}>
-              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2">
-                <div className="flex-1 min-w-0">
-                  <h1
-                    className="font-black uppercase tracking-[-0.02em] leading-[1.04] [text-wrap:balance] mt-2"
-                    style={{
-                      color: "var(--text-primary)",
-                      fontSize: "clamp(1.625rem, 2.8vw, 2.5rem)",
-                      fontFamily: "var(--global-font, var(--font-montserrat, Montserrat, sans-serif))",
-                    }}
-                  >
-                    {video.title}
-                  </h1>
-                  {/* Performer links */}
-                  {performersList.length > 0 && (
-                    <div className="flex items-center gap-2 mt-2">
-                      {performersList.map((p, i) => (
-                        <span key={p.id}>
-                          <Link
-                            href={`/performers/${p.slug}`}
-                            className="hover:underline"
-                            style={{ color: "var(--link-color)" }}
-                          >
-                            {p.name}
-                          </Link>
-                          {i < performersList.length - 1 && ", "}
-                        </span>
-                      ))}
-                    </div>
-                  )}
+              <EntityTranslationProvider
+                entityType="VIDEO"
+                entityId={video.id}
+                originalFields={{
+                  title: video.title,
+                  description: video.description || "",
+                }}
+                cachedFields={cachedVideo.fields}
+                missingFields={cachedVideo.missingFields}
+              >
+                <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2">
+                  <div className="flex-1 min-w-0">
+                    <h1
+                      className="font-black uppercase tracking-[-0.02em] leading-[1.04] [text-wrap:balance] mt-2"
+                      style={{
+                        color: "var(--text-primary)",
+                        fontSize: "clamp(1.625rem, 2.8vw, 2.5rem)",
+                        fontFamily: "var(--global-font, var(--font-montserrat, Montserrat, sans-serif))",
+                      }}
+                    >
+                      <TranslatedText field="title" fallback={video.title} />
+                    </h1>
+                    <TranslationStatusToggle className="mt-2" />
+                    {/* Performer links */}
+                    {performersList.length > 0 && (
+                      <div className="flex items-center gap-2 mt-2">
+                        {performersList.map((p, i) => (
+                          <span key={p.id}>
+                            <Link
+                              href={`/performers/${p.slug}`}
+                              className="hover:underline"
+                              style={{ color: "var(--link-color)" }}
+                            >
+                              {p.name}
+                            </Link>
+                            {i < performersList.length - 1 && ", "}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  {/* Stats to the right of title on desktop, below on mobile */}
+                  <div className="sm:mt-2 sm:ml-4 flex-shrink-0">
+                    <VideoActionButtons
+                      videoId={video.id}
+                      videoSlug={video.slug}
+                      userId={userId}
+                      canDownload={canDownload && !isLocked}
+                      downloadAvailable={downloadAvailability.isAvailable}
+                      downloadAvailableAt={downloadAvailability.availableAt?.toISOString() ?? null}
+                      downloadBlockReason={downloadAvailability.reason}
+                      favoriteCount={video._count.favorites}
+                      viewCount={formatLocaleNumber(video.viewCount + 1, locale)}
+                    />
+                  </div>
                 </div>
-                {/* Stats to the right of title on desktop, below on mobile */}
-                <div className="sm:mt-2 sm:ml-4 flex-shrink-0">
-                  <VideoActionButtons
-                    videoId={video.id}
-                    videoSlug={video.slug}
-                    userId={userId}
-                    canDownload={canDownload && !isLocked}
-                    downloadAvailable={downloadAvailability.isAvailable}
-                    downloadAvailableAt={downloadAvailability.availableAt?.toISOString() ?? null}
-                    downloadBlockReason={downloadAvailability.reason}
-                    favoriteCount={video._count.favorites}
-                    viewCount={(video.viewCount + 1).toLocaleString("en-US")}
-                  />
-                </div>
-              </div>
 
-              {/* Description */}
-              {video.description && (
-                <p className="mt-6" style={{ color: "var(--text-muted)" }}>
-                  {video.description}
-                </p>
-              )}
+                {/* Description */}
+                {video.description && (
+                  <TranslatedText
+                    field="description"
+                    fallback={video.description}
+                    as="p"
+                    className="mt-6"
+                    style={{ color: "var(--text-muted)" }}
+                  />
+                )}
+              </EntityTranslationProvider>
 
               {/* Tags */}
               {tagsList.length > 0 && (
@@ -1093,12 +1190,17 @@ async function VideoDetailPage({ slug }: { slug: string }) {
                   <div className="flex items-center gap-2">
                     <span className="font-medium" style={{ color: "var(--text-primary)" }}>Release Date:</span>
                     <span>
-                      {new Intl.DateTimeFormat("en-GB", {
-                        day: "2-digit",
-                        month: "long",
-                        year: "numeric",
-                        timeZone: "UTC",
-                      }).format(new Date(video.releaseDate))}
+                      {formatLocaleDate(
+                        video.releaseDate,
+                        locale,
+                        {
+                          day: "2-digit",
+                          month: "long",
+                          year: "numeric",
+                          timeZone: "UTC",
+                        },
+                        true
+                      )}
                     </span>
                   </div>
                 )}
@@ -1111,7 +1213,18 @@ async function VideoDetailPage({ slug }: { slug: string }) {
                 {video.categories.length > 0 && (
                   <div className="flex items-center gap-2">
                     <span className="font-medium" style={{ color: "var(--text-primary)" }}>Categories:</span>
-                    <span>{video.categories.map((c) => c.category.name).join(", ")}</span>
+                    <span>
+                      {video.categories
+                        .map((c) =>
+                          pickBatchTranslation(
+                            videoCategoryNameCache,
+                            c.category.id,
+                            "name",
+                            c.category.name
+                          )
+                        )
+                        .join(", ")}
+                    </span>
                   </div>
                 )}
               </div>

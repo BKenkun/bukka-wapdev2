@@ -7,6 +7,8 @@ import { useCountdown } from "@/components/coming-soon-card"
 import { useAuthModal } from "@/components/auth/auth-modal-provider"
 import { getOptimizedImageUrl } from "@/lib/cloudflare-image-loader"
 import { safeParseJson } from "@/lib/safe-json"
+import { useLocale, useTranslations } from "@/components/locale-provider"
+import { formatLocaleDate } from "@/lib/i18n/format"
 
 interface Performer {
   name: string
@@ -25,22 +27,6 @@ interface VideoComingSoonCardProps {
   onExpire?: () => void
 }
 
-function formatScheduledDate(dateStr?: string | null): string | null {
-  if (!dateStr) return null
-  const d = new Date(dateStr)
-  if (Number.isNaN(d.getTime())) return null
-  try {
-    return new Intl.DateTimeFormat("en-GB", {
-      day: "2-digit",
-      month: "long",
-      year: "numeric",
-      timeZone: "UTC",
-    }).format(d)
-  } catch {
-    return d.toUTCString()
-  }
-}
-
 export function VideoComingSoonCard({
   videoId,
   slug,
@@ -53,6 +39,9 @@ export function VideoComingSoonCard({
   onExpire,
 }: VideoComingSoonCardProps) {
   const router = useRouter()
+  const { locale } = useLocale()
+  const t = useTranslations("videos")
+  const tCommon = useTranslations("common")
   const timeLeft = useCountdown(releaseDate, onExpire)
   const { openAuthModal } = useAuthModal()
   const [subscribed, setSubscribed] = useState(false)
@@ -120,9 +109,20 @@ export function VideoComingSoonCard({
 
   const performerLine =
     performers.length > 0 ? performers.map((p) => p.name).join(" & ") : null
-  const labelText = category ? `COMING SOON · ${category.toUpperCase()}` : "COMING SOON"
+  const comingSoonUpper = tCommon("comingSoon").toUpperCase()
+  const labelText = category ? `${comingSoonUpper} · ${category.toUpperCase()}` : comingSoonUpper
   const cardHeadline = performerLine || title
-  const scheduledDateText = formatScheduledDate(releaseDate)
+  const scheduledDateText = formatLocaleDate(
+    releaseDate,
+    locale,
+    {
+      day: "2-digit",
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    },
+    true
+  ) || null
 
   const mediaFrame = (
     <div
@@ -193,12 +193,12 @@ export function VideoComingSoonCard({
           style={{ gap: "4cqw", marginBottom: "3.8cqw" }}
         >
           {[
-            { value: timeLeft.days, label: "D" },
-            { value: timeLeft.hours, label: "H" },
-            { value: timeLeft.minutes, label: "M" },
-            { value: timeLeft.seconds, label: "S" },
+            { key: "d", value: timeLeft.days, label: t("dayShort").toUpperCase() },
+            { key: "h", value: timeLeft.hours, label: t("hourShort").toUpperCase() },
+            { key: "m", value: timeLeft.minutes, label: t("minShort").toUpperCase() },
+            { key: "s", value: timeLeft.seconds, label: t("secShort").toUpperCase() },
           ].map((item) => (
-            <div key={item.label} className="flex flex-col items-center">
+            <div key={item.key} className="flex flex-col items-center">
               <span
                 className="font-bold tabular-nums leading-none"
                 style={{
@@ -265,7 +265,7 @@ export function VideoComingSoonCard({
               }}
             />
           )}
-          <span>{loading ? "..." : subscribed ? "Subscribed" : "Notify Me"}</span>
+          <span>{loading ? "..." : subscribed ? t("subscribed") : t("notifyMe")}</span>
         </button>
 
         {/* Inline toggle toast */}
@@ -288,7 +288,7 @@ export function VideoComingSoonCard({
                 : "1px solid rgba(255,255,255,0.12)",
             }}
           >
-            {subscribed ? "You'll be notified when this scene drops!" : "Notification removed"}
+            {subscribed ? t("notifyCardConfirm") : t("notificationRemoved")}
           </div>
         )}
       </div>
@@ -320,7 +320,7 @@ export function VideoComingSoonCard({
               className="font-semibold uppercase tracking-wider text-xs"
               style={{ color: "var(--brand-color, #FA4860)" }}
             >
-              Coming Soon
+              {tCommon("comingSoon")}
             </span>
             {scheduledDateText && (
               <div className="flex items-center gap-1.5">

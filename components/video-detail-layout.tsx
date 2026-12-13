@@ -19,6 +19,10 @@ import {
   getHighlightedCommentSurfaceStyle,
 } from "@/components/user-badge-strip"
 import type { CommunityAuthor } from "@/lib/user-badges"
+import { useLocale, useTranslations } from "@/components/locale-provider"
+import { UgcTranslateButton } from "@/components/i18n/ugc-translate-button"
+import { formatLocaleDate } from "@/lib/i18n/format"
+import type { Translator } from "@/lib/i18n/translate"
 import {
   Carousel,
   CarouselContent,
@@ -81,11 +85,16 @@ interface VideoDetailLayoutProps {
 
 type GalleryFilter = "all" | "this-video" | "other-videos" | "portfolio"
 
-function formatTimeAgo(dateString: string, useRelative: boolean): string {
+function formatTimeAgo(
+  dateString: string,
+  useRelative: boolean,
+  locale: string,
+  tCommon: Translator
+): string {
   const date = new Date(dateString)
   if (Number.isNaN(date.getTime())) return ""
   if (!useRelative) {
-    return date.toLocaleDateString("en-US", {
+    return formatLocaleDate(date, locale, {
       month: "short",
       day: "numeric",
       year: "numeric",
@@ -95,11 +104,11 @@ function formatTimeAgo(dateString: string, useRelative: boolean): string {
   const now = new Date()
   const diffInSeconds = Math.max(0, Math.floor((now.getTime() - date.getTime()) / 1000))
 
-  if (diffInSeconds < 60) return "a few seconds ago"
-  if (diffInSeconds < 3600) return `${Math.floor(diffInSeconds / 60)} min ago`
-  if (diffInSeconds < 86400) return `${Math.floor(diffInSeconds / 3600)} hours ago`
-  if (diffInSeconds < 604800) return `${Math.floor(diffInSeconds / 86400)} days ago`
-  return `${Math.floor(diffInSeconds / 604800)} weeks ago`
+  if (diffInSeconds < 60) return tCommon("fewSecondsAgo")
+  if (diffInSeconds < 3600) return tCommon("minAgo", { count: Math.floor(diffInSeconds / 60) })
+  if (diffInSeconds < 86400) return tCommon("hoursAgo", { count: Math.floor(diffInSeconds / 3600) })
+  if (diffInSeconds < 604800) return tCommon("daysAgo", { count: Math.floor(diffInSeconds / 86400) })
+  return tCommon("weeksAgo", { count: Math.floor(diffInSeconds / 604800) })
 }
 
 function formatViews(views: number): string {
@@ -141,6 +150,9 @@ export function VideoDetailLayout({
   categoryIds,
 }: VideoDetailLayoutProps) {
   const { data: session } = useSession()
+  const { locale } = useLocale()
+  const t = useTranslations("videos")
+  const tCommon = useTranslations("common")
   const { canComment, isAuthenticated, isLoading: authLoading, planName } = useSubscription()
   const { openAuthModal } = useAuthModal()
   const isAdmin = Boolean((session?.user as { isAdmin?: boolean } | undefined)?.isAdmin)
@@ -159,6 +171,13 @@ export function VideoDetailLayout({
   const [submitting, setSubmitting] = useState(false)
   const [visibleVideoCount, setVisibleVideoCount] = useState(6)
   const [hasMounted, setHasMounted] = useState(false)
+  const [translatedComments, setTranslatedComments] = useState<
+    Record<string, { content: string; showingOriginal: boolean }>
+  >({})
+
+  useEffect(() => {
+    setTranslatedComments({})
+  }, [locale])
 
   const galleryCounts = useMemo(() => {
     let thisVideo = 0
@@ -327,7 +346,7 @@ export function VideoDetailLayout({
     if (!clicked) return
 
     if (!isAuthenticated) {
-      toast.info("Create a free account or sign in to view the full gallery")
+      toast.info(t("galleryAuthToast"))
       openAuthModal({
         view: "register",
         callbackUrl:
@@ -362,7 +381,7 @@ export function VideoDetailLayout({
       {/* Section A: Independent Photo Gallery Section (always visible when photos exist) */}
       {galleryItems.length > 0 && (
         <section className="w-full">
-          <SectionTitle>Gallery ({galleryItems.length})</SectionTitle>
+          <SectionTitle>{t("galleryCount", { count: galleryItems.length })}</SectionTitle>
 
           <div className="w-full space-y-4">
             {/* Segmented source filters when multiple sources exist */}
@@ -385,7 +404,7 @@ export function VideoDetailLayout({
                       color: galleryFilter === "all" ? "#FFFFFF" : "var(--text-muted)",
                     }}
                   >
-                    All ({galleryItems.length})
+                    {t("allCount", { count: galleryItems.length })}
                   </button>
                   {galleryCounts.thisVideo > 0 && (
                     <button
@@ -400,7 +419,7 @@ export function VideoDetailLayout({
                         color: galleryFilter === "this-video" ? "#FFFFFF" : "var(--text-muted)",
                       }}
                     >
-                      This Video ({galleryCounts.thisVideo})
+                      {t("thisVideoCount", { count: galleryCounts.thisVideo })}
                     </button>
                   )}
                   {galleryCounts.otherVideos > 0 && (
@@ -416,7 +435,7 @@ export function VideoDetailLayout({
                         color: galleryFilter === "other-videos" ? "#FFFFFF" : "var(--text-muted)",
                       }}
                     >
-                      Other Videos ({galleryCounts.otherVideos})
+                      {t("otherVideosCount", { count: galleryCounts.otherVideos })}
                     </button>
                   )}
                   {galleryCounts.portfolio > 0 && (
@@ -432,24 +451,22 @@ export function VideoDetailLayout({
                         color: galleryFilter === "portfolio" ? "#FFFFFF" : "var(--text-muted)",
                       }}
                     >
-                      Portfolio ({galleryCounts.portfolio})
+                      {t("portfolioCount", { count: galleryCounts.portfolio })}
                     </button>
                   )}
                 </div>
               ) : (
                 <p className="text-xs" style={{ color: "var(--text-muted)" }}>
                   {galleryCounts.thisVideo > 0
-                    ? "Scene photo gallery"
+                    ? t("scenePhotoGallery")
                     : galleryCounts.otherVideos > 0
-                      ? "More scene photos from the starring performer"
-                      : "Portfolio photos from the starring performer"}
+                      ? t("moreScenePhotos")
+                      : t("portfolioPhotos")}
                 </p>
               )}
 
               <span className="text-xs" style={{ color: "var(--text-muted)" }}>
-                {isAuthenticated
-                  ? "Click any photo to zoom, comment & share"
-                  : "Sign in to open full-resolution gallery"}
+                {isAuthenticated ? t("galleryZoomHint") : t("gallerySignInHint")}
               </span>
             </div>
 
@@ -477,7 +494,7 @@ export function VideoDetailLayout({
                           onClick={() => handleGalleryThumbClick(index)}
                           className="relative w-full aspect-[4/3] cursor-pointer group overflow-hidden block text-left"
                           style={{ backgroundColor: "var(--surface-bg, #1a1a1a)" }}
-                          aria-label={`Open ${item.alt}`}
+                          aria-label={item.alt}
                         >
                           <Image
                             src={item.imageUrl || "/placeholder.svg"}
@@ -492,7 +509,7 @@ export function VideoDetailLayout({
                               {!isAuthenticated && (
                                 <span className="inline-flex items-center gap-1 px-2 py-1 bg-black/75 text-white text-[11px] font-medium">
                                   <Lock className="w-3 h-3" />
-                                  Members
+                                  {t("membersBadge")}
                                 </span>
                               )}
                             </div>
@@ -507,8 +524,8 @@ export function VideoDetailLayout({
                             ) : (
                               <div className="text-[11px] text-zinc-200 truncate">
                                 {item.source === "video"
-                                  ? "Scene photo"
-                                  : item.performers[0]?.name || "Portfolio photo"}
+                                  ? t("scenePhoto")
+                                  : item.performers[0]?.name || t("portfolioPhoto")}
                               </div>
                             )}
                           </div>
@@ -549,13 +566,15 @@ export function VideoDetailLayout({
 
       {/* Section B: Always-Visible Comments Section */}
       <section className="w-full mt-12">
-        <SectionTitle>Comments ({comments.length})</SectionTitle>
+        <SectionTitle>{t("commentsCount", { count: comments.length })}</SectionTitle>
 
         <div className="space-y-6" style={{ fontFamily: "var(--global-font)" }}>
           {/* Sort bar */}
           <div className="flex items-center justify-between">
             <span className="text-xs tabular-nums" style={{ color: "var(--text-muted)" }}>
-              {comments.length === 1 ? "1 comment" : `${comments.length} comments`}
+              {comments.length === 1
+                ? t("commentSingular", { count: comments.length })
+                : t("commentPlural", { count: comments.length })}
             </span>
             <div className="flex gap-1">
               <button
@@ -570,7 +589,7 @@ export function VideoDetailLayout({
                   fontFamily: "var(--global-font)",
                 }}
               >
-                Popular
+                {t("popularFilter")}
               </button>
               <button
                 type="button"
@@ -584,7 +603,7 @@ export function VideoDetailLayout({
                   fontFamily: "var(--global-font)",
                 }}
               >
-                New
+                {t("newFilter")}
               </button>
             </div>
           </div>
@@ -593,7 +612,7 @@ export function VideoDetailLayout({
           {effectiveCanComment ? (
             <div>
               <textarea
-                placeholder="Write your comment..."
+                placeholder={t("writeCommentPlaceholder")}
                 value={newComment}
                 onChange={(e) => setNewComment(e.target.value)}
                 className="w-full min-h-[80px] p-4 resize-none outline-none text-sm"
@@ -613,7 +632,7 @@ export function VideoDetailLayout({
                   disabled={submitting || !newComment.trim()}
                   className="btn-primary cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {submitting ? "Sending..." : "Send"}
+                  {submitting ? t("sending") : t("send")}
                 </button>
               </div>
             </div>
@@ -628,17 +647,17 @@ export function VideoDetailLayout({
               <div className="flex items-center gap-3">
                 <Lock className="w-5 h-5" style={{ color: "var(--accent-color)" }} />
                 <p className="text-base font-semibold" style={{ color: "var(--text-primary)" }}>
-                  Comments require a Gold subscription or higher
+                  {t("commentsRequireGold")}
                 </p>
               </div>
               <p className="text-sm" style={{ color: "var(--text-muted)" }}>
-                Your current plan: <span className="font-medium" style={{ color: "var(--brand-color)" }}>{planName}</span>
+                {t("currentPlan", { plan: planName })}
               </p>
               <Link
                 href="/suscripciones"
                 className="btn-primary inline-block hover:opacity-80 transition-colors"
               >
-                Upgrade Subscription
+                {t("upgradeSubscription")}
               </Link>
             </div>
           ) : (
@@ -650,15 +669,16 @@ export function VideoDetailLayout({
               }}
             >
               <p style={{ color: "var(--text-muted)" }}>
+                {t("logInToCommentPrefix")}{" "}
                 <button
                   type="button"
                   onClick={() => openAuthModal({ view: "login" })}
                   className="hover:underline cursor-pointer bg-transparent border-none p-0"
                   style={{ color: "var(--link-color)" }}
                 >
-                  Log in
+                  {t("logInLink")}
                 </button>{" "}
-                to leave a comment
+                {t("logInToCommentSuffix")}
               </p>
             </div>
           )}
@@ -667,12 +687,17 @@ export function VideoDetailLayout({
           <div className="space-y-5">
             {displayedComments.length === 0 ? (
               <div className="text-center py-8" style={{ color: "var(--text-muted)" }}>
-                No comments yet. Be the first to comment!
+                {t("noCommentsYet")}
               </div>
             ) : (
               <>
                 {displayedComments.map((comment) => {
                   const highlightStyle = getHighlightedCommentSurfaceStyle(comment.author)
+                  const commentTranslation = translatedComments[comment.id]
+                  const displayCommentContent =
+                    commentTranslation && !commentTranslation.showingOriginal
+                      ? commentTranslation.content
+                      : comment.content
                   return (
                     <div
                       key={comment.id}
@@ -688,14 +713,14 @@ export function VideoDetailLayout({
                       <div className="min-w-0">
                         <CommunityAuthorHeader
                           author={comment.author}
-                          timestamp={formatTimeAgo(comment.createdAt, hasMounted)}
+                          timestamp={formatTimeAgo(comment.createdAt, hasMounted, locale, tCommon)}
                           size="sm"
                         />
                         <p
                           className="text-sm leading-relaxed mt-3 whitespace-pre-wrap break-words"
                           style={{ color: "color-mix(in srgb, var(--text-primary) 88%, transparent)" }}
                         >
-                          {comment.content}
+                          {displayCommentContent}
                         </p>
                         <div className="flex items-center gap-4 mt-3">
                           <span
@@ -705,6 +730,33 @@ export function VideoDetailLayout({
                             <ThumbsUp className="w-3.5 h-3.5" />
                             <span>{comment.likeCount}</span>
                           </span>
+                          <UgcTranslateButton
+                            entityType="COMMENT"
+                            entityId={comment.id}
+                            isTranslated={Boolean(commentTranslation)}
+                            showingOriginal={Boolean(commentTranslation?.showingOriginal)}
+                            onTranslated={(fields) => {
+                              if (fields.content) {
+                                setTranslatedComments((prev) => ({
+                                  ...prev,
+                                  [comment.id]: { content: fields.content, showingOriginal: false },
+                                }))
+                              }
+                            }}
+                            onToggleOriginal={() => {
+                              setTranslatedComments((prev) => {
+                                const current = prev[comment.id]
+                                if (!current) return prev
+                                return {
+                                  ...prev,
+                                  [comment.id]: {
+                                    ...current,
+                                    showingOriginal: !current.showingOriginal,
+                                  },
+                                }
+                              })
+                            }}
+                          />
                         </div>
                       </div>
 
@@ -716,6 +768,11 @@ export function VideoDetailLayout({
                         >
                           {comment.replies.map((reply) => {
                             const replyHighlight = getHighlightedCommentSurfaceStyle(reply.author)
+                            const replyTranslation = translatedComments[reply.id]
+                            const displayReplyContent =
+                              replyTranslation && !replyTranslation.showingOriginal
+                                ? replyTranslation.content
+                                : reply.content
                             return (
                               <div
                                 key={reply.id}
@@ -729,7 +786,7 @@ export function VideoDetailLayout({
                               >
                                 <CommunityAuthorHeader
                                   author={reply.author}
-                                  timestamp={formatTimeAgo(reply.createdAt, hasMounted)}
+                                  timestamp={formatTimeAgo(reply.createdAt, hasMounted, locale, tCommon)}
                                   size="xs"
                                 />
                                 <p
@@ -738,7 +795,7 @@ export function VideoDetailLayout({
                                     color: "color-mix(in srgb, var(--text-primary) 88%, transparent)",
                                   }}
                                 >
-                                  {reply.content}
+                                  {displayReplyContent}
                                 </p>
                                 <div className="flex items-center gap-4 mt-2">
                                   <span
@@ -748,6 +805,33 @@ export function VideoDetailLayout({
                                     <ThumbsUp className="w-3 h-3" />
                                     <span>{reply.likeCount}</span>
                                   </span>
+                                  <UgcTranslateButton
+                                    entityType="COMMENT"
+                                    entityId={reply.id}
+                                    isTranslated={Boolean(replyTranslation)}
+                                    showingOriginal={Boolean(replyTranslation?.showingOriginal)}
+                                    onTranslated={(fields) => {
+                                      if (fields.content) {
+                                        setTranslatedComments((prev) => ({
+                                          ...prev,
+                                          [reply.id]: { content: fields.content, showingOriginal: false },
+                                        }))
+                                      }
+                                    }}
+                                    onToggleOriginal={() => {
+                                      setTranslatedComments((prev) => {
+                                        const current = prev[reply.id]
+                                        if (!current) return prev
+                                        return {
+                                          ...prev,
+                                          [reply.id]: {
+                                            ...current,
+                                            showingOriginal: !current.showingOriginal,
+                                          },
+                                        }
+                                      })
+                                    }}
+                                  />
                                 </div>
                               </div>
                             )
@@ -766,7 +850,7 @@ export function VideoDetailLayout({
                       className="btn-secondary inline-flex items-center gap-2 cursor-pointer"
                     >
                       <ChevronDown className="w-4 h-4" />
-                      Show all {sortedComments.length} comments
+                      {t("showAllComments", { count: sortedComments.length })}
                     </button>
                   </div>
                 )}
@@ -778,10 +862,10 @@ export function VideoDetailLayout({
 
       {/* Section C: Related Videos */}
       <section className="mt-16 mb-8">
-        <SectionTitle>Related Videos</SectionTitle>
+        <SectionTitle>{t("relatedVideos")}</SectionTitle>
         {loadingVideos ? (
           <div className="text-center py-8" style={{ color: "var(--text-muted)" }}>
-            Loading videos...
+            {t("loadingVideos")}
           </div>
         ) : displayedVideos.length > 0 ? (
           <>
@@ -794,14 +878,14 @@ export function VideoDetailLayout({
                   className="btn-secondary inline-flex items-center gap-2 cursor-pointer"
                 >
                   <ChevronDown className="w-4 h-4" />
-                  See more
+                  {tCommon("seeMore")}
                 </button>
               </div>
             )}
           </>
         ) : (
           <div className="text-center py-8" style={{ color: "var(--text-muted)" }}>
-            No related videos
+            {t("noRelatedVideos")}
           </div>
         )}
       </section>

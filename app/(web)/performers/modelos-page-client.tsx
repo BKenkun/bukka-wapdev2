@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation"
 import { ActressesGrid } from "@/components/actresses-grid"
 import { ArrowUpDown, Filter, X, CheckCircle } from "lucide-react"
 import Link from "next/link"
+import { useLocale, useTranslations } from "@/components/locale-provider"
+import { formatLocaleNumber } from "@/lib/i18n/format"
 
 
 interface Actress {
@@ -48,6 +50,9 @@ export function ModelosPageClient({
 }: ModelosPageClientProps) {
   const [isFilterOpen, setIsFilterOpen] = useState(false)
   const router = useRouter()
+  const { locale } = useLocale()
+  const t = useTranslations("performers")
+  const tCommon = useTranslations("common")
 
   const buildUrl = (params: { sort?: string; letter?: string; page?: number; verified?: boolean }) => {
     const urlParams = new URLSearchParams()
@@ -99,14 +104,17 @@ export function ModelosPageClient({
                   fontFamily: "var(--global-font, var(--font-montserrat, Montserrat, sans-serif))",
                 }}
               >
-                Performers
+                {t("title")}
               </h1>
               <p className="text-sm sm:text-base font-normal" style={{ color: "var(--text-muted)", fontFamily: "var(--global-font)" }}>
-                Discover talented performers in our media database
+                {t("subtitle")}
               </p>
               <p className="text-xs sm:text-sm font-normal" style={{ color: "var(--text-muted)", fontFamily: "var(--global-font)" }}>
-                Showing {totalCount > 0 ? skip + 1 : 0}-{Math.min(skip + pageSize, totalCount)} of{" "}
-                {totalCount.toLocaleString("en-US")} performers
+                {t("showingRange", {
+                  start: totalCount > 0 ? skip + 1 : 0,
+                  end: Math.min(skip + pageSize, totalCount),
+                  total: formatLocaleNumber(totalCount, locale),
+                })}
               </p>
             </div>
 
@@ -123,7 +131,7 @@ export function ModelosPageClient({
                   }}
                 >
                   <ArrowUpDown size={14} />
-                  Relevance
+                  {tCommon("relevance")}
                 </button>
                 <button
                   onClick={() => setIsFilterOpen(!isFilterOpen)}
@@ -135,7 +143,7 @@ export function ModelosPageClient({
                   }}
                 >
                   <Filter size={14} />
-                  Filter
+                  {tCommon("filter")}
                 </button>
                 {hasActiveFilters && (
                   <button
@@ -148,7 +156,7 @@ export function ModelosPageClient({
                     }}
                   >
                     <X size={14} />
-                    Clear all filters
+                    {tCommon("clearAllFilters")}
                   </button>
                 )}
               </div>
@@ -168,11 +176,11 @@ export function ModelosPageClient({
                   value={sortOption}
                   onChange={(e) => handleSortChange(e.target.value)}
                 >
-                  <option value="relevance">Sort by Relevance</option>
-                  <option value="popularity">Sort by Popularity</option>
-                  <option value="newest">Newest</option>
-                  <option value="oldest">Oldest</option>
-                  <option value="name">Name A-Z</option>
+                  <option value="relevance">{tCommon("sortByRelevance")}</option>
+                  <option value="popularity">{tCommon("sortByPopularity")}</option>
+                  <option value="newest">{tCommon("newest")}</option>
+                  <option value="oldest">{tCommon("oldest")}</option>
+                  <option value="name">{tCommon("nameAZ")}</option>
                 </select>
               </div>
             </div>
@@ -186,12 +194,12 @@ export function ModelosPageClient({
             {isFilterOpen && (
               <aside className="w-full" style={{ color: "var(--text-primary)", fontFamily: "var(--global-font)" }}>
                 <h3 className="text-[18px] font-semibold leading-[28px] mb-6" style={{ color: "var(--text-primary)" }}>
-                  Filters:
+                  {t("filtersColon")}
                 </h3>
 
                 {/* Verified filter */}
                 <p className="text-[14px] font-medium leading-[20px] mb-3" style={{ color: "var(--text-primary)" }}>
-                  Status:
+                  {t("statusColon")}
                 </p>
                 <button
                   onClick={handleVerifiedToggle}
@@ -202,12 +210,12 @@ export function ModelosPageClient({
                   }}
                 >
                   <CheckCircle size={14} />
-                  Verified only
+                  {t("verifiedOnly")}
                 </button>
 
                 {/* Alphabetical filter - only available letters */}
                 <p className="text-[14px] font-medium leading-[20px] mb-3" style={{ color: "var(--text-primary)" }}>
-                  Alphabetical:
+                  {t("alphabeticalColon")}
                 </p>
 
                 <div className="grid grid-cols-3 gap-2 mb-8">
@@ -219,7 +227,7 @@ export function ModelosPageClient({
                       backgroundColor: !letterFilter || letterFilter === "All" ? "var(--brand-color)" : "color-mix(in srgb, var(--brand-color) 20%, transparent)",
                     }}
                   >
-                    All
+                    {tCommon("all")}
                   </button>
                   {availableLetters.map((letter) => (
                     <button
@@ -241,7 +249,7 @@ export function ModelosPageClient({
                   className="w-full py-4 font-bold text-sm tracking-wide hover:opacity-90 transition-colors"
                   style={{ backgroundColor: "var(--brand-color)", color: "var(--text-primary)" }}
                 >
-                  Clear all filters
+                  {tCommon("clearAllFilters")}
                 </button>
               </aside>
             )}
@@ -251,14 +259,14 @@ export function ModelosPageClient({
                 <ActressesGrid actresses={actresses} isFilterOpen={isFilterOpen} />
               ) : (
                 <div className="text-center py-12">
-                  <p className="text-lg" style={{ color: "var(--text-muted)" }}>No performers available</p>
+                  <p className="text-lg" style={{ color: "var(--text-muted)" }}>{t("noPerformers")}</p>
                   {hasActiveFilters && (
                     <button
                       onClick={clearFilters}
                       className="mt-4 hover:underline"
                       style={{ color: "var(--accent-color)" }}
                     >
-                      Clear all filters
+                      {tCommon("clearAllFilters")}
                     </button>
                   )}
                 </div>
@@ -275,7 +283,7 @@ export function ModelosPageClient({
                   className="px-4 py-2 text-sm hover:opacity-90 transition-colors"
                   style={{ backgroundColor: "color-mix(in srgb, var(--brand-color) 20%, transparent)", color: "var(--text-primary)", fontFamily: "var(--global-font)" }}
                 >
-                  Previous
+                  {tCommon("previous")}
                 </Link>
               )}
 
@@ -315,7 +323,7 @@ export function ModelosPageClient({
                   className="px-4 py-2 text-sm hover:opacity-90 transition-colors"
                   style={{ backgroundColor: "color-mix(in srgb, var(--brand-color) 20%, transparent)", color: "var(--text-primary)", fontFamily: "var(--global-font)" }}
                 >
-                  Next
+                  {tCommon("next")}
                 </Link>
               )}
             </div>

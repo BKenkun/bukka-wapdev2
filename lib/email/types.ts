@@ -45,6 +45,8 @@ export type EmailTemplate =
   | "admin/new-order"
   | "admin/payment-failed"
 
+import type { AppLocale } from "@/lib/i18n/config"
+
 export interface SendEmailOptions {
   to: string
   subject: string
@@ -53,6 +55,7 @@ export interface SendEmailOptions {
   html?: string
   headers?: Record<string, string>
   skipPreferenceCheck?: boolean
+  locale?: AppLocale
   metadata?: Record<string, unknown>
 }
 

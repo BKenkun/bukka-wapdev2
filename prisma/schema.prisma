@@ -443,7 +443,7 @@ model MegamenuConfig {
   secondaryVideoIds        String[]        @default([])
   secondaryVideoCategoryId String?
   links                    Json            @default("[]")
-  linksSectionTitle      String          @default("Descubre")
+  linksSectionTitle      String          @default("Discover")
   createdAt              DateTime        @default(now())
   updatedAt              DateTime        @updatedAt
   menuItem               MenuItem        @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
@@ -837,6 +837,7 @@ model User {
   notifyNewContent                             Boolean                  @default(true)
   notifySubscription                           Boolean                  @default(false)
   notifyMarketing                              Boolean                  @default(false)
+  locale                                       String                   @default("en")
   joinedAt                                     DateTime                 @default(now())
   isFounder                                    Boolean                  @default(false)
   createdAt                                    DateTime                 @default(now())
@@ -1482,4 +1483,28 @@ model SystemCollection {
   order       Int                  @default(0)
   createdAt   DateTime             @default(now())
   updatedAt   DateTime             @updatedAt
+}
+
+// ============================================
+// DYNAMIC CONTENT AI TRANSLATION CACHE (i18n Phase 3)
+// ============================================
+
+model ContentTranslation {
+  id               String   @id @default(cuid())
+  entityType       String
+  entityId         String
+  field            String
+  sourceLocale     String   @default("en")
+  targetLocale     String
+  sourceHash       String
+  translatedText   String   @db.Text
+  provider         String
+  model            String?
+  isManualOverride Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([entityType, entityId, field, targetLocale])
+  @@index([entityType, entityId, targetLocale])
+  @@index([targetLocale, updatedAt])
 }

@@ -7,6 +7,8 @@ import { useRouter } from "next/navigation"
 import { ArrowLeft, ArrowRight, Bell, BellRing, Check, Loader2 } from "lucide-react"
 import { useAuthModal } from "@/components/auth/auth-modal-provider"
 import { BannerKicker } from "@/components/banner-kicker"
+import { useLocale, useTranslations } from "@/components/locale-provider"
+import { formatEditorialDateTime } from "@/lib/i18n/format"
 import { safeParseJson } from "@/lib/safe-json"
 
 interface PerformerComingSoonViewProps {
@@ -35,14 +37,14 @@ interface TimeLeft {
   seconds: number
 }
 
-function VerifiedBadge({ className }: { className?: string }) {
+function VerifiedBadge({ className, label }: { className?: string; label: string }) {
   return (
     <svg
       viewBox="0 0 24 24"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       className={className}
-      aria-label="Verified performer"
+      aria-label={label}
     >
       <path
         d="M14.0488 5.53954C14.464 5.44421 14.8939 5.62231 15.1201 5.98327L16.114 7.56981C16.1942 7.69788 16.3025 7.80609 16.4305 7.88633L18.0171 8.88028C18.378 9.10642 18.5561 9.53639 18.4608 9.95153L18.0418 11.7762C18.008 11.9235 18.008 12.0765 18.0418 12.2238L18.4608 14.0485C18.5561 14.4637 18.378 14.8936 18.0171 15.1198L16.4305 16.1137C16.3025 16.194 16.1942 16.3022 16.114 16.4302L15.1201 18.0168C14.8939 18.3777 14.464 18.5558 14.0488 18.4605L12.2241 18.0415C12.0768 18.0077 11.9238 18.0077 11.7765 18.0415L9.95181 18.4605C9.53667 18.5558 9.1067 18.3777 8.88057 18.0168L7.88661 16.4302C7.80638 16.3022 7.69816 16.194 7.57009 16.1137L5.98355 15.1198C5.62259 14.8936 5.44449 14.4637 5.53983 14.0485L5.95885 12.2238C5.99267 12.0766 5.99267 11.9235 5.95885 11.7762L5.53983 9.95153C5.44449 9.53639 5.62259 9.10642 5.98355 8.88028L7.57009 7.88633C7.69816 7.69788 7.80638 7.69788 7.88661 7.56981L8.88057 5.98327C9.1067 5.62231 9.53667 5.44421 9.95181 5.53954L11.7765 5.95856C11.9238 5.99239 12.0768 5.99239 12.2241 5.95856L14.0488 5.53954Z"
@@ -60,26 +62,12 @@ function VerifiedBadge({ className }: { className?: string }) {
   )
 }
 
-function formatEuropeanEnglishDate(date: Date): string {
-  try {
-    const datePart = new Intl.DateTimeFormat("en-GB", {
-      day: "2-digit",
-      month: "long",
-      year: "numeric",
-    }).format(date)
-    const timePart = new Intl.DateTimeFormat("en-GB", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    }).format(date)
-    return `${datePart} · ${timePart}`
-  } catch {
-    return date.toUTCString()
-  }
-}
-
 export function PerformerComingSoonView({ performer }: PerformerComingSoonViewProps) {
   const router = useRouter()
+  const { locale } = useLocale()
+  const t = useTranslations("performers")
+  const tVideos = useTranslations("videos")
+  const tCommon = useTranslations("common")
   const { openAuthModal } = useAuthModal()
   const [timeLeft, setTimeLeft] = useState<TimeLeft>({ days: 0, hours: 0, minutes: 0, seconds: 0 })
   const [formattedRelease, setFormattedRelease] = useState<string | null>(null)
@@ -115,7 +103,7 @@ export function PerformerComingSoonView({ performer }: PerformerComingSoonViewPr
     const targetMs = targetDate.getTime()
     if (Number.isNaN(targetMs)) return
 
-    setFormattedRelease(formatEuropeanEnglishDate(targetDate))
+    setFormattedRelease(formatEditorialDateTime(targetDate, locale))
 
     const update = () => {
       const diff = targetMs - Date.now()
@@ -143,7 +131,7 @@ export function PerformerComingSoonView({ performer }: PerformerComingSoonViewPr
     update()
     const timer = setInterval(update, 1000)
     return () => clearInterval(timer)
-  }, [performer.comingSoonDate, router])
+  }, [performer.comingSoonDate, router, locale])
 
   const handleNotify = async () => {
     setLoading(true)
@@ -193,7 +181,7 @@ export function PerformerComingSoonView({ performer }: PerformerComingSoonViewPr
               style={{ color: "var(--text-muted)" }}
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Back to Performers</span>
+              <span>{t("backToPerformers")}</span>
             </Link>
           </div>
 
@@ -223,7 +211,7 @@ export function PerformerComingSoonView({ performer }: PerformerComingSoonViewPr
                 />
 
                 <div className="absolute inset-x-0 bottom-0 p-5 sm:p-7 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                  <BannerKicker text="SCHEDULED DEBUT" align="left" />
+                  <BannerKicker text={t("scheduledDebut").toUpperCase()} align="left" />
                   {formattedRelease && (
                     <span
                       className="text-[11px] sm:text-xs font-bold uppercase tracking-[0.16em] text-white/95 tabular-nums drop-shadow-[0_2px_10px_rgba(0,0,0,0.65)]"
@@ -243,7 +231,7 @@ export function PerformerComingSoonView({ performer }: PerformerComingSoonViewPr
                 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.26em]"
                 style={{ fontFamily: fontStack }}
               >
-                <span style={{ color: "var(--brand-color, #FA4860)" }}>NEW PERFORMER</span>
+                <span style={{ color: "var(--brand-color, #FA4860)" }}>{t("newPerformer")}</span>
                 <span
                   aria-hidden="true"
                   className="font-light select-none"
@@ -252,7 +240,7 @@ export function PerformerComingSoonView({ performer }: PerformerComingSoonViewPr
                   |
                 </span>
                 <span style={{ color: "var(--text-primary)" }}>
-                  {performer.location ? performer.location : "COMING SOON"}
+                  {performer.location ? performer.location : tCommon("comingSoon")}
                 </span>
               </div>
 
@@ -269,7 +257,9 @@ export function PerformerComingSoonView({ performer }: PerformerComingSoonViewPr
                   >
                     {performer.name}
                   </h1>
-                  {performer.verified && <VerifiedBadge className="w-7 h-7 flex-shrink-0" />}
+                  {performer.verified && (
+                    <VerifiedBadge className="w-7 h-7 flex-shrink-0" label={t("verifiedPerformerAria")} />
+                  )}
                 </div>
 
                 {(upcomingVideos.length > 0 || formattedRelease) && (
@@ -280,7 +270,7 @@ export function PerformerComingSoonView({ performer }: PerformerComingSoonViewPr
                         style={{ color: "var(--text-muted)" }}
                       >
                         <span className="font-bold uppercase tracking-[0.2em] text-[11px]">
-                          {upcomingVideos.length === 1 ? "Debut Scene" : "Upcoming Scenes"}
+                          {upcomingVideos.length === 1 ? t("debutScene") : t("upcomingScenes")}
                         </span>
                         {upcomingVideos.map((video, idx) => (
                           <span key={video.id} className="inline-flex items-center gap-2">
@@ -305,7 +295,7 @@ export function PerformerComingSoonView({ performer }: PerformerComingSoonViewPr
                         style={{ color: "var(--text-muted)" }}
                       >
                         <span className="font-bold uppercase tracking-[0.2em] text-[11px]">
-                          Debuts
+                          {t("debuts")}
                         </span>
                         <span
                           className="font-semibold uppercase tracking-[0.1em]"
@@ -324,24 +314,23 @@ export function PerformerComingSoonView({ performer }: PerformerComingSoonViewPr
                 className="text-sm sm:text-[15px] font-medium leading-relaxed tracking-[0.01em] max-w-2xl"
                 style={{ color: "var(--text-muted)" }}
               >
-                {performer.bio ||
-                  "This performer's profile is scheduled and will unlock automatically as soon as the countdown reaches zero."}
+                {performer.bio || t("defaultUpcomingBio")}
               </p>
 
               {/* Open Monumental Countdown Clock matching VideoComingSoonView */}
               {performer.comingSoonDate ? (
                 <div
                   className="pt-2 flex items-start gap-2.5 sm:gap-4 xl:gap-5"
-                  aria-label="Debut countdown"
+                  aria-label={t("debutCountdownAria")}
                 >
                   {[
-                    { value: timeLeft.days, label: "Days" },
-                    { value: timeLeft.hours, label: "Hours" },
-                    { value: timeLeft.minutes, label: "Minutes" },
-                    { value: timeLeft.seconds, label: "Seconds" },
+                    { key: "days", value: timeLeft.days, label: tVideos("days") },
+                    { key: "hours", value: timeLeft.hours, label: tVideos("hours") },
+                    { key: "minutes", value: timeLeft.minutes, label: tVideos("minutes") },
+                    { key: "seconds", value: timeLeft.seconds, label: tVideos("seconds") },
                   ].map((item, idx) => (
                     <div
-                      key={item.label}
+                      key={item.key}
                       className="flex items-start gap-2.5 sm:gap-4 xl:gap-5"
                     >
                       <div className="flex flex-col items-center min-w-[50px] sm:min-w-[66px]">
@@ -385,7 +374,7 @@ export function PerformerComingSoonView({ performer }: PerformerComingSoonViewPr
                   className="text-xs font-bold uppercase tracking-[0.2em]"
                   style={{ color: "var(--text-muted)" }}
                 >
-                  Release date to be announced
+                  {tVideos("releaseDateTba")}
                 </p>
               )}
 
@@ -428,7 +417,7 @@ export function PerformerComingSoonView({ performer }: PerformerComingSoonViewPr
                   ) : (
                     <Bell className="size-4" />
                   )}
-                  <span>{loading ? "SAVING..." : subscribed ? "NOTIFIED" : "NOTIFY ME"}</span>
+                  <span>{loading ? tCommon("saving") : subscribed ? tVideos("notified") : tVideos("notifyMe")}</span>
                 </button>
 
                 <Link
@@ -441,7 +430,7 @@ export function PerformerComingSoonView({ performer }: PerformerComingSoonViewPr
                     fontFamily: fontStack,
                   }}
                 >
-                  <span>Browse Performers</span>
+                  <span>{t("browsePerformers")}</span>
                   <ArrowRight className="size-4" />
                 </Link>
               </div>
@@ -457,9 +446,7 @@ export function PerformerComingSoonView({ performer }: PerformerComingSoonViewPr
                     color: subscribed ? "var(--text-primary)" : "var(--text-muted)",
                   }}
                 >
-                  {subscribed
-                    ? "You'll be notified by email as soon as this performer debuts."
-                    : "Notification removed."}
+                  {subscribed ? t("notifyDebutConfirm") : tVideos("notificationRemoved")}
                 </div>
               )}
             </div>

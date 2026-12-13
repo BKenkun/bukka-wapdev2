@@ -10,6 +10,8 @@ import {
   type CommunityRoleKey,
 } from "@/lib/user-badges"
 import { syncPreferencesFromUserSettings } from "@/lib/email/preferences"
+import { LOCALE_COOKIE_NAME, SUPPORTED_LOCALES } from "@/lib/i18n/config"
+import { getLocaleCookieOptions } from "@/lib/i18n/server"
 import { z } from "zod"
 
 // GET - Obtener perfil del usuario actual
@@ -68,11 +70,12 @@ export async function GET() {
         Performer: {
           select: { slug: true },
         },
-        // Preferencias de notificación
+        // Preferencias de notificación e idioma
         notifyEmail: true,
         notifyNewContent: true,
         notifySubscription: true,
         notifyMarketing: true,
+        locale: true,
         _count: {
           select: {
             favorites: true,
@@ -151,6 +154,7 @@ const updateProfileSchema = z.object({
   notifyNewContent: z.boolean().optional(),
   notifySubscription: z.boolean().optional(),
   notifyMarketing: z.boolean().optional(),
+  locale: z.enum(SUPPORTED_LOCALES).optional(),
 })
 
 // PATCH - Actualizar perfil del usuario
@@ -251,6 +255,7 @@ export async function PATCH(request: NextRequest) {
         ...(data.notifyNewContent !== undefined && { notifyNewContent: data.notifyNewContent }),
         ...(data.notifySubscription !== undefined && { notifySubscription: data.notifySubscription }),
         ...(data.notifyMarketing !== undefined && { notifyMarketing: data.notifyMarketing }),
+        ...(data.locale !== undefined && { locale: data.locale }),
       },
       select: {
         id: true,
@@ -279,6 +284,7 @@ export async function PATCH(request: NextRequest) {
         notifyNewContent: true,
         notifySubscription: true,
         notifyMarketing: true,
+        locale: true,
       },
     })
 
@@ -310,12 +316,19 @@ export async function PATCH(request: NextRequest) {
 
     const { SubscriptionPlan: _sp, SubscriptionHistory: _sh, ...safeUser } = updatedUser
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       user: {
         ...safeUser,
         badges,
       },
     })
+
+    if (data.locale !== undefined) {
+      const cookieOptions = await getLocaleCookieOptions()
+      response.cookies.set(LOCALE_COOKIE_NAME, data.locale, cookieOptions)
+    }
+
+    return response
   } catch (error) {
     console.error("Error updating user:", error)
     return NextResponse.json(

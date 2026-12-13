@@ -8,6 +8,8 @@ import {
   formatDownloadUnlockDate,
   type VideoDownloadAvailabilityReason,
 } from "@/lib/video-download-policy"
+import { useLocale, useTranslations } from "@/components/locale-provider"
+import { formatLocaleNumber } from "@/lib/i18n/format"
 
 interface VideoActionButtonsProps {
   videoId: string
@@ -52,6 +54,8 @@ export function VideoActionButtons({
   viewCount,
 }: VideoActionButtonsProps) {
   const router = useRouter()
+  const { locale } = useLocale()
+  const t = useTranslations("videos")
   const [isFavorite, setIsFavorite] = useState(false)
   const [favoriteCount, setFavoriteCount] = useState(initialFavCount)
   const [isTogglingFavorite, setIsTogglingFavorite] = useState(false)
@@ -79,7 +83,7 @@ export function VideoActionButtons({
     if (!videoId) return
 
     if (!userId) {
-      toast.error("Log in to save to favorites")
+      toast.error(t("loginToFavorite"))
       router.push("/?login=true")
       return
     }
@@ -91,9 +95,9 @@ export function VideoActionButtons({
         if (res.ok) {
           setIsFavorite(false)
           setFavoriteCount((prev) => Math.max(0, prev - 1))
-          toast.success("Removed from favorites")
+          toast.success(t("removedFromFavorites"))
         } else {
-          throw new Error("Error removing from favorites")
+          throw new Error(t("errRemoveFavorite"))
         }
       } else {
         const res = await fetch("/api/favorites", {
@@ -104,21 +108,21 @@ export function VideoActionButtons({
         if (res.ok) {
           setIsFavorite(true)
           setFavoriteCount((prev) => prev + 1)
-          toast.success("Added to favorites")
+          toast.success(t("addedToFavorites"))
         } else {
           const data = await res.json()
-          throw new Error(data.error || "Error adding to favorites")
+          throw new Error(data.error || t("errAddFavorite"))
         }
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Error updating favorites")
+      toast.error(error instanceof Error ? error.message : t("errUpdateFavorites"))
     } finally {
       setIsTogglingFavorite(false)
     }
   }
 
   const unlockDateLabel = downloadAvailableAt
-    ? formatDownloadUnlockDate(downloadAvailableAt, "en")
+    ? formatDownloadUnlockDate(downloadAvailableAt, locale)
     : null
 
   const isScheduledForLater =
@@ -129,20 +133,20 @@ export function VideoActionButtons({
 
   async function handleDownload() {
     if (!canDownload) {
-      toast.error("Your plan does not allow downloads. Upgrade your subscription.")
+      toast.error(t("downloadPlanDenied"))
       return
     }
 
     if (isDisabledForVideo) {
-      toast.info("Downloads are disabled for this video.")
+      toast.info(t("downloadDisabledForVideo"))
       return
     }
 
     if (isScheduledForLater) {
       toast.info(
         unlockDateLabel
-          ? `Downloads for this video will unlock on ${unlockDateLabel}.`
-          : "Downloads are not available for this video yet."
+          ? t("downloadUnlocksOn", { date: unlockDateLabel })
+          : t("downloadNotAvailableYet")
       )
       return
     }
@@ -153,7 +157,7 @@ export function VideoActionButtons({
       const data = await res.json()
 
       if (!res.ok) {
-        throw new Error(data.error || "Error downloading")
+        throw new Error(data.error || t("errDownloading"))
       }
 
       const link = document.createElement("a")
@@ -163,23 +167,23 @@ export function VideoActionButtons({
       document.body.appendChild(link)
       link.click()
       document.body.removeChild(link)
-      toast.success("Download started")
+      toast.success(t("downloadStarted"))
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Error downloading")
+      toast.error(error instanceof Error ? error.message : t("errDownloading"))
     } finally {
       setIsDownloading(false)
     }
   }
 
   const downloadTooltip = !canDownload
-    ? "Upgrade your plan to download"
+    ? t("downloadUpgradeTooltip")
     : isDisabledForVideo
-      ? "Downloads are disabled for this video"
+      ? t("downloadDisabledForVideo")
       : isScheduledForLater
         ? unlockDateLabel
-          ? `Download available on ${unlockDateLabel}`
-          : "Download not available yet"
-        : "Download video"
+          ? t("downloadAvailableOn", { date: unlockDateLabel })
+          : t("downloadNotAvailableYet")
+        : t("downloadVideoTooltip")
 
   return (
     <div
@@ -206,7 +210,7 @@ export function VideoActionButtons({
         onClick={handleToggleFavorite}
         disabled={isTogglingFavorite}
         className="flex items-center gap-1.5 p-1 h-auto transition-all duration-200 hover:opacity-80 disabled:opacity-50"
-        title={isFavorite ? "Remove from favorites" : "Add to favorites"}
+        title={isFavorite ? t("removeFromFavoritesTitle") : t("addToFavoritesTitle")}
       >
         <WaterDropIcon filled={isFavorite} />
         <span
@@ -215,7 +219,7 @@ export function VideoActionButtons({
             color: isFavorite ? "color-mix(in srgb, var(--brand-color) 70%, transparent)" : "inherit",
           }}
         >
-          {favoriteCount.toLocaleString("en-US")}
+          {formatLocaleNumber(favoriteCount, locale)}
         </span>
       </button>
 
@@ -232,7 +236,7 @@ export function VideoActionButtons({
           title={downloadTooltip}
         >
           <Clock className="w-3.5 h-3.5 shrink-0" />
-          <span>{unlockDateLabel ? `Download ${unlockDateLabel}` : "Download locked"}</span>
+          <span>{unlockDateLabel ? t("downloadDateShort", { date: unlockDateLabel }) : t("downloadLockedShort")}</span>
         </button>
       ) : (
         <button

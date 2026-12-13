@@ -14,6 +14,19 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb"
+import type { Metadata } from "next"
+import { getRequestLocale } from "@/lib/i18n/server"
+import {
+  getCachedTranslations,
+  getCachedTranslationsBatch,
+  pickBatchTranslation,
+} from "@/lib/i18n/content-translation"
+import {
+  EntityTranslationProvider,
+  TranslatedHtml,
+  TranslatedText,
+  TranslationStatusToggle,
+} from "@/components/i18n/entity-translation-provider"
 
 interface ProductDetailPageProps {
   params: Promise<{
@@ -21,8 +34,36 @@ interface ProductDetailPageProps {
   }>
 }
 
+export async function generateMetadata({ params }: ProductDetailPageProps): Promise<Metadata> {
+  const [{ slug }, locale] = await Promise.all([params, getRequestLocale()])
+  const product = await prisma.product.findUnique({
+    where: { slug, status: "ACTIVE" },
+    select: { id: true, name: true, description: true, images: true },
+  })
+
+  if (!product) return { title: "Product not found" }
+
+  const cached = await getCachedTranslations("PRODUCT", product.id, locale, {
+    name: product.name,
+    description: product.description,
+  })
+  const title = cached.fields.name || product.name
+  const rawDesc = cached.fields.description || product.description || ""
+  const plainDesc = rawDesc.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 160) || undefined
+
+  return {
+    title,
+    description: plainDesc,
+    openGraph: {
+      title,
+      description: plainDesc,
+      images: product.images[0] ? [product.images[0]] : undefined,
+    },
+  }
+}
+
 export default async function ProductDetailPage({ params }: ProductDetailPageProps) {
-  const { slug } = await params
+  const [{ slug }, locale] = await Promise.all([params, getRequestLocale()])
 
   const [product, shopSettings] = await Promise.all([
     prisma.product.findUnique({
@@ -91,7 +132,8 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
 
   const performerIds = product.performers.map((pp) => pp.performer.id)
 
-  const relatedProducts = await prisma.product.findMany({
+  const [relatedProducts, cachedProduct] = await Promise.all([
+    prisma.product.findMany({
     where: {
       status: "ACTIVE",
       id: { not: product.id },
@@ -130,7 +172,12 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
         select: { stock: true },
       },
     },
-  })
+  }),
+    getCachedTranslations("PRODUCT", product.id, locale, {
+      name: product.name,
+      description: product.description,
+    }),
+  ])
 
   const usedAttributeValueIds = new Set<string>()
   const attributeValuesMap = new Map<string, Map<string, { id: string; value: string; slug: string; colorHex: string | null; imageUrl: string | null }>>()
@@ -173,110 +220,148 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
 
   const firstCategory = product.ProductToCategory[0]?.ShopCategory
 
+  const [relatedProductNameCache, relatedVideoTitleCache, shopCategoryNameCache] = await Promise.all([
+    getCachedTranslationsBatch(
+      "PRODUCT",
+      relatedProducts.map((p) => p.id),
+      locale,
+      ["name"]
+    ),
+    getCachedTranslationsBatch(
+      "VIDEO",
+      product.VideoProduct.map((vp) => vp.video.id),
+      locale,
+      ["title"]
+    ),
+    firstCategory
+      ? getCachedTranslationsBatch("SHOP_CATEGORY", [firstCategory.id], locale, ["name"])
+      : Promise.resolve(new Map()),
+  ])
+
+  const localizedFirstCategoryName = firstCategory
+    ? pickBatchTranslation(shopCategoryNameCache, firstCategory.id, "name", firstCategory.name)
+    : null
+
   return (
     <main className="flex-1 flex flex-col">
-      {/* Breadcrumbs */}
-      <div className="max-w-7xl mx-auto w-full px-6 mt-6">
-        <Breadcrumb className="mb-6">
-          <BreadcrumbList>
-            <BreadcrumbItem>
-              <BreadcrumbLink asChild>
-                <Link href="/shop" style={{ color: "var(--text-muted)" }}>Shop</Link>
-              </BreadcrumbLink>
-            </BreadcrumbItem>
-            {firstCategory && (
-              <>
-                <BreadcrumbSeparator style={{ color: "var(--text-muted)" }} />
-                <BreadcrumbItem>
-                  <BreadcrumbLink asChild>
-                    <Link
-                      href={`/tienda/categoria/${firstCategory.slug}`}
-                      style={{ color: "var(--text-muted)" }}
-                    >
-                      {firstCategory.name}
-                    </Link>
-                  </BreadcrumbLink>
-                </BreadcrumbItem>
-              </>
-            )}
-            <BreadcrumbSeparator style={{ color: "var(--text-muted)" }} />
-            <BreadcrumbItem>
-              <BreadcrumbPage style={{ color: "var(--text-primary)" }}>{product.name}</BreadcrumbPage>
-            </BreadcrumbItem>
-          </BreadcrumbList>
-        </Breadcrumb>
-      </div>
+      <EntityTranslationProvider
+        entityType="PRODUCT"
+        entityId={product.id}
+        originalFields={{
+          name: product.name,
+          description: product.description || "",
+        }}
+        cachedFields={cachedProduct.fields}
+        missingFields={cachedProduct.missingFields}
+      >
+        {/* Breadcrumbs */}
+        <div className="max-w-7xl mx-auto w-full px-6 mt-6">
+          <Breadcrumb className="mb-6">
+            <BreadcrumbList>
+              <BreadcrumbItem>
+                <BreadcrumbLink asChild>
+                  <Link href="/shop" style={{ color: "var(--text-muted)" }}>Shop</Link>
+                </BreadcrumbLink>
+              </BreadcrumbItem>
+              {firstCategory && (
+                <>
+                  <BreadcrumbSeparator style={{ color: "var(--text-muted)" }} />
+                  <BreadcrumbItem>
+                    <BreadcrumbLink asChild>
+                      <Link
+                        href={`/tienda/categoria/${firstCategory.slug}`}
+                        style={{ color: "var(--text-muted)" }}
+                      >
+                        {localizedFirstCategoryName}
+                      </Link>
+                    </BreadcrumbLink>
+                  </BreadcrumbItem>
+                </>
+              )}
+              <BreadcrumbSeparator style={{ color: "var(--text-muted)" }} />
+              <BreadcrumbItem>
+                <BreadcrumbPage style={{ color: "var(--text-primary)" }}>
+                  <TranslatedText field="name" fallback={product.name} />
+                </BreadcrumbPage>
+              </BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
+        </div>
 
-      {/* Product Detail */}
-      <div className="max-w-7xl mx-auto w-full px-6 mb-16">
-        <ProductDetailClient
-          product={{
-            id: product.id,
-            slug: product.slug,
-            name: product.name,
-            sku: product.sku,
-            description: product.description,
-            price: Number(product.price),
-            compareAtPrice: product.compareAtPrice ? Number(product.compareAtPrice) : null,
-            stock: totalVariantStock,
-            trackInventory: product.trackInventory,
-            images: product.images,
-            productType: product.productType as "SIMPLE" | "VARIABLE",
-          }}
-          attributes={productAttributes}
-          trustBadges={shopSettings.productDetail.trustBadges}
-          trustBadgesStyles={shopSettings.productDetail.trustBadgesStyles}
-          careInstructions={shopSettings.productDetail.careInstructions}
-        />
-      </div>
+        {/* Product Detail */}
+        <div className="max-w-7xl mx-auto w-full px-6 mb-16">
+          <ProductDetailClient
+            product={{
+              id: product.id,
+              slug: product.slug,
+              name: product.name,
+              sku: product.sku,
+              description: product.description,
+              price: Number(product.price),
+              compareAtPrice: product.compareAtPrice ? Number(product.compareAtPrice) : null,
+              stock: totalVariantStock,
+              trackInventory: product.trackInventory,
+              images: product.images,
+              productType: product.productType as "SIMPLE" | "VARIABLE",
+            }}
+            attributes={productAttributes}
+            trustBadges={shopSettings.productDetail.trustBadges}
+            trustBadgesStyles={shopSettings.productDetail.trustBadgesStyles}
+            careInstructions={shopSettings.productDetail.careInstructions}
+          />
+        </div>
 
-      {/* Description & Custom Content / Care Instructions */}
-      {(() => {
-        // Per-product metadata takes priority over global settings
-        const productMeta = product.metadata as { customSectionTitle?: string; blocks?: Array<{ title: string; description: string }> } | null
-        const hasProductBlocks = productMeta?.blocks && productMeta.blocks.length > 0
-        const hasGlobalCare = shopSettings.productDetail.careInstructions.length > 0
+        {/* Description & Custom Content / Care Instructions */}
+        {(() => {
+          // Per-product metadata takes priority over global settings
+          const productMeta = product.metadata as { customSectionTitle?: string; blocks?: Array<{ title: string; description: string }> } | null
+          const hasProductBlocks = productMeta?.blocks && productMeta.blocks.length > 0
+          const hasGlobalCare = shopSettings.productDetail.careInstructions.length > 0
 
-        const customTitle = hasProductBlocks
-          ? (productMeta?.customSectionTitle || "Product Details")
-          : "Care Instructions"
-        const contentBlocks = hasProductBlocks
-          ? productMeta!.blocks!
-          : hasGlobalCare
-            ? shopSettings.productDetail.careInstructions
-            : []
+          const customTitle = hasProductBlocks
+            ? (productMeta?.customSectionTitle || "Product Details")
+            : "Care Instructions"
+          const contentBlocks = hasProductBlocks
+            ? productMeta!.blocks!
+            : hasGlobalCare
+              ? shopSettings.productDetail.careInstructions
+              : []
 
-        const careStyles = shopSettings.productDetail.careInstructionsStyles
+          const careStyles = shopSettings.productDetail.careInstructionsStyles
 
-        if (!product.description && contentBlocks.length === 0) return null
+          if (!product.description && contentBlocks.length === 0) return null
 
-        return (
-          <section
-            className="py-16"
-            style={{ backgroundColor: careStyles?.bgColor || "var(--surface-bg, #f9fafb)" }}
-          >
-            <div className="max-w-7xl mx-auto px-6">
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
-                {/* Description */}
-                {product.description && (
-                  <div>
-                    <h2
-                      className="text-2xl font-bold mb-6"
-                      style={{ color: careStyles?.titleColor || "var(--text-primary, #000)" }}
-                    >
-                      Product Description
-                    </h2>
-                    <div
-                      className="prose max-w-none"
-                      style={{
-                        color: careStyles?.textColor || "var(--text-muted, #6b7280)",
-                        fontFamily: "var(--global-font)",
-                        lineHeight: "1.8",
-                      }}
-                      dangerouslySetInnerHTML={{ __html: product.description }}
-                    />
-                  </div>
-                )}
+          return (
+            <section
+              className="py-16"
+              style={{ backgroundColor: careStyles?.bgColor || "var(--surface-bg, #f9fafb)" }}
+            >
+              <div className="max-w-7xl mx-auto px-6">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
+                  {/* Description */}
+                  {product.description && (
+                    <div>
+                      <div className="flex items-center justify-between gap-3 flex-wrap mb-6">
+                        <h2
+                          className="text-2xl font-bold"
+                          style={{ color: careStyles?.titleColor || "var(--text-primary, #000)" }}
+                        >
+                          Product Description
+                        </h2>
+                        <TranslationStatusToggle />
+                      </div>
+                      <TranslatedHtml
+                        field="description"
+                        fallback={product.description}
+                        className="prose max-w-none"
+                        style={{
+                          color: careStyles?.textColor || "var(--text-muted, #6b7280)",
+                          fontFamily: "var(--global-font)",
+                          lineHeight: "1.8",
+                        }}
+                      />
+                    </div>
+                  )}
 
                 {/* Custom Content Blocks (per-product or global fallback) */}
                 {contentBlocks.length > 0 && (
@@ -313,9 +398,10 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
                 )}
               </div>
             </div>
-          </section>
-        )
-      })()}
+            </section>
+          )
+        })()}
+      </EntityTranslationProvider>
 
       {/* Related Videos */}
       {product.VideoProduct.length > 0 && (
@@ -328,7 +414,14 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
               Aparece en estos videos
             </h2>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-              {product.VideoProduct.map(({ video }) => (
+              {product.VideoProduct.map(({ video }) => {
+                const localizedVideoTitle = pickBatchTranslation(
+                  relatedVideoTitleCache,
+                  video.id,
+                  "title",
+                  video.title
+                )
+                return (
                 <Link
                   key={video.id}
                   href={`/videos/${video.slug}`}
@@ -341,7 +434,7 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
                     {video.thumbnailUrl && (
                       <Image
                         src={video.thumbnailUrl}
-                        alt={video.title}
+                        alt={localizedVideoTitle}
                         fill
                         className="object-cover group-hover:scale-105 transition-transform duration-300"
                         sizes="200px"
@@ -365,10 +458,10 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
                     className="text-sm font-medium line-clamp-1 group-hover:opacity-80 transition-opacity"
                     style={{ color: "var(--text-primary, #000)" }}
                   >
-                    {video.title}
+                    {localizedVideoTitle}
                   </p>
                 </Link>
-              ))}
+              )})}
             </div>
           </div>
         </section>
@@ -396,7 +489,7 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
                     product={{
                       id: relProduct.id,
                       slug: relProduct.slug,
-                      name: relProduct.name,
+                      name: pickBatchTranslation(relatedProductNameCache, relProduct.id, "name", relProduct.name),
                       price: Number(relProduct.price),
                       compareAtPrice: relProduct.compareAtPrice ? Number(relProduct.compareAtPrice) : null,
                       images: relProduct.images,

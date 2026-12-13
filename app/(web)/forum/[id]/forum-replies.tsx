@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useRef, useMemo } from "react"
+import { useState, useRef, useMemo, useEffect } from "react"
 import Link from "next/link"
 import { Flag, Heart, Lock, MessageSquare, Quote, Reply as ReplyIcon, Send, X } from "lucide-react"
 import { toast } from "sonner"
@@ -9,6 +9,8 @@ import {
   CommunityAuthorHeader,
   getHighlightedCommentSurfaceStyle,
 } from "@/components/user-badge-strip"
+import { UgcTranslateButton } from "@/components/i18n/ugc-translate-button"
+import { useLocale } from "@/components/locale-provider"
 import type { CommunityAuthor } from "@/lib/user-badges"
 
 interface Reply {
@@ -57,8 +59,16 @@ export function ForumReplies({
     type: "FORUM_POST" | "FORUM_REPLY"
     id: string
   } | null>(null)
+  const { locale } = useLocale()
+  const [translatedReplies, setTranslatedReplies] = useState<
+    Record<string, { content: string; showingOriginal: boolean }>
+  >({})
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const inlineTextareaRef = useRef<HTMLTextAreaElement>(null)
+
+  useEffect(() => {
+    setTranslatedReplies({})
+  }, [locale])
 
   const groupedReplies = useMemo(() => {
     const topLevel: Reply[] = []
@@ -204,6 +214,11 @@ export function ForumReplies({
   const renderReplyItem = (reply: Reply, isNested: boolean = false) => {
     const isReplyingToThis = replyingToId === reply.id
     const highlightStyle = getHighlightedCommentSurfaceStyle(reply.author)
+    const replyTranslation = translatedReplies[reply.id]
+    const displayContent =
+      replyTranslation && !replyTranslation.showingOriginal
+        ? replyTranslation.content
+        : reply.content
 
     return (
       <div key={reply.id}>
@@ -236,7 +251,7 @@ export function ForumReplies({
               className="font-montserrat text-[14px] font-normal leading-[22px] whitespace-pre-wrap break-words"
               style={{ color: "var(--text-primary)" }}
             >
-              {reply.content}
+              {displayContent}
             </p>
           </div>
 
@@ -283,6 +298,35 @@ export function ForumReplies({
                 <span>Quote</span>
               </button>
             )}
+
+            <UgcTranslateButton
+              entityType="FORUM_REPLY"
+              entityId={reply.id}
+              isTranslated={Boolean(replyTranslation)}
+              showingOriginal={Boolean(replyTranslation?.showingOriginal)}
+              onTranslated={(fields) => {
+                if (fields.content) {
+                  setTranslatedReplies((prev) => ({
+                    ...prev,
+                    [reply.id]: { content: fields.content, showingOriginal: false },
+                  }))
+                }
+              }}
+              onToggleOriginal={() => {
+                setTranslatedReplies((prev) => {
+                  const current = prev[reply.id]
+                  if (!current) return prev
+                  return {
+                    ...prev,
+                    [reply.id]: {
+                      ...current,
+                      showingOriginal: !current.showingOriginal,
+                    },
+                  }
+                })
+              }}
+              className="font-montserrat"
+            />
 
             {userId && (
               <button

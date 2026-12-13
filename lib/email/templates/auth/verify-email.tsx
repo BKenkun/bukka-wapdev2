@@ -1,37 +1,34 @@
 import * as React from "react"
 import { BaseEmail, EmailButton, EmailHeading, EmailText } from "../base"
+import type { AppLocale } from "@/lib/i18n/config"
+import { getEmailCopy } from "../../i18n"
 
 interface VerifyEmailProps {
   name: string
   verificationUrl: string
+  locale?: AppLocale
 }
 
-export function VerifyEmailTemplate({ name, verificationUrl }: VerifyEmailProps) {
+export function VerifyEmailTemplate({ name, verificationUrl, locale }: VerifyEmailProps) {
+  const copy = getEmailCopy(locale)
+  const t = copy.verifyEmail
+
   return (
-    <BaseEmail preview="Verify your email address to complete your registration">
-      <EmailHeading>Verify Your Email</EmailHeading>
+    <BaseEmail preview={t.preview} locale={locale}>
+      <EmailHeading>{t.heading}</EmailHeading>
 
-      <EmailText>
-        Hi {name || "there"},
-      </EmailText>
+      <EmailText>{copy.greeting(name)}</EmailText>
 
-      <EmailText>
-        Thanks for signing up for BUKKAKERY. To complete your registration and access
-        all our exclusive content, please verify your email address by clicking the
-        button below.
-      </EmailText>
+      <EmailText>{t.body}</EmailText>
 
       <div style={{ textAlign: "center", margin: "32px 0" }}>
-        <EmailButton href={verificationUrl}>Verify Email</EmailButton>
+        <EmailButton href={verificationUrl}>{t.cta}</EmailButton>
       </div>
 
-      <EmailText>
-        This link will expire in 24 hours. If you did not request this email,
-        you can safely ignore it.
-      </EmailText>
+      <EmailText>{t.expires}</EmailText>
 
       <EmailText style={{ color: "#6b7280", fontSize: "14px" }}>
-        If the button doesn't work, copy and paste this link into your browser:
+        {t.fallback}
         <br />
         <span style={{ color: "#FA4860", wordBreak: "break-all" }}>
           {verificationUrl}

@@ -2,15 +2,19 @@
 
 import Link from "next/link"
 import { Home, Play } from "lucide-react"
-
-const QUICK_LINKS = [
-  { label: "Videos", href: "/videos" },
-  { label: "Performers", href: "/performers" },
-  { label: "Shop", href: "/shop" },
-  { label: "News", href: "/news" },
-]
+import { useTranslations } from "@/components/locale-provider"
 
 export function NotFoundView() {
+  const t = useTranslations("notFound")
+  const tNav = useTranslations("nav")
+
+  const quickLinks = [
+    { label: tNav("videos"), href: "/videos" },
+    { label: tNav("performers"), href: "/performers" },
+    { label: tNav("shop"), href: "/shop" },
+    { label: tNav("news"), href: "/news" },
+  ]
+
   return (
     <main
       className="flex-1 flex flex-col justify-center min-h-[calc(100vh-220px)] px-4 sm:px-6 md:px-8 py-16 md:py-24"
@@ -26,9 +30,9 @@ export function NotFoundView() {
           className="flex items-center gap-2.5 text-xs sm:text-sm font-medium tracking-wide mb-5"
           style={{ color: "var(--text-muted, #999999)" }}
         >
-          <span>Error 404</span>
+          <span>{t("errorLabel")} 404</span>
           <span aria-hidden="true">·</span>
-          <span>Page not found</span>
+          <span>{t("pageNotFound")}</span>
         </p>
 
         {/* Dominant typographic focal anchor */}
@@ -52,7 +56,7 @@ export function NotFoundView() {
           className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-balance mb-4"
           style={{ color: "var(--text-primary, #FFFFFF)" }}
         >
-          This page doesn&apos;t exist
+          {t("heading")}
         </h1>
 
         {/* Concise helper copy */}
@@ -60,8 +64,7 @@ export function NotFoundView() {
           className="text-sm sm:text-base leading-relaxed max-w-md mb-10"
           style={{ color: "var(--text-muted, #999999)" }}
         >
-          The page you&apos;re looking for may have been moved, removed, or the
-          address might have a typo.
+          {t("description")}
         </p>
 
         {/* Actions: single clear primary CTA + secondary navigation */}
@@ -71,7 +74,7 @@ export function NotFoundView() {
             className="btn-primary inline-flex items-center justify-center gap-2.5 whitespace-nowrap shrink-0 w-full sm:w-auto min-h-[44px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-primary)]"
           >
             <Home className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>Back to Home</span>
+            <span>{t("backToHome")}</span>
           </Link>
 
           <Link
@@ -79,17 +82,17 @@ export function NotFoundView() {
             className="btn-secondary inline-flex items-center justify-center gap-2.5 whitespace-nowrap shrink-0 w-full sm:w-auto min-h-[44px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-primary)]"
           >
             <Play className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>Explore Videos</span>
+            <span>{t("exploreVideos")}</span>
           </Link>
         </div>
 
         {/* Quiet site navigation links */}
         <nav
-          aria-label="Explore sections"
+          aria-label={t("exploreSectionsAria")}
           className="w-full max-w-md mt-14 pt-8 border-t flex flex-wrap items-center justify-center gap-x-8 gap-y-3"
           style={{ borderColor: "var(--border-color, #262626)" }}
         >
-          {QUICK_LINKS.map((item) => (
+          {quickLinks.map((item) => (
             <Link
               key={item.href}
               href={item.href}

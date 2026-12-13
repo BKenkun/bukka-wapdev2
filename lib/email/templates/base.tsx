@@ -11,6 +11,9 @@ import {
 } from "@react-email/components"
 import * as React from "react"
 
+import { resolveLocale, type AppLocale } from "@/lib/i18n/config"
+import { getEmailCopy } from "../i18n"
+
 interface BaseEmailProps {
   preview: string
   children: React.ReactNode
@@ -18,6 +21,7 @@ interface BaseEmailProps {
   primaryColor?: string
   unsubscribeUrl?: string | null
   preferencesUrl?: string | null
+  locale?: AppLocale
 }
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://bukkakery.com"
@@ -29,11 +33,14 @@ export function BaseEmail({
   primaryColor = "#FA4860",
   unsubscribeUrl,
   preferencesUrl,
+  locale,
 }: BaseEmailProps) {
+  const effectiveLocale = resolveLocale(locale)
+  const copy = getEmailCopy(effectiveLocale).base
   const hasUnsubscribeControls = Boolean(unsubscribeUrl || preferencesUrl)
 
   return (
-    <Html>
+    <Html lang={effectiveLocale}>
       <Head />
       <Preview>{preview}</Preview>
       <Body style={main}>
@@ -61,15 +68,15 @@ export function BaseEmail({
             <Text style={footerText}>
               {hasUnsubscribeControls ? (
                 <>
-                  You received this notification from BUKKAKERY.
+                  {copy.notificationLine1}
                   <br />
-                  Update your email preferences or unsubscribe at any time below.
+                  {copy.notificationLine2}
                 </>
               ) : (
                 <>
-                  This email was sent by BUKKAKERY.
+                  {copy.transactionalLine1}
                   <br />
-                  If you did not request this email, you can safely ignore it.
+                  {copy.transactionalLine2}
                 </>
               )}
             </Text>
@@ -77,32 +84,32 @@ export function BaseEmail({
               <Text style={footerLinks}>
                 {preferencesUrl && (
                   <Link href={preferencesUrl} style={footerLinkStrong}>
-                    Manage email preferences
+                    {copy.managePreferences}
                   </Link>
                 )}
                 {preferencesUrl && unsubscribeUrl ? " · " : ""}
                 {unsubscribeUrl && (
                   <Link href={unsubscribeUrl} style={footerLink}>
-                    Unsubscribe (1 click)
+                    {copy.unsubscribeOneClick}
                   </Link>
                 )}
               </Text>
             )}
             <Text style={footerLinks}>
               <Link href={`${APP_URL}/paginas/privacidad`} style={footerLink}>
-                Privacy
+                {copy.privacy}
               </Link>
               {" · "}
               <Link href={`${APP_URL}/paginas/terminos`} style={footerLink}>
-                Terms
+                {copy.terms}
               </Link>
               {" · "}
               <Link href={`${APP_URL}/contact`} style={footerLink}>
-                Contact
+                {copy.contact}
               </Link>
             </Text>
             <Text style={copyright}>
-              © {new Date().getFullYear()} BUKKAKERY. All rights reserved.
+              © {new Date().getFullYear()} BUKKAKERY. {copy.allRightsReserved}
             </Text>
           </Section>
         </Container>

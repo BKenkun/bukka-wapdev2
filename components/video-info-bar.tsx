@@ -7,6 +7,8 @@ import {
   formatDownloadUnlockDate,
   type VideoDownloadAvailabilityReason,
 } from "@/lib/video-download-policy"
+import { useLocale } from "@/components/locale-provider"
+import { formatLocaleNumber } from "@/lib/i18n/format"
 
 interface VideoInfoBarProps {
   title: string
@@ -58,6 +60,7 @@ export function VideoInfoBar({
   userId,
 }: VideoInfoBarProps) {
   const router = useRouter()
+  const { locale } = useLocale()
   const [isDownloading, setIsDownloading] = useState(false)
   const [isFavorite, setIsFavorite] = useState(false)
   const [favoriteCount, setFavoriteCount] = useState(parseInt(subscriberCount.replace(/,/g, "")) || 0)
@@ -129,7 +132,7 @@ export function VideoInfoBar({
   }
 
   const unlockDateLabel = downloadAvailableAt
-    ? formatDownloadUnlockDate(downloadAvailableAt, "en")
+    ? formatDownloadUnlockDate(downloadAvailableAt, locale)
     : null
   const isEffectiveDownloadAllowed = canDownload && downloadAvailable
 
@@ -264,7 +267,7 @@ export function VideoInfoBar({
               >
                 <WaterDropIcon className="w-[22px] h-[29px]" filled={isFavorite} />
                 <span style={{ fontSize: "16px", fontWeight: 400, lineHeight: "24px", color: isFavorite ? "var(--brand-color)" : "var(--text-primary)" }}>
-                  {favoriteCount.toLocaleString("en-US")}
+                  {formatLocaleNumber(favoriteCount, locale)}
                 </span>
               </button>
 

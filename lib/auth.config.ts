@@ -33,6 +33,7 @@ declare module "next-auth" {
       SubscriptionPlan: SubscriptionPlanData | null
       subscriptionEnd: Date | null
       signedInAt: number | null
+      locale: string
     }
   }
   interface User {
@@ -40,6 +41,7 @@ declare module "next-auth" {
     adminRole?: string | null
     SubscriptionPlan?: SubscriptionPlanData | null
     subscriptionEnd?: Date | null
+    locale?: string | null
   }
 }
 
@@ -51,6 +53,7 @@ declare module "next-auth/jwt" {
     SubscriptionPlan?: SubscriptionPlanData | null
     subscriptionEnd?: Date | null
     signedInAt?: number | null
+    locale?: string
   }
 }
 
@@ -164,6 +167,7 @@ export const authConfig: NextAuthConfig = {
         token.SubscriptionPlan = user.SubscriptionPlan
         token.subscriptionEnd = user.subscriptionEnd
         token.signedInAt = Date.now()
+        token.locale = user.locale || "en"
       }
       return token
     },
@@ -175,6 +179,7 @@ export const authConfig: NextAuthConfig = {
         session.user.SubscriptionPlan = (token.SubscriptionPlan as SubscriptionPlanData | null) ?? null
         session.user.subscriptionEnd = (token.subscriptionEnd as Date | null) ?? null
         session.user.signedInAt = (token.signedInAt as number | null) ?? null
+        session.user.locale = (token.locale as string | undefined) ?? "en"
       }
       return session
     },

@@ -6,6 +6,11 @@ import { ChevronLeft, ChevronRight, X, Plus, Minus, Package, Shield, Lock, Rotat
 import { toast } from "sonner"
 import { VariantSelector } from "@/components/shop/variant-selector"
 import { StarRating } from "@/components/shop/star-rating"
+import {
+  TranslatedHtml,
+  TranslatedText,
+  TranslationStatusToggle,
+} from "@/components/i18n/entity-translation-provider"
 import type { ShopSettingsTrustBadge, ShopSettingsCareInstruction, SectionStyles } from "@/lib/get-shop-settings"
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string; style?: React.CSSProperties }>> = {
@@ -318,8 +323,9 @@ export function ProductDetailClient({
               fontFamily: "var(--global-font)",
             }}
           >
-            {product.name}
+            <TranslatedText field="name" fallback={product.name} />
           </h1>
+          <TranslationStatusToggle className="mt-2" />
 
           {/* Rating */}
           <div className="flex items-center gap-3 mt-4">
@@ -407,7 +413,9 @@ export function ProductDetailClient({
 
           {/* Short Description */}
           {product.description && (
-            <div
+            <TranslatedHtml
+              field="description"
+              fallback={product.description}
               className="mb-6 line-clamp-3"
               style={{
                 color: "var(--text-muted, #6b7280)",
@@ -415,7 +423,6 @@ export function ProductDetailClient({
                 fontSize: "15px",
                 lineHeight: "1.7",
               }}
-              dangerouslySetInnerHTML={{ __html: product.description }}
             />
           )}
 

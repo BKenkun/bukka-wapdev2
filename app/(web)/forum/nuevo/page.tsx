@@ -11,10 +11,13 @@ import {
 import { SectionHeader } from "@/components/section-header"
 import { NewTopicForm } from "./new-topic-form"
 import { ForumAccessDenied } from "../forum-access-denied"
+import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
+import { formatLocaleNumber } from "@/lib/i18n/format"
 
 export default async function NuevoTemaPage() {
   await ensureDbSchemaSynced()
-  const session = await auth()
+  const [session, locale] = await Promise.all([auth(), getRequestLocale()])
+  const t = await getTranslations("forum", locale)
 
   if (!session?.user?.id) {
     redirect("/login?callbackUrl=/forum/nuevo")
@@ -81,7 +84,7 @@ export default async function NuevoTemaPage() {
     >
       <div className="w-full max-w-[1400px] mx-auto px-4 md:px-8 pt-6 md:pt-8 pb-16">
         <div className="mb-6 md:mb-8">
-          <SectionHeader title="NEW TOPIC" />
+          <SectionHeader title={t("newTopic").toUpperCase()} />
         </div>
 
         <div className="mb-5">
@@ -91,7 +94,7 @@ export default async function NuevoTemaPage() {
             style={{ color: "var(--text-muted)" }}
           >
             <ArrowLeft className="w-4 h-4" />
-            Back to Forum
+            {t("backToForum")}
           </Link>
         </div>
 
@@ -112,15 +115,15 @@ export default async function NuevoTemaPage() {
                   borderBottom: "1px solid var(--border-color)",
                 }}
               >
-                Categories
+                {t("categories")}
               </h2>
-              <nav className="flex flex-col gap-1" aria-label="Forum categories">
+              <nav className="flex flex-col gap-1" aria-label={t("forumCategoriesAria")}>
                 <Link
                   href="/forum"
                   className="flex items-center justify-between px-3 py-2.5 transition-colors hover:opacity-80"
                   style={{ color: "var(--text-primary)" }}
                 >
-                  <span className="font-montserrat text-[14px] font-medium">All Topics</span>
+                  <span className="font-montserrat text-[14px] font-medium">{t("allTopics")}</span>
                   <span
                     className="font-montserrat text-[12px] font-semibold tabular-nums"
                     style={{ color: "var(--text-muted)" }}
@@ -163,7 +166,7 @@ export default async function NuevoTemaPage() {
                   borderBottom: "1px solid var(--border-color)",
                 }}
               >
-                Community Stats
+                {t("communityStats")}
               </h2>
               <div className="flex flex-col divide-y" style={{ borderColor: "var(--border-color)" }}>
                 <div className="flex items-center justify-between py-2.5">
@@ -171,13 +174,13 @@ export default async function NuevoTemaPage() {
                     className="font-montserrat text-[13px]"
                     style={{ color: "var(--text-secondary)" }}
                   >
-                    Total Topics
+                    {t("totalTopics")}
                   </span>
                   <span
                     className="font-montserrat text-[14px] font-semibold tabular-nums"
                     style={{ color: "var(--text-primary)" }}
                   >
-                    {totalTopics.toLocaleString()}
+                    {formatLocaleNumber(totalTopics, locale)}
                   </span>
                 </div>
                 <div
@@ -188,13 +191,13 @@ export default async function NuevoTemaPage() {
                     className="font-montserrat text-[13px]"
                     style={{ color: "var(--text-secondary)" }}
                   >
-                    Active Members
+                    {t("activeMembers")}
                   </span>
                   <span
                     className="font-montserrat text-[14px] font-semibold tabular-nums"
                     style={{ color: "var(--text-primary)" }}
                   >
-                    {activeUsers.toLocaleString()}
+                    {formatLocaleNumber(activeUsers, locale)}
                   </span>
                 </div>
                 <div
@@ -205,13 +208,13 @@ export default async function NuevoTemaPage() {
                     className="font-montserrat text-[13px]"
                     style={{ color: "var(--text-secondary)" }}
                   >
-                    New Today
+                    {t("newToday")}
                   </span>
                   <span
                     className="font-montserrat text-[14px] font-semibold tabular-nums"
                     style={{ color: "var(--brand-color)" }}
                   >
-                    {newToday.toLocaleString()}
+                    {formatLocaleNumber(newToday, locale)}
                   </span>
                 </div>
               </div>
@@ -226,13 +229,13 @@ export default async function NuevoTemaPage() {
                   className="font-montserrat text-[20px] md:text-[24px] font-bold leading-tight"
                   style={{ color: "var(--text-primary)" }}
                 >
-                  Create New Topic
+                  {t("createNewTopic")}
                 </h1>
                 <p
                   className="font-montserrat text-[13px] md:text-[14px] mt-1"
                   style={{ color: "var(--text-muted)" }}
                 >
-                  Start a discussion or poll with the community.
+                  {t("createTopicSubtitle")}
                 </p>
               </div>
 
@@ -245,7 +248,7 @@ export default async function NuevoTemaPage() {
                 <NewTopicForm
                   categories={categories}
                   author={user ? serializeCommunityAuthor(user) : null}
-                  userName={user?.name ?? "Member"}
+                  userName={user?.name ?? t("memberFallback")}
                 />
               </div>
             </div>

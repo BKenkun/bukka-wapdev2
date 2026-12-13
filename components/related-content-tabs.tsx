@@ -12,6 +12,9 @@ import {
   getHighlightedCommentSurfaceStyle,
 } from "@/components/user-badge-strip"
 import type { CommunityAuthor } from "@/lib/user-badges"
+import { useLocale, useTranslations } from "@/components/locale-provider"
+import { formatLocaleDate } from "@/lib/i18n/format"
+import type { Translator } from "@/lib/i18n/translate"
 
 type Author = CommunityAuthor
 
@@ -64,11 +67,16 @@ interface RelatedVideo {
   limitedAccessUntil?: string | null
 }
 
-function formatTimeAgo(dateString: string, useRelative: boolean): string {
+function formatTimeAgo(
+  dateString: string,
+  useRelative: boolean,
+  locale: string,
+  tCommon: Translator
+): string {
   const date = new Date(dateString)
   if (Number.isNaN(date.getTime())) return ""
   if (!useRelative) {
-    return date.toLocaleDateString("en-US", {
+    return formatLocaleDate(date, locale, {
       month: "short",
       day: "numeric",
       year: "numeric",
@@ -78,11 +86,11 @@ function formatTimeAgo(dateString: string, useRelative: boolean): string {
   const now = new Date()
   const diffInSeconds = Math.max(0, Math.floor((now.getTime() - date.getTime()) / 1000))
 
-  if (diffInSeconds < 60) return "a few seconds ago"
-  if (diffInSeconds < 3600) return `${Math.floor(diffInSeconds / 60)} min ago`
-  if (diffInSeconds < 86400) return `${Math.floor(diffInSeconds / 3600)} hours ago`
-  if (diffInSeconds < 604800) return `${Math.floor(diffInSeconds / 86400)} days ago`
-  return `${Math.floor(diffInSeconds / 604800)} weeks ago`
+  if (diffInSeconds < 60) return tCommon("fewSecondsAgo")
+  if (diffInSeconds < 3600) return tCommon("minAgo", { count: Math.floor(diffInSeconds / 60) })
+  if (diffInSeconds < 86400) return tCommon("hoursAgo", { count: Math.floor(diffInSeconds / 3600) })
+  if (diffInSeconds < 604800) return tCommon("daysAgo", { count: Math.floor(diffInSeconds / 86400) })
+  return tCommon("weeksAgo", { count: Math.floor(diffInSeconds / 604800) })
 }
 
 export function RelatedContentTabs({
@@ -93,6 +101,9 @@ export function RelatedContentTabs({
   categoryIds,
 }: RelatedContentTabsProps) {
   const { data: session } = useSession()
+  const { locale } = useLocale()
+  const t = useTranslations("videos")
+  const tCommon = useTranslations("common")
   const { canComment, isAuthenticated, planName } = useSubscription()
   const [activeTab, setActiveTab] = useState<"videos" | "comments">("videos")
   const [commentFilter, setCommentFilter] = useState<"popular" | "new">("popular")
@@ -225,7 +236,7 @@ export function RelatedContentTabs({
             lineHeight: "48px",
           }}
         >
-          Related videos
+          {t("relatedVideos")}
         </button>
         <button
           onClick={() => setActiveTab("comments")}
@@ -238,7 +249,7 @@ export function RelatedContentTabs({
             lineHeight: "48px",
           }}
         >
-          Comments
+          {t("comments")}
         </button>
       </div>
 
@@ -247,11 +258,11 @@ export function RelatedContentTabs({
         {activeTab === "videos" && (
           <div>
             {loadingVideos ? (
-              <div className="text-white text-center py-8">Loading videos...</div>
+              <div className="text-white text-center py-8">{t("loadingVideos")}</div>
             ) : relatedVideos.length > 0 ? (
               <VideoGrid videos={relatedVideos} />
             ) : (
-              <div className="text-white/60 text-center py-8">No related videos</div>
+              <div className="text-white/60 text-center py-8">{t("noRelatedVideos")}</div>
             )}
           </div>
         )}
@@ -269,7 +280,9 @@ export function RelatedContentTabs({
                   fontWeight: 500,
                 }}
               >
-                {commentCount} Comments
+                {commentCount === 1
+                  ? t("commentSingular", { count: commentCount })
+                  : t("commentPlural", { count: commentCount })}
               </span>
             </div>
 
@@ -286,7 +299,7 @@ export function RelatedContentTabs({
                   lineHeight: "24px",
                 }}
               >
-                Popular
+                {t("popularFilter")}
                 {commentFilter === "popular" && (
                   <div
                     className="absolute bottom-0 left-0 right-0"
@@ -308,7 +321,7 @@ export function RelatedContentTabs({
                   lineHeight: "24px",
                 }}
               >
-                New
+                {t("newFilter")}
                 {commentFilter === "new" && (
                   <div
                     className="absolute bottom-0 left-0 right-0"
@@ -328,7 +341,7 @@ export function RelatedContentTabs({
             <div className="space-y-5">
               {sortedComments.length === 0 ? (
                 <div className="text-center py-8" style={{ color: "var(--text-muted)" }}>
-                  No comments yet. Be the first to comment!
+                  {t("noCommentsYet")}
                 </div>
               ) : (
                 sortedComments.map((comment) => {
@@ -348,7 +361,7 @@ export function RelatedContentTabs({
                       <div className="min-w-0">
                         <CommunityAuthorHeader
                           author={comment.author}
-                          timestamp={formatTimeAgo(comment.createdAt, hasMounted)}
+                          timestamp={formatTimeAgo(comment.createdAt, hasMounted, locale, tCommon)}
                           size="sm"
                         />
                         <p
@@ -376,7 +389,7 @@ export function RelatedContentTabs({
                               style={{ color: "var(--text-muted)", fontSize: "12px" }}
                             >
                               <Flag className="w-3.5 h-3.5" />
-                              <span>Report</span>
+                              <span>{t("report")}</span>
                             </button>
                           )}
                         </div>
@@ -403,7 +416,7 @@ export function RelatedContentTabs({
                               >
                                 <CommunityAuthorHeader
                                   author={reply.author}
-                                  timestamp={formatTimeAgo(reply.createdAt, hasMounted)}
+                                  timestamp={formatTimeAgo(reply.createdAt, hasMounted, locale, tCommon)}
                                   size="xs"
                                 />
                                 <p
@@ -431,7 +444,7 @@ export function RelatedContentTabs({
                                       style={{ color: "var(--text-muted)", fontSize: "11px" }}
                                     >
                                       <Flag className="w-3 h-3" />
-                                      <span>Report</span>
+                                      <span>{t("report")}</span>
                                     </button>
                                   )}
                                 </div>
@@ -458,7 +471,7 @@ export function RelatedContentTabs({
                 >
                   <input
                     type="text"
-                    placeholder="Write your comment..."
+                    placeholder={t("writeCommentPlaceholder")}
                     value={newComment}
                     onChange={(e) => setNewComment(e.target.value)}
                     onKeyDown={(e) => {
@@ -492,7 +505,7 @@ export function RelatedContentTabs({
                     border: "none",
                   }}
                 >
-                  {submitting ? "Sending..." : "Send"}
+                  {submitting ? t("sending") : t("send")}
                 </button>
               </>
             ) : isAuthenticated && !canComment ? (
@@ -506,18 +519,18 @@ export function RelatedContentTabs({
                 <div className="flex items-center gap-3">
                   <Lock className="w-6 h-6" style={{ color: "var(--accent-color)" }} />
                   <p className="font-montserrat text-lg font-semibold" style={{ color: "var(--text-primary)" }}>
-                    Comments require a Gold subscription or higher
+                    {t("commentsRequireGold")}
                   </p>
                 </div>
                 <p className="font-montserrat text-sm" style={{ color: "var(--text-muted)" }}>
-                  Your current plan: <span className="font-medium" style={{ color: "var(--brand-color)" }}>{planName}</span>
+                  {t("currentPlan", { plan: planName })}
                 </p>
                 <Link
                   href="/suscripciones"
                   className="mt-2 px-6 py-3 font-montserrat font-semibold hover:opacity-80 transition-colors"
                   style={{ backgroundColor: "var(--accent-color)", color: "var(--text-primary)" }}
                 >
-                  Upgrade Subscription
+                  {t("upgradeSubscription")}
                 </Link>
               </div>
             ) : (
@@ -528,10 +541,11 @@ export function RelatedContentTabs({
                 }}
               >
                 <p className="font-montserrat" style={{ color: "var(--text-muted)" }}>
+                  {t("logInToCommentPrefix")}{" "}
                   <Link href="/?login=true" className="hover:underline" style={{ color: "var(--accent-color)" }}>
-                    Log in
+                    {t("logInLink")}
                   </Link>{" "}
-                  to leave a comment
+                  {t("logInToCommentSuffix")}
                 </p>
               </div>
             )}

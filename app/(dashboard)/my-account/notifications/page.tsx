@@ -4,12 +4,20 @@ import { prisma } from "@/lib/prisma"
 import { AccountNav } from "@/components/account-nav"
 import { releaseDuePerformers } from "@/lib/performer-release"
 import { isPerformerNew, isPerformerScheduled } from "@/lib/performer-status"
+import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
+import { formatLocaleDate } from "@/lib/i18n/format"
 import Link from "next/link"
 import Image from "next/image"
 
 export default async function NotificationsPage() {
-  const session = await auth()
+  const [session, locale] = await Promise.all([auth(), getRequestLocale()])
   if (!session?.user?.id) redirect("/login")
+
+  const [t, tCommon, tPerformers] = await Promise.all([
+    getTranslations("account", locale),
+    getTranslations("common", locale),
+    getTranslations("performers", locale),
+  ])
 
   await releaseDuePerformers()
   const nowMs = Date.now()
@@ -42,10 +50,10 @@ export default async function NotificationsPage() {
 
         <div className="mt-8 w-full">
           <h2 className="font-montserrat text-[22px] font-bold leading-[28px] mb-2" style={{ color: "var(--text-primary)" }}>
-            My Notifications
+            {t("notifications.myNotifications")}
           </h2>
           <p className="text-sm mb-8" style={{ color: "var(--text-muted)" }}>
-            Performers you are subscribed to. You will be notified when they become available.
+            {t("notifications.performerSubtitle")}
           </p>
 
           {notifications.length === 0 ? (
@@ -54,12 +62,14 @@ export default async function NotificationsPage() {
                 <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
                 <path d="M13.73 21a2 2 0 0 1-3.46 0" />
               </svg>
-              <p className="text-lg font-medium mb-2" style={{ color: "var(--text-primary)" }}>No notifications yet</p>
+              <p className="text-lg font-medium mb-2" style={{ color: "var(--text-primary)" }}>
+                {t("notifications.emptyAllTitle")}
+              </p>
               <p className="text-sm mb-6" style={{ color: "var(--text-muted)" }}>
-                Subscribe to upcoming performers by clicking &quot;Notify Me&quot; on their cards
+                {t("notifications.emptyPerformerDesc")}
               </p>
               <Link href="/performers" className="btn-primary inline-block">
-                Browse Performers
+                {tPerformers("browsePerformers")}
               </Link>
             </div>
           ) : (
@@ -69,7 +79,7 @@ export default async function NotificationsPage() {
                 <div>
                   <h3 className="font-montserrat text-[16px] font-semibold mb-4 flex items-center gap-2" style={{ color: "var(--text-primary)" }}>
                     <span className="w-2 h-2 rounded-full bg-amber-400" />
-                    Waiting ({waiting.length})
+                    {t("notifications.waitingCount", { count: waiting.length })}
                   </h3>
                   <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
                     {waiting.map((n) => (
@@ -98,12 +108,15 @@ export default async function NotificationsPage() {
                             {n.performer.name}
                           </Link>
                           <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-                            Coming soon
+                            {tCommon("comingSoon")}
                             {n.performer.comingSoonDate && (
-                              <> — {new Date(n.performer.comingSoonDate).toLocaleDateString("en-US", { dateStyle: "medium" })}</>
+                              <> — {formatLocaleDate(n.performer.comingSoonDate, locale, { dateStyle: "medium" })}</>
                             )}
                           </p>
-                          <UnsubscribeButton performerId={n.performer.id} />
+                          <UnsubscribeButton
+                            performerId={n.performer.id}
+                            label={t("notifications.unsubscribe")}
+                          />
                         </div>
                       </div>
                     ))}
@@ -116,7 +129,7 @@ export default async function NotificationsPage() {
                 <div>
                   <h3 className="font-montserrat text-[16px] font-semibold mb-4 flex items-center gap-2" style={{ color: "var(--text-primary)" }}>
                     <span className="w-2 h-2 rounded-full bg-green-400" />
-                    Available ({available.length})
+                    {t("notifications.availableCount", { count: available.length })}
                   </h3>
                   <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
                     {available.map((n) => (
@@ -138,7 +151,7 @@ export default async function NotificationsPage() {
                               className="absolute top-3 left-3 z-10 px-2 py-0.5 text-[10px] font-bold tracking-widest uppercase"
                               style={{ backgroundColor: "var(--brand-color, #FA4860)", color: "#FFFFFF" }}
                             >
-                              NEW
+                              {tCommon("new")}
                             </span>
                           )}
                         </div>
@@ -147,7 +160,13 @@ export default async function NotificationsPage() {
                             {n.performer.name}
                           </p>
                           <p className="text-xs" style={{ color: "var(--brand-color)" }}>
-                            {n.notified ? `Notified ${n.notifiedAt ? new Date(n.notifiedAt).toLocaleDateString("en-US", { dateStyle: "medium" }) : ""}` : "Available now!"}
+                            {n.notified
+                              ? n.notifiedAt
+                                ? t("notifications.notifiedOn", {
+                                    date: formatLocaleDate(n.notifiedAt, locale, { dateStyle: "medium" }),
+                                  })
+                                : t("notifications.notifiedLabel")
+                              : t("notifications.availableNow")}
                           </p>
                         </div>
                       </Link>
@@ -163,7 +182,7 @@ export default async function NotificationsPage() {
   )
 }
 
-function UnsubscribeButton({ performerId }: { performerId: string }) {
+function UnsubscribeButton({ performerId, label }: { performerId: string; label: string }) {
   return (
     <form
       action={async () => {
@@ -180,7 +199,7 @@ function UnsubscribeButton({ performerId }: { performerId: string }) {
         className="w-full text-xs px-3 py-2 transition-colors hover:opacity-80"
         style={{ backgroundColor: "var(--brand-color)", color: "#FFFFFF" }}
       >
-        Unsubscribe
+        {label}
       </button>
     </form>
   )

@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { ArrowUpDown } from "lucide-react"
 import { VideoCard } from "@/components/video-card"
 import { VideoFiltersSidebar } from "@/components/video-filters-sidebar"
+import { useTranslations } from "@/components/locale-provider"
 
 interface VideoPerformer {
   name: string
@@ -97,6 +98,8 @@ export function VideosPageClient({
   const [isSortOpen, setIsSortOpen] = useState(false)
   const router = useRouter()
   const searchParams = useSearchParams()
+  const t = useTranslations("videos")
+  const tCommon = useTranslations("common")
 
   const buildSortUrl = (sort: string) => {
     const params = new URLSearchParams(searchParams.toString())
@@ -115,10 +118,10 @@ export function VideosPageClient({
     (selectedCategory ? 1 : 0) + selectedPerformers.length + selectedTags.length
 
   const sortLabels: Record<string, string> = {
-    newest: "Newest",
-    popular: "Popular",
-    oldest: "Oldest",
-    title: "A-Z",
+    newest: tCommon("newest"),
+    popular: tCommon("popular"),
+    oldest: tCommon("oldest"),
+    title: tCommon("titleAZ"),
   }
 
   return (
@@ -135,7 +138,7 @@ export function VideosPageClient({
                 fontFamily: "var(--global-font, var(--font-montserrat, Montserrat, sans-serif))",
               }}
             >
-              {categoryTitle || activeFilters.category || "Videos"}
+              {categoryTitle || activeFilters.category || t("title")}
             </h1>
             {(activeFilterCount > 0 || categoryTitle) && (
               <span
@@ -145,7 +148,9 @@ export function VideosPageClient({
                   fontFamily: "var(--global-font, var(--font-montserrat, Montserrat, sans-serif))",
                 }}
               >
-                ({totalCount} {totalCount === 1 ? "result" : "results"})
+                {totalCount === 1
+                  ? t("resultsSingular", { count: totalCount })
+                  : t("resultsPlural", { count: totalCount })}
               </span>
             )}
           </div>
@@ -161,7 +166,7 @@ export function VideosPageClient({
                 style={{ backgroundColor: isSortOpen ? "var(--brand-color)" : "color-mix(in srgb, var(--brand-color) 20%, transparent)", color: "var(--text-primary)" }}
               >
                 <ArrowUpDown size={14} />
-                {sortLabels[sortOption] || "Newest"}
+                {sortLabels[sortOption] || tCommon("newest")}
               </button>
               {isSortOpen && (
                 <>
@@ -194,7 +199,7 @@ export function VideosPageClient({
                 color: "var(--text-primary)",
               }}
             >
-              Filter
+              {tCommon("filter")}
               {activeFilterCount > 0 && (
                 <span className="text-xs px-1.5 py-0.5 font-bold" style={{ backgroundColor: "var(--text-primary)", color: "var(--brand-color)" }}>
                   {activeFilterCount}
@@ -208,17 +213,17 @@ export function VideosPageClient({
             <div className="flex flex-wrap gap-2 mt-4">
               {activeFilters.category && (
                 <span className="text-sm px-3 py-1" style={{ backgroundColor: "color-mix(in srgb, var(--brand-color) 20%, transparent)", color: "var(--brand-color)" }}>
-                  Category: {activeFilters.category}
+                  {t("activeCategoryBadge", { category: activeFilters.category })}
                 </span>
               )}
               {activeFilters.performers && (
                 <span className="text-sm px-3 py-1" style={{ backgroundColor: "color-mix(in srgb, var(--brand-color) 20%, transparent)", color: "var(--brand-color)" }}>
-                  {activeFilters.performers} performer(s)
+                  {t("activePerformersBadge", { count: activeFilters.performers })}
                 </span>
               )}
               {activeFilters.tags && (
                 <span className="text-sm px-3 py-1" style={{ backgroundColor: "color-mix(in srgb, var(--brand-color) 20%, transparent)", color: "var(--brand-color)" }}>
-                  {activeFilters.tags} tag(s)
+                  {t("activeTagsBadge", { count: activeFilters.tags })}
                 </span>
               )}
               <button
@@ -226,7 +231,7 @@ export function VideosPageClient({
                 className="text-sm hover:opacity-80 underline"
                 style={{ color: "var(--text-muted)" }}
               >
-                Clear all filters
+                {tCommon("clearAllFilters")}
               </button>
             </div>
           )}
@@ -287,9 +292,9 @@ export function VideosPageClient({
               </div>
             ) : (
               <div className="text-center py-12">
-                <p className="text-lg" style={{ color: "var(--text-muted)" }}>No videos available</p>
+                <p className="text-lg" style={{ color: "var(--text-muted)" }}>{t("noVideos")}</p>
                 <p className="text-sm mt-2" style={{ color: "var(--text-muted)" }}>
-                  Try changing the filters or search for something else
+                  {t("tryDifferentFilters")}
                 </p>
               </div>
             )}
@@ -303,7 +308,7 @@ export function VideosPageClient({
                     className="px-4 py-2 font-montserrat text-sm hover:opacity-80 transition-colors"
                     style={{ backgroundColor: "color-mix(in srgb, var(--brand-color) 20%, transparent)", color: "var(--text-primary)" }}
                   >
-                    Previous
+                    {tCommon("previous")}
                   </Link>
                 )}
 
@@ -342,7 +347,7 @@ export function VideosPageClient({
                     className="px-4 py-2 font-montserrat text-sm hover:opacity-80 transition-colors"
                     style={{ backgroundColor: "color-mix(in srgb, var(--brand-color) 20%, transparent)", color: "var(--text-primary)" }}
                   >
-                    Next
+                    {tCommon("next")}
                   </Link>
                 )}
               </div>
@@ -351,8 +356,11 @@ export function VideosPageClient({
             {/* Results count */}
             <div className="text-center mt-6">
               <p className="text-sm" style={{ color: "var(--text-muted)" }}>
-                Showing {Math.min((currentPage - 1) * 12 + 1, totalCount)}-
-                {Math.min(currentPage * 12, totalCount)} of {totalCount} videos
+                {t("showingRange", {
+                  start: Math.min((currentPage - 1) * 12 + 1, totalCount),
+                  end: Math.min(currentPage * 12, totalCount),
+                  total: totalCount,
+                })}
               </p>
             </div>
           </div>

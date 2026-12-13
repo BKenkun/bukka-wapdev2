@@ -3,6 +3,9 @@ import Link from "next/link"
 import { prisma } from "@/lib/prisma"
 import { BlogCategoryFilter } from "./blog-category-filter"
 import { BlogNewsletterForm } from "./blog-newsletter-form"
+import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
+import { formatLocaleDate, formatLocaleNumber } from "@/lib/i18n/format"
+import { getCachedTranslationsBatch, pickBatchTranslation } from "@/lib/i18n/content-translation"
 
 interface NewsPageProps {
   searchParams: Promise<{ categoria?: string; page?: string }>
@@ -14,7 +17,11 @@ export const metadata = {
 }
 
 export default async function NewsPage({ searchParams }: NewsPageProps) {
-  const params = await searchParams
+  const [params, locale] = await Promise.all([searchParams, getRequestLocale()])
+  const [t, tCommon] = await Promise.all([
+    getTranslations("news", locale),
+    getTranslations("common", locale),
+  ])
   const categorySlug = params.categoria
   const currentPage = Math.max(1, parseInt(params.page || "1"))
   const pageSize = 6
@@ -65,15 +72,86 @@ export default async function NewsPage({ searchParams }: NewsPageProps) {
     }),
   ])
 
+  const postIdsForCache = Array.from(
+    new Set([
+      ...posts.map((p) => p.id),
+      ...(featuredPost ? [featuredPost.id] : []),
+      ...popularPosts.map((p) => p.id),
+    ])
+  )
+  const categoryIdsForCache = Array.from(
+    new Set([
+      ...categories.map((c) => c.id),
+      ...posts.flatMap((p) => (p.BlogCategory ? [p.BlogCategory.id] : [])),
+      ...(featuredPost?.BlogCategory ? [featuredPost.BlogCategory.id] : []),
+    ])
+  )
+
+  const [postCache, categoryCache] = await Promise.all([
+    getCachedTranslationsBatch("BLOG_POST", postIdsForCache, locale, ["title", "excerpt"]),
+    getCachedTranslationsBatch("BLOG_CATEGORY", categoryIdsForCache, locale, ["name"]),
+  ])
+
+  const localizedCategories = categories.map((c) => ({
+    ...c,
+    name: pickBatchTranslation(categoryCache, c.id, "name", c.name),
+  }))
+
+  const localizedFeaturedPost = featuredPost
+    ? {
+        ...featuredPost,
+        title: pickBatchTranslation(postCache, featuredPost.id, "title", featuredPost.title),
+        excerpt: pickBatchTranslation(postCache, featuredPost.id, "excerpt", featuredPost.excerpt),
+        BlogCategory: featuredPost.BlogCategory
+          ? {
+              ...featuredPost.BlogCategory,
+              name: pickBatchTranslation(
+                categoryCache,
+                featuredPost.BlogCategory.id,
+                "name",
+                featuredPost.BlogCategory.name
+              ),
+            }
+          : null,
+      }
+    : null
+
+  const localizedPosts = posts.map((post) => ({
+    ...post,
+    title: pickBatchTranslation(postCache, post.id, "title", post.title),
+    excerpt: pickBatchTranslation(postCache, post.id, "excerpt", post.excerpt),
+    BlogCategory: post.BlogCategory
+      ? {
+          ...post.BlogCategory,
+          name: pickBatchTranslation(
+            categoryCache,
+            post.BlogCategory.id,
+            "name",
+            post.BlogCategory.name
+          ),
+        }
+      : null,
+  }))
+
+  const localizedPopularPosts = popularPosts.map((post) => ({
+    ...post,
+    title: pickBatchTranslation(postCache, post.id, "title", post.title),
+  }))
+
   const totalPages = Math.ceil(totalCount / pageSize)
 
-  // Format date helper (European English format)
+  // Format date helper (locale-aware, preserving European English for 'en')
   const formatDate = (date: Date) => {
-    return new Intl.DateTimeFormat("en-GB", {
-      day: "2-digit",
-      month: "long",
-      year: "numeric",
-    }).format(new Date(date))
+    return formatLocaleDate(
+      date,
+      locale,
+      {
+        day: "2-digit",
+        month: "long",
+        year: "numeric",
+      },
+      true
+    )
   }
 
   // Calculate reading time
@@ -82,7 +160,7 @@ export default async function NewsPage({ searchParams }: NewsPageProps) {
     const plainText = content.replace(/<[^>]+>/g, " ").trim()
     const words = plainText ? plainText.split(/\s+/).length : 1
     const minutes = Math.max(1, Math.ceil(words / wordsPerMinute))
-    return `${minutes} min read`
+    return t("minRead", { minutes })
   }
 
   return (
@@ -97,7 +175,7 @@ export default async function NewsPage({ searchParams }: NewsPageProps) {
             fontFamily: "var(--global-font, var(--font-montserrat, Montserrat, sans-serif))",
           }}
         >
-          News
+          {t("title")}
         </h1>
       </div>
 
@@ -107,12 +185,12 @@ export default async function NewsPage({ searchParams }: NewsPageProps) {
           {/* LEFT COLUMN - Blog Posts */}
           <div>
             {/* Hero Featured Post */}
-            {featuredPost && (
-              <Link href={`/news/${featuredPost.slug}`}>
+            {localizedFeaturedPost && (
+              <Link href={`/news/${localizedFeaturedPost.slug}`}>
                 <div className="relative w-full h-[400px] overflow-hidden mb-8 group cursor-pointer">
                   <Image
-                    src={featuredPost.featuredImage || "/placeholder-blog.jpg"}
-                    alt={featuredPost.title}
+                    src={localizedFeaturedPost.featuredImage || "/placeholder-blog.jpg"}
+                    alt={localizedFeaturedPost.title}
                     fill
                     referrerPolicy="no-referrer"
                     className="object-cover transition-transform group-hover:scale-105"
@@ -124,24 +202,24 @@ export default async function NewsPage({ searchParams }: NewsPageProps) {
                         className="inline-block text-sm font-medium px-3 py-1 font-['Montserrat']"
                         style={{ backgroundColor: "var(--brand-color)", color: "#ffffff" }}
                       >
-                        Featured
+                        {t("featured")}
                       </span>
                     </div>
                     <div className="flex items-center gap-2 text-white text-sm mb-3 font-['Montserrat']">
-                      {featuredPost.BlogCategory && <span>{featuredPost.BlogCategory.name}</span>}
+                      {localizedFeaturedPost.BlogCategory && <span>{localizedFeaturedPost.BlogCategory.name}</span>}
                       <span>•</span>
-                      <span>{getReadingTime(featuredPost.content)}</span>
+                      <span>{getReadingTime(localizedFeaturedPost.content)}</span>
                     </div>
                     <h2 className="text-white font-['Montserrat'] text-2xl font-bold leading-8 mb-3">
-                      {featuredPost.title}
+                      {localizedFeaturedPost.title}
                     </h2>
-                    {featuredPost.excerpt && (
+                    {localizedFeaturedPost.excerpt && (
                       <p className="text-white font-['Montserrat'] text-base leading-6 mb-4 line-clamp-2">
-                        {featuredPost.excerpt}
+                        {localizedFeaturedPost.excerpt}
                       </p>
                     )}
                     <div className="text-white text-sm font-['Montserrat']">
-                      {featuredPost.publishedAt && formatDate(featuredPost.publishedAt)}
+                      {localizedFeaturedPost.publishedAt && formatDate(localizedFeaturedPost.publishedAt)}
                     </div>
                   </div>
                 </div>
@@ -150,20 +228,20 @@ export default async function NewsPage({ searchParams }: NewsPageProps) {
 
             {/* Category Filter Tabs */}
             <BlogCategoryFilter
-              categories={categories.map((c) => ({ slug: c.slug, name: c.name }))}
+              categories={localizedCategories.map((c) => ({ slug: c.slug, name: c.name }))}
               currentCategory={categorySlug}
             />
 
             {/* Blog Posts Grid */}
             <div className="space-y-6 mb-12">
-              {posts.length === 0 ? (
+              {localizedPosts.length === 0 ? (
                 <div className="text-center py-12">
                   <p className="font-['Montserrat']" style={{ color: "var(--text-muted)" }}>
-                    No news in this category yet.
+                    {t("noNewsInCategory")}
                   </p>
                 </div>
               ) : (
-                posts.map((post) => (
+                localizedPosts.map((post) => (
                   <Link key={post.id} href={`/news/${post.slug}`}>
                     <article className="overflow-hidden flex flex-col md:flex-row hover:shadow-lg transition-all group cursor-pointer">
                       {/* Thumbnail */}
@@ -284,10 +362,10 @@ export default async function NewsPage({ searchParams }: NewsPageProps) {
             {/* Stay Updated Section */}
             <div className="p-6" style={{ backgroundColor: "color-mix(in srgb, var(--text-primary) 8%, transparent)" }}>
               <h3 className="font-['Montserrat'] text-xl font-bold leading-7 mb-2" style={{ color: "var(--text-primary)" }}>
-                Stay Updated
+                {t("stayUpdated")}
               </h3>
               <p className="font-['Montserrat'] text-sm font-normal leading-5 mb-4" style={{ color: "var(--text-muted)" }}>
-                Get the latest news in your inbox every week
+                {t("stayUpdatedDesc")}
               </p>
               <BlogNewsletterForm />
             </div>
@@ -298,10 +376,10 @@ export default async function NewsPage({ searchParams }: NewsPageProps) {
               style={{ backgroundColor: "var(--global-bg)", border: "1px solid var(--border-color)" }}
             >
               <h3 className="text-lg font-bold mb-4" style={{ color: "var(--text-primary)" }}>
-                Popular This Week
+                {t("popularThisWeek")}
               </h3>
               <div className="space-y-4">
-                {popularPosts.map((post, index) => (
+                {localizedPopularPosts.map((post, index) => (
                   <Link key={post.id} href={`/news/${post.slug}`} className="flex gap-3 group">
                     <span className="text-2xl font-bold leading-8" style={{ color: "var(--text-primary)" }}>
                       {index + 1}
@@ -314,13 +392,13 @@ export default async function NewsPage({ searchParams }: NewsPageProps) {
                         {post.title}
                       </p>
                       <p className="text-xs leading-4" style={{ color: "var(--text-muted)" }}>
-                        {post.viewCount.toLocaleString()} views
+                        {formatLocaleNumber(post.viewCount, locale)} {tCommon("views")}
                       </p>
                     </div>
                   </Link>
                 ))}
-                {popularPosts.length === 0 && (
-                  <p className="text-sm" style={{ color: "var(--text-muted)" }}>No popular news yet.</p>
+                {localizedPopularPosts.length === 0 && (
+                  <p className="text-sm" style={{ color: "var(--text-muted)" }}>{t("noPopularYet")}</p>
                 )}
               </div>
             </div>
@@ -331,10 +409,10 @@ export default async function NewsPage({ searchParams }: NewsPageProps) {
               style={{ backgroundColor: "var(--global-bg)", border: "1px solid var(--border-color)" }}
             >
               <h3 className="text-lg font-bold mb-4" style={{ color: "var(--text-primary)" }}>
-                Categories
+                {t("categories")}
               </h3>
               <div className="space-y-3">
-                {categories.map((cat) => (
+                {localizedCategories.map((cat) => (
                   <Link
                     key={cat.id}
                     href={`/news?categoria=${cat.slug}`}
@@ -346,8 +424,8 @@ export default async function NewsPage({ searchParams }: NewsPageProps) {
                     </span>
                   </Link>
                 ))}
-                {categories.length === 0 && (
-                  <p className="text-sm" style={{ color: "var(--text-muted)" }}>No categories.</p>
+                {localizedCategories.length === 0 && (
+                  <p className="text-sm" style={{ color: "var(--text-muted)" }}>{t("noCategories")}</p>
                 )}
               </div>
             </div>

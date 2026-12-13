@@ -5,33 +5,53 @@ import { notFound } from "next/navigation"
 import { Heart, MessageCircle, ArrowLeft } from "lucide-react"
 import { prisma } from "@/lib/prisma"
 import { NewsShareButton } from "./news-share-button"
+import { getRequestLocale } from "@/lib/i18n/server"
+import { formatLocaleDate, formatLocaleNumber } from "@/lib/i18n/format"
+import {
+  getCachedTranslations,
+  getCachedTranslationsBatch,
+  pickBatchTranslation,
+} from "@/lib/i18n/content-translation"
+import {
+  EntityTranslationProvider,
+  TranslatedHtml,
+  TranslatedText,
+  TranslationStatusToggle,
+} from "@/components/i18n/entity-translation-provider"
 
 interface BlogDetailPageProps {
   params: Promise<{ slug: string }>
 }
 
 export async function generateMetadata({ params }: BlogDetailPageProps) {
-  const { slug } = await params
+  const [{ slug }, locale] = await Promise.all([params, getRequestLocale()])
   const post = await prisma.blogPost.findUnique({
     where: { slug },
-    select: { title: true, excerpt: true, featuredImage: true },
+    select: { id: true, title: true, excerpt: true, featuredImage: true },
   })
 
   if (!post) return { title: "News not found" }
 
-  return {
+  const cached = await getCachedTranslations("BLOG_POST", post.id, locale, {
     title: post.title,
-    description: post.excerpt,
+    excerpt: post.excerpt,
+  })
+  const title = cached.fields.title || post.title
+  const description = cached.fields.excerpt || post.excerpt || undefined
+
+  return {
+    title,
+    description,
     openGraph: {
-      title: post.title,
-      description: post.excerpt || undefined,
+      title,
+      description,
       images: post.featuredImage ? [post.featuredImage] : undefined,
     },
   }
 }
 
 export default async function BlogDetailPage({ params }: BlogDetailPageProps) {
-  const { slug } = await params
+  const [{ slug }, locale] = await Promise.all([params, getRequestLocale()])
 
   const post = await prisma.blogPost.findUnique({
     where: { slug, status: "PUBLISHED" },
@@ -44,33 +64,80 @@ export default async function BlogDetailPage({ params }: BlogDetailPageProps) {
     notFound()
   }
 
-  // Increment view count
-  await prisma.blogPost.update({
-    where: { id: post.id },
-    data: { viewCount: { increment: 1 } },
-  })
+  // Increment view count, fetch related posts, and check cached translations in parallel
+  const [, relatedPosts, cachedPost] = await Promise.all([
+    prisma.blogPost.update({
+      where: { id: post.id },
+      data: { viewCount: { increment: 1 } },
+    }),
+    prisma.blogPost.findMany({
+      where: {
+        status: "PUBLISHED",
+        id: { not: post.id },
+        ...(post.categoryId ? { categoryId: post.categoryId } : {}),
+      },
+      orderBy: { publishedAt: "desc" },
+      take: 3,
+      include: {
+        BlogCategory: { select: { id: true, name: true, slug: true } },
+      },
+    }),
+    getCachedTranslations("BLOG_POST", post.id, locale, {
+      title: post.title,
+      excerpt: post.excerpt,
+      content: post.content,
+    }),
+  ])
 
-  // Get related posts
-  const relatedPosts = await prisma.blogPost.findMany({
-    where: {
-      status: "PUBLISHED",
-      id: { not: post.id },
-      ...(post.categoryId ? { categoryId: post.categoryId } : {}),
-    },
-    orderBy: { publishedAt: "desc" },
-    take: 3,
-    include: {
-      BlogCategory: { select: { name: true, slug: true } },
-    },
-  })
+  const relatedCatIds = Array.from(
+    new Set([
+      ...(post.BlogCategory ? [post.BlogCategory.id] : []),
+      ...relatedPosts.flatMap((p) => (p.BlogCategory ? [p.BlogCategory.id] : [])),
+    ])
+  )
 
-  // Format date helper (European English format)
+  const [relatedPostCache, blogCategoryCache] = await Promise.all([
+    getCachedTranslationsBatch(
+      "BLOG_POST",
+      relatedPosts.map((p) => p.id),
+      locale,
+      ["title"]
+    ),
+    getCachedTranslationsBatch("BLOG_CATEGORY", relatedCatIds, locale, ["name"]),
+  ])
+
+  const localizedPostCategoryName = post.BlogCategory
+    ? pickBatchTranslation(blogCategoryCache, post.BlogCategory.id, "name", post.BlogCategory.name)
+    : null
+
+  const localizedRelatedPosts = relatedPosts.map((rp) => ({
+    ...rp,
+    title: pickBatchTranslation(relatedPostCache, rp.id, "title", rp.title),
+    BlogCategory: rp.BlogCategory
+      ? {
+          ...rp.BlogCategory,
+          name: pickBatchTranslation(
+            blogCategoryCache,
+            rp.BlogCategory.id,
+            "name",
+            rp.BlogCategory.name
+          ),
+        }
+      : null,
+  }))
+
+  // Format date helper (locale-aware, preserving European English for 'en')
   const formatDate = (date: Date) => {
-    return new Intl.DateTimeFormat("en-GB", {
-      day: "2-digit",
-      month: "long",
-      year: "numeric",
-    }).format(new Date(date))
+    return formatLocaleDate(
+      date,
+      locale,
+      {
+        day: "2-digit",
+        month: "long",
+        year: "numeric",
+      },
+      true
+    )
   }
 
   // Calculate reading time
@@ -129,118 +196,133 @@ export default async function BlogDetailPage({ params }: BlogDetailPageProps) {
       </div>
 
       {/* Article */}
-      <article className="px-4 md:px-8 pb-16">
-        <div className="max-w-4xl mx-auto">
-          {/* Header */}
-          <header className="mb-8">
-            {/* Category Kicker */}
-            {post.BlogCategory && (
-              <div className="mb-3">
-                <Link
-                  href={`/news?categoria=${post.BlogCategory.slug}`}
-                  className="inline-block text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.24em] hover:opacity-80 transition-opacity"
-                  style={{ color: "var(--brand-color, #FA4860)" }}
-                >
-                  {post.BlogCategory.name}
-                </Link>
+      <EntityTranslationProvider
+        entityType="BLOG_POST"
+        entityId={post.id}
+        originalFields={{
+          title: post.title,
+          excerpt: post.excerpt || "",
+          content: post.content,
+        }}
+        cachedFields={cachedPost.fields}
+        missingFields={cachedPost.missingFields}
+      >
+        <article className="px-4 md:px-8 pb-16">
+          <div className="max-w-4xl mx-auto">
+            {/* Header */}
+            <header className="mb-8">
+              {/* Category Kicker */}
+              {post.BlogCategory && (
+                <div className="mb-3">
+                  <Link
+                    href={`/news?categoria=${post.BlogCategory.slug}`}
+                    className="inline-block text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.24em] hover:opacity-80 transition-opacity"
+                    style={{ color: "var(--brand-color, #FA4860)" }}
+                  >
+                    {localizedPostCategoryName}
+                  </Link>
+                </div>
+              )}
+
+              {/* Title */}
+              <h1
+                className="font-black uppercase tracking-[-0.02em] leading-[1.06] [text-wrap:balance] mb-4"
+                style={{
+                  color: "var(--text-primary)",
+                  fontSize: "clamp(1.75rem, 3.2vw, 2.75rem)",
+                  fontFamily: fontStack,
+                }}
+              >
+                <TranslatedText field="title" fallback={post.title} />
+              </h1>
+
+              <TranslationStatusToggle className="mb-4" />
+
+              {/* Clean Unboxed Metadata (no legacy author avatar/name) */}
+              <div
+                className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs sm:text-sm mb-6 tabular-nums"
+                style={{ color: "var(--text-muted)" }}
+              >
+                {post.publishedAt && <span>{formatDate(post.publishedAt)}</span>}
+                {post.publishedAt && <span aria-hidden="true">·</span>}
+                <span>{getReadingTime(post.content)}</span>
+                <span aria-hidden="true">·</span>
+                <span>{formatLocaleNumber(post.viewCount, locale)} views</span>
+              </div>
+
+              {/* Stats & Actions */}
+              <div
+                className="flex items-center justify-between border-t border-b py-4"
+                style={{ borderColor: "var(--border-color)" }}
+              >
+                <div className="flex items-center gap-6">
+                  <div
+                    className="flex items-center gap-2 text-sm font-semibold tabular-nums"
+                    style={{ color: "var(--text-primary)" }}
+                  >
+                    <Heart className="w-4 h-4" style={{ color: "var(--text-muted)" }} />
+                    <span>{post.likeCount}</span>
+                  </div>
+                  <div
+                    className="flex items-center gap-2 text-sm font-semibold tabular-nums"
+                    style={{ color: "var(--text-primary)" }}
+                  >
+                    <MessageCircle className="w-4 h-4" style={{ color: "var(--text-muted)" }} />
+                    <span>0</span>
+                  </div>
+                </div>
+                <NewsShareButton title={post.title} />
+              </div>
+            </header>
+
+            {/* Featured Image */}
+            {post.featuredImage && (
+              <div
+                className="relative w-full h-[360px] md:h-[500px] mb-10 overflow-hidden border"
+                style={{
+                  backgroundColor: "var(--surface-bg)",
+                  borderColor: "var(--border-color)",
+                }}
+              >
+                <Image
+                  src={post.featuredImage}
+                  alt={post.title}
+                  fill
+                  referrerPolicy="no-referrer"
+                  className="object-cover"
+                  priority
+                />
               </div>
             )}
 
-            {/* Title */}
-            <h1
-              className="font-black uppercase tracking-[-0.02em] leading-[1.06] [text-wrap:balance] mb-5"
-              style={{
-                color: "var(--text-primary)",
-                fontSize: "clamp(1.75rem, 3.2vw, 2.75rem)",
-                fontFamily: fontStack,
-              }}
-            >
-              {post.title}
-            </h1>
+            {/* Content (100% theme-variable driven, works on both light and dark themes) */}
+            <TranslatedHtml
+              field="content"
+              fallback={post.content}
+              className="prose prose-lg max-w-none
+                prose-headings:font-bold prose-headings:tracking-tight
+                prose-p:leading-relaxed
+                prose-a:font-semibold prose-a:no-underline hover:prose-a:underline
+                prose-code:px-1.5 prose-code:py-0.5
+                prose-pre:border prose-pre:border-[var(--border-color)]
+              "
+              style={proseStyle}
+            />
 
-            {/* Clean Unboxed Metadata (no legacy author avatar/name) */}
-            <div
-              className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs sm:text-sm mb-6 tabular-nums"
-              style={{ color: "var(--text-muted)" }}
-            >
-              {post.publishedAt && <span>{formatDate(post.publishedAt)}</span>}
-              {post.publishedAt && <span aria-hidden="true">·</span>}
-              <span>{getReadingTime(post.content)}</span>
-              <span aria-hidden="true">·</span>
-              <span>{post.viewCount.toLocaleString("en-US")} views</span>
-            </div>
-
-            {/* Stats & Actions */}
-            <div
-              className="flex items-center justify-between border-t border-b py-4"
-              style={{ borderColor: "var(--border-color)" }}
-            >
-              <div className="flex items-center gap-6">
-                <div
-                  className="flex items-center gap-2 text-sm font-semibold tabular-nums"
-                  style={{ color: "var(--text-primary)" }}
-                >
-                  <Heart className="w-4 h-4" style={{ color: "var(--text-muted)" }} />
-                  <span>{post.likeCount}</span>
-                </div>
-                <div
-                  className="flex items-center gap-2 text-sm font-semibold tabular-nums"
-                  style={{ color: "var(--text-primary)" }}
-                >
-                  <MessageCircle className="w-4 h-4" style={{ color: "var(--text-muted)" }} />
-                  <span>0</span>
-                </div>
+            {/* Type label */}
+            {post.type && (
+              <div
+                className="mt-10 pt-6 border-t flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em]"
+                style={{ borderColor: "var(--border-color)", color: "var(--text-muted)" }}
+              >
+                <span>Type</span>
+                <span aria-hidden="true">·</span>
+                <span style={{ color: "var(--brand-color, #FA4860)" }}>{post.type}</span>
               </div>
-              <NewsShareButton title={post.title} />
-            </div>
-          </header>
-
-          {/* Featured Image */}
-          {post.featuredImage && (
-            <div
-              className="relative w-full h-[360px] md:h-[500px] mb-10 overflow-hidden border"
-              style={{
-                backgroundColor: "var(--surface-bg)",
-                borderColor: "var(--border-color)",
-              }}
-            >
-              <Image
-                src={post.featuredImage}
-                alt={post.title}
-                fill
-                referrerPolicy="no-referrer"
-                className="object-cover"
-                priority
-              />
-            </div>
-          )}
-
-          {/* Content (100% theme-variable driven, works on both light and dark themes) */}
-          <div
-            className="prose prose-lg max-w-none
-              prose-headings:font-bold prose-headings:tracking-tight
-              prose-p:leading-relaxed
-              prose-a:font-semibold prose-a:no-underline hover:prose-a:underline
-              prose-code:px-1.5 prose-code:py-0.5
-              prose-pre:border prose-pre:border-[var(--border-color)]
-            "
-            style={proseStyle}
-            dangerouslySetInnerHTML={{ __html: post.content }}
-          />
-
-          {/* Type label */}
-          {post.type && (
-            <div
-              className="mt-10 pt-6 border-t flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em]"
-              style={{ borderColor: "var(--border-color)", color: "var(--text-muted)" }}
-            >
-              <span>Type</span>
-              <span aria-hidden="true">·</span>
-              <span style={{ color: "var(--brand-color, #FA4860)" }}>{post.type}</span>
-            </div>
-          )}
-        </div>
-      </article>
+            )}
+          </div>
+        </article>
+      </EntityTranslationProvider>
 
       {/* Related Posts */}
       {relatedPosts.length > 0 && (
@@ -256,7 +338,7 @@ export default async function BlogDetailPage({ params }: BlogDetailPageProps) {
               Related News
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {relatedPosts.map((relatedPost) => (
+              {localizedRelatedPosts.map((relatedPost) => (
                 <Link
                   key={relatedPost.id}
                   href={`/news/${relatedPost.slug}`}

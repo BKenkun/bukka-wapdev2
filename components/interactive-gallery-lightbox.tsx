@@ -28,6 +28,8 @@ import {
   getHighlightedCommentSurfaceStyle,
 } from "@/components/user-badge-strip"
 import type { CommunityAuthor } from "@/lib/user-badges"
+import { useLocale } from "@/components/locale-provider"
+import { formatLocaleDate } from "@/lib/i18n/format"
 
 export interface GalleryPerformerRef {
   id: string
@@ -95,10 +97,8 @@ function formatCompactCount(count: number): string {
   return String(count)
 }
 
-function formatCommentDate(iso: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ""
-  return d.toLocaleDateString("en-US", {
+function formatCommentDate(iso: string, locale: string): string {
+  return formatLocaleDate(iso, locale, {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -116,6 +116,7 @@ export function InteractiveGalleryLightbox({
   onVideoCommentAdded,
 }: InteractiveGalleryLightboxProps) {
   const { data: session } = useSession()
+  const { locale } = useLocale()
   const { canComment, isAuthenticated, planName } = useSubscription()
   const { openAuthModal } = useAuthModal()
 
@@ -1095,7 +1096,7 @@ export function InteractiveGalleryLightbox({
                   >
                     <CommunityAuthorHeader
                       author={comment.author}
-                      timestamp={formatCommentDate(comment.createdAt)}
+                      timestamp={formatCommentDate(comment.createdAt, locale)}
                       size="xs"
                       darkSurface={false}
                     />

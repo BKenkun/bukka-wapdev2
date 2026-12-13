@@ -1,3 +1,5 @@
+import { formatLocaleDate } from "@/lib/i18n/format"
+
 export type DownloadDelayUnit = "days" | "weeks" | "months"
 
 export interface VideoDownloadPolicy {
@@ -293,14 +295,12 @@ export function formatDownloadDelayLabel(
 
 export function formatDownloadUnlockDate(
   date: Date | string,
-  locale: "es" | "en" = "en"
+  locale: string = "en"
 ): string {
-  const d = date instanceof Date ? date : new Date(date)
-  if (Number.isNaN(d.getTime())) return ""
-  return new Intl.DateTimeFormat(locale === "es" ? "es-ES" : "en-US", {
+  return formatLocaleDate(date, locale, {
     year: "numeric",
     month: "short",
     day: "numeric",
     timeZone: "UTC",
-  }).format(d)
+  })
 }

@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react"
 import { BarChart3, Check } from "lucide-react"
 import { useAuthModal } from "@/components/auth/auth-modal-provider"
+import { useLocale, useTranslations } from "@/components/locale-provider"
+import { formatLocaleDate, formatLocaleNumber } from "@/lib/i18n/format"
 
 interface PollOption {
   id: string
@@ -29,6 +31,8 @@ export function PollWidget({
   isLoggedIn,
 }: PollWidgetProps) {
   const { openAuthModal } = useAuthModal()
+  const { locale } = useLocale()
+  const t = useTranslations("forum")
   const [options, setOptions] = useState<PollOption[]>(initialOptions)
   const [isVoting, setIsVoting] = useState(false)
   const [hasEnded, setHasEnded] = useState(false)
@@ -90,7 +94,7 @@ export function PollWidget({
             className="font-montserrat text-[11px] font-bold uppercase tracking-[0.14em] mb-1"
             style={{ color: "var(--brand-color)" }}
           >
-            Community Poll
+            {t("communityPoll")}
           </p>
           <p
             className="font-montserrat text-[15px] md:text-[17px] font-bold leading-[24px]"
@@ -106,7 +110,7 @@ export function PollWidget({
       </div>
 
       <p className="font-montserrat text-[12px] mb-4" style={{ color: "var(--text-muted)" }}>
-        {hasEnded ? "Poll ended" : multiple ? "Select one or more options" : "Select one option"}
+        {hasEnded ? t("pollEnded") : multiple ? t("selectMultiple") : t("selectOne")}
       </p>
 
       <div className="flex flex-col gap-2.5">
@@ -162,7 +166,9 @@ export function PollWidget({
                     className="font-montserrat text-[11px] md:text-[12px]"
                     style={{ color: "var(--text-muted)" }}
                   >
-                    {option.votes} {option.votes === 1 ? "vote" : "votes"}
+                    {option.votes === 1
+                      ? t("voteSingular", { count: formatLocaleNumber(option.votes, locale) })
+                      : t("votePlural", { count: formatLocaleNumber(option.votes, locale) })}
                   </span>
                 </span>
               </div>
@@ -175,14 +181,18 @@ export function PollWidget({
         className="font-montserrat text-[12px] mt-3 tabular-nums"
         style={{ color: "var(--text-muted)" }}
       >
-        {totalVotes} {totalVotes === 1 ? "vote" : "votes"}
+        {totalVotes === 1
+          ? t("voteSingular", { count: formatLocaleNumber(totalVotes, locale) })
+          : t("votePlural", { count: formatLocaleNumber(totalVotes, locale) })}
         {endsAt &&
           !hasEnded &&
-          ` · Ends ${new Date(endsAt).toLocaleDateString("en-US", {
-            month: "short",
-            day: "numeric",
-            year: "numeric",
-            timeZone: "UTC",
+          ` · ${t("endsOn", {
+            date: formatLocaleDate(endsAt, locale, {
+              month: "short",
+              day: "numeric",
+              year: "numeric",
+              timeZone: "UTC",
+            }),
           })}`}
       </p>
     </div>

@@ -7,6 +7,8 @@ import { useRouter } from "next/navigation"
 import { ArrowLeft, ArrowRight, Bell, BellRing, Check, Loader2 } from "lucide-react"
 import { useAuthModal } from "@/components/auth/auth-modal-provider"
 import { BannerKicker } from "@/components/banner-kicker"
+import { useLocale, useTranslations } from "@/components/locale-provider"
+import { formatEditorialDateTime } from "@/lib/i18n/format"
 
 interface VideoComingSoonViewProps {
   video: {
@@ -32,26 +34,11 @@ interface TimeLeft {
   seconds: number
 }
 
-function formatEuropeanEnglishDate(date: Date): string {
-  try {
-    const datePart = new Intl.DateTimeFormat("en-GB", {
-      day: "2-digit",
-      month: "long",
-      year: "numeric",
-    }).format(date)
-    const timePart = new Intl.DateTimeFormat("en-GB", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    }).format(date)
-    return `${datePart} · ${timePart}`
-  } catch {
-    return date.toUTCString()
-  }
-}
-
 export function VideoComingSoonView({ video }: VideoComingSoonViewProps) {
   const router = useRouter()
+  const { locale } = useLocale()
+  const t = useTranslations("videos")
+  const tCommon = useTranslations("common")
   const { openAuthModal } = useAuthModal()
   const [timeLeft, setTimeLeft] = useState<TimeLeft>({
     days: 0,
@@ -90,7 +77,7 @@ export function VideoComingSoonView({ video }: VideoComingSoonViewProps) {
     const targetMs = targetDate.getTime()
     if (Number.isNaN(targetMs)) return
 
-    setFormattedRelease(formatEuropeanEnglishDate(targetDate))
+    setFormattedRelease(formatEditorialDateTime(targetDate, locale))
 
     const update = () => {
       const diff = targetMs - Date.now()
@@ -118,7 +105,7 @@ export function VideoComingSoonView({ video }: VideoComingSoonViewProps) {
     update()
     const timer = setInterval(update, 1000)
     return () => clearInterval(timer)
-  }, [video.releaseDate, router])
+  }, [video.releaseDate, router, locale])
 
   const handleNotify = async () => {
     setLoading(true)
@@ -165,7 +152,7 @@ export function VideoComingSoonView({ video }: VideoComingSoonViewProps) {
               style={{ color: "var(--text-muted)" }}
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Back to Videos</span>
+              <span>{t("backToVideos")}</span>
             </Link>
           </div>
 
@@ -195,7 +182,7 @@ export function VideoComingSoonView({ video }: VideoComingSoonViewProps) {
                 />
 
                 <div className="absolute inset-x-0 bottom-0 p-5 sm:p-7 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                  <BannerKicker text="SCHEDULED RELEASE" align="left" />
+                  <BannerKicker text={t("scheduledRelease").toUpperCase()} align="left" />
                   {formattedRelease && (
                     <span
                       className="text-[11px] sm:text-xs font-bold uppercase tracking-[0.16em] text-white/95 tabular-nums drop-shadow-[0_2px_10px_rgba(0,0,0,0.65)]"
@@ -215,7 +202,7 @@ export function VideoComingSoonView({ video }: VideoComingSoonViewProps) {
                 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.26em]"
                 style={{ fontFamily: fontStack }}
               >
-                <span style={{ color: "var(--brand-color, #FA4860)" }}>UPCOMING SCENE</span>
+                <span style={{ color: "var(--brand-color, #FA4860)" }}>{t("upcomingScene")}</span>
                 {video.categoryName && (
                   <>
                     <span
@@ -251,7 +238,7 @@ export function VideoComingSoonView({ video }: VideoComingSoonViewProps) {
                         style={{ color: "var(--text-muted)" }}
                       >
                         <span className="font-bold uppercase tracking-[0.2em] text-[11px]">
-                          Starring
+                          {t("starring")}
                         </span>
                         {video.performers.map((performer, idx) => (
                           <span key={performer.id} className="inline-flex items-center gap-2">
@@ -276,7 +263,7 @@ export function VideoComingSoonView({ video }: VideoComingSoonViewProps) {
                         style={{ color: "var(--text-muted)" }}
                       >
                         <span className="font-bold uppercase tracking-[0.2em] text-[11px]">
-                          Premieres
+                          {t("premieres")}
                         </span>
                         <span
                           className="font-semibold uppercase tracking-[0.1em]"
@@ -295,24 +282,23 @@ export function VideoComingSoonView({ video }: VideoComingSoonViewProps) {
                 className="text-sm sm:text-[15px] font-medium leading-relaxed tracking-[0.01em]"
                 style={{ color: "var(--text-muted)" }}
               >
-                {video.description ||
-                  "This scene is scheduled and will unlock automatically as soon as the countdown reaches zero."}
+                {video.description || t("defaultUpcomingDesc")}
               </p>
 
               {/* Open Monumental Countdown Clock matching Home UPCOMING SCENE */}
               {video.releaseDate ? (
                 <div
                   className="pt-2 flex items-start gap-2.5 sm:gap-4 xl:gap-5"
-                  aria-label="Release countdown"
+                  aria-label={t("releaseCountdownAria")}
                 >
                   {[
-                    { value: timeLeft.days, label: "Days" },
-                    { value: timeLeft.hours, label: "Hours" },
-                    { value: timeLeft.minutes, label: "Minutes" },
-                    { value: timeLeft.seconds, label: "Seconds" },
+                    { key: "days", value: timeLeft.days, label: t("days") },
+                    { key: "hours", value: timeLeft.hours, label: t("hours") },
+                    { key: "minutes", value: timeLeft.minutes, label: t("minutes") },
+                    { key: "seconds", value: timeLeft.seconds, label: t("seconds") },
                   ].map((item, idx) => (
                     <div
-                      key={item.label}
+                      key={item.key}
                       className="flex items-start gap-2.5 sm:gap-4 xl:gap-5"
                     >
                       <div className="flex flex-col items-center min-w-[50px] sm:min-w-[64px]">
@@ -356,7 +342,7 @@ export function VideoComingSoonView({ video }: VideoComingSoonViewProps) {
                   className="text-xs font-bold uppercase tracking-[0.2em]"
                   style={{ color: "var(--text-muted)" }}
                 >
-                  Release date to be announced
+                  {t("releaseDateTba")}
                 </p>
               )}
 
@@ -399,7 +385,7 @@ export function VideoComingSoonView({ video }: VideoComingSoonViewProps) {
                   ) : (
                     <Bell className="size-4" />
                   )}
-                  <span>{loading ? "SAVING..." : subscribed ? "NOTIFIED" : "NOTIFY ME"}</span>
+                  <span>{loading ? tCommon("saving") : subscribed ? t("notified") : t("notifyMe")}</span>
                 </button>
 
                 <Link
@@ -412,7 +398,7 @@ export function VideoComingSoonView({ video }: VideoComingSoonViewProps) {
                     fontFamily: fontStack,
                   }}
                 >
-                  <span>Browse Videos</span>
+                  <span>{t("browseVideos")}</span>
                   <ArrowRight className="size-4" />
                 </Link>
               </div>
@@ -428,9 +414,7 @@ export function VideoComingSoonView({ video }: VideoComingSoonViewProps) {
                     color: subscribed ? "var(--text-primary)" : "var(--text-muted)",
                   }}
                 >
-                  {subscribed
-                    ? "You'll be notified by email as soon as this scene premieres."
-                    : "Notification removed."}
+                  {subscribed ? t("notifyEmailConfirm") : t("notificationRemoved")}
                 </div>
               )}
             </div>

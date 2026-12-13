@@ -1,6 +1,8 @@
 import * as React from "react"
 import { Section, Text, Row, Column, Hr } from "@react-email/components"
 import { BaseEmail, EmailButton, EmailHeading, EmailText } from "../base"
+import type { AppLocale } from "@/lib/i18n/config"
+import { getEmailCopy, getEmailLocaleTag } from "../../i18n"
 
 interface OrderItem {
   name: string
@@ -27,6 +29,7 @@ interface OrderConfirmationProps {
   total: number
   shippingAddress: ShippingAddress
   estimatedDelivery?: string
+  locale?: AppLocale
 }
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://bukkakery.com"
@@ -41,43 +44,43 @@ export function OrderConfirmationTemplate({
   total,
   shippingAddress,
   estimatedDelivery,
+  locale,
 }: OrderConfirmationProps) {
+  const copy = getEmailCopy(locale)
+  const t = copy.orderConfirmation
+  const localeTag = getEmailLocaleTag(locale)
+
   const formatPrice = (price: number) =>
-    new Intl.NumberFormat("en-US", {
+    new Intl.NumberFormat(localeTag, {
       style: "currency",
       currency: "EUR",
     }).format(price)
 
   return (
-    <BaseEmail preview={`Order confirmation #${orderNumber}`}>
-      <EmailHeading>Order Confirmed</EmailHeading>
+    <BaseEmail preview={t.preview(orderNumber)} locale={locale}>
+      <EmailHeading>{t.heading}</EmailHeading>
 
-      <EmailText>
-        Hi {customerName},
-      </EmailText>
+      <EmailText>{copy.greeting(customerName)}</EmailText>
 
-      <EmailText>
-        Thank you for your purchase! We've received your order and are preparing
-        it for shipping. Below you'll find your order details.
-      </EmailText>
+      <EmailText>{t.body}</EmailText>
 
       <Section style={orderBox}>
-        <Text style={orderNumber_style}>Order #{orderNumber}</Text>
+        <Text style={orderNumber_style}>{t.orderLabel(orderNumber)}</Text>
         {estimatedDelivery && (
           <Text style={deliveryEstimate}>
-            Estimated delivery: {estimatedDelivery}
+            {t.estimatedDelivery}: {estimatedDelivery}
           </Text>
         )}
       </Section>
 
       {/* Items */}
       <Section style={itemsContainer}>
-        <Text style={sectionTitle}>Products</Text>
+        <Text style={sectionTitle}>{t.products}</Text>
         {items.map((item, index) => (
           <Row key={index} style={itemRow}>
             <Column style={itemDetails}>
               <Text style={itemName}>{item.name}</Text>
-              <Text style={itemQuantity}>Quantity: {item.quantity}</Text>
+              <Text style={itemQuantity}>{t.quantity}: {item.quantity}</Text>
             </Column>
             <Column style={itemPrice}>
               <Text style={priceText}>{formatPrice(item.price * item.quantity)}</Text>
@@ -92,7 +95,7 @@ export function OrderConfirmationTemplate({
       <Section style={totalsContainer}>
         <Row style={totalRow}>
           <Column style={totalLabel}>
-            <Text style={totalText}>Subtotal</Text>
+            <Text style={totalText}>{t.subtotal}</Text>
           </Column>
           <Column style={totalValue}>
             <Text style={totalText}>{formatPrice(subtotal)}</Text>
@@ -101,7 +104,7 @@ export function OrderConfirmationTemplate({
         {discount > 0 && (
           <Row style={totalRow}>
             <Column style={totalLabel}>
-              <Text style={discountText}>Discount</Text>
+              <Text style={discountText}>{t.discount}</Text>
             </Column>
             <Column style={totalValue}>
               <Text style={discountText}>-{formatPrice(discount)}</Text>
@@ -110,17 +113,17 @@ export function OrderConfirmationTemplate({
         )}
         <Row style={totalRow}>
           <Column style={totalLabel}>
-            <Text style={totalText}>Shipping</Text>
+            <Text style={totalText}>{t.shipping}</Text>
           </Column>
           <Column style={totalValue}>
             <Text style={totalText}>
-              {shipping === 0 ? "FREE" : formatPrice(shipping)}
+              {shipping === 0 ? t.free : formatPrice(shipping)}
             </Text>
           </Column>
         </Row>
         <Row style={totalRow}>
           <Column style={totalLabel}>
-            <Text style={grandTotalText}>Total</Text>
+            <Text style={grandTotalText}>{t.total}</Text>
           </Column>
           <Column style={totalValue}>
             <Text style={grandTotalText}>{formatPrice(total)}</Text>
@@ -132,7 +135,7 @@ export function OrderConfirmationTemplate({
 
       {/* Shipping Address */}
       <Section style={addressContainer}>
-        <Text style={sectionTitle}>Shipping Address</Text>
+        <Text style={sectionTitle}>{t.shippingAddress}</Text>
         <Text style={addressText}>
           {shippingAddress.name}
           <br />
@@ -146,13 +149,11 @@ export function OrderConfirmationTemplate({
 
       <div style={{ textAlign: "center", margin: "32px 0" }}>
         <EmailButton href={`${APP_URL}/mi-cuenta/pedidos`}>
-          View My Order
+          {t.viewOrder}
         </EmailButton>
       </div>
 
-      <EmailText>
-        If you have any questions about your order, feel free to contact us.
-      </EmailText>
+      <EmailText>{t.questions}</EmailText>
     </BaseEmail>
   )
 }

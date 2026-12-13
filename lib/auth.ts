@@ -57,6 +57,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             adminRole: true,
             isVirtualProfile: true,
             subscriptionEnd: true,
+            locale: true,
             SubscriptionPlan: {
               select: {
                 id: true,
@@ -94,6 +95,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           adminRole: user.adminRole,
           SubscriptionPlan: user.SubscriptionPlan,
           subscriptionEnd: user.subscriptionEnd,
+          locale: user.locale,
         }
       },
     }),
@@ -115,6 +117,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         token.SubscriptionPlan = user.SubscriptionPlan
         token.subscriptionEnd = user.subscriptionEnd
         token.signedInAt = Date.now()
+        token.locale = user.locale || "en"
       }
       // Refresh subscription info when session is updated
       if (trigger === "update" && token.id) {
@@ -125,6 +128,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             image: true,
             adminRole: true,
             subscriptionEnd: true,
+            locale: true,
             SubscriptionPlan: {
               select: {
                 id: true,
@@ -148,6 +152,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           token.adminRole = freshUser.adminRole
           token.SubscriptionPlan = freshUser.SubscriptionPlan
           token.subscriptionEnd = freshUser.subscriptionEnd
+          token.locale = freshUser.locale || "en"
         }
       }
       return token

@@ -10,6 +10,8 @@ import {
   canReceiveEmail,
   getCategoryForEmailTemplate,
 } from "./preferences"
+import { getLocalizedEmailSubject, resolveRecipientLocale } from "./i18n"
+import { DEFAULT_LOCALE, type AppLocale } from "@/lib/i18n/config"
 
 let warnedNoEmailProvider = false
 
@@ -42,13 +44,24 @@ async function isTemplateEnabled(template: string): Promise<boolean> {
   return settings.templates[template]?.enabled ?? true
 }
 
-// Get template subject with variable replacement
+// Get template subject with variable replacement and automatic recipient localization
 async function getTemplateSubject(
   template: string,
-  variables: Record<string, string> = {}
+  variables: Record<string, string> = {},
+  locale: AppLocale = DEFAULT_LOCALE
 ): Promise<string> {
   const settings = await getEmailSettings()
-  let subject = settings.templates[template]?.subject || template
+  const configuredSubject = settings.templates[template]?.subject
+  const defaultSubject = DEFAULT_EMAIL_SETTINGS.templates[template]?.subject
+
+  // If admin hasn't customized the subject away from the default, use the localized subject
+  const isUsingDefaultSubject = !configuredSubject || configuredSubject === defaultSubject
+  if (isUsingDefaultSubject && locale !== DEFAULT_LOCALE) {
+    const localized = getLocalizedEmailSubject(template, locale, variables)
+    if (localized) return localized
+  }
+
+  let subject = configuredSubject || template
 
   // Replace variables like {orderNumber}
   Object.entries(variables).forEach(([key, value]) => {
@@ -66,6 +79,7 @@ export async function sendEmail({
   html,
   headers,
   skipPreferenceCheck,
+  locale,
   metadata,
 }: SendEmailOptions): Promise<EmailResult> {
   try {
@@ -76,11 +90,19 @@ export async function sendEmail({
       return { success: true, data: { id: "skipped" } }
     }
 
+    // Resolve recipient's preferred language from explicit override or User.locale
+    const effectiveLocale = await resolveRecipientLocale(to, locale)
+    const enrichedMetadata = {
+      ...(metadata || {}),
+      locale: effectiveLocale,
+    }
+
     // Defense-in-depth preference check + automatic RFC 8058 unsubscribe headers & footer links
     const preferenceCategory = getCategoryForEmailTemplate(template)
     const isTestEmail = Boolean(metadata && metadata.isTest === true)
     let mergedHeaders: Record<string, string> | undefined = headers ? { ...headers } : undefined
     let preparedReact = react
+    const injectedProps: Record<string, unknown> = {}
 
     if (preferenceCategory) {
       if (!skipPreferenceCheck && !isTestEmail) {
@@ -94,7 +116,7 @@ export async function sendEmail({
                 template,
                 status: "skipped",
                 error: `Unsubscribed from ${preferenceCategory}`,
-                metadata: metadata as object,
+                metadata: enrichedMetadata as object,
               },
             })
             .catch(() => undefined)
@@ -108,17 +130,29 @@ export async function sendEmail({
         ...(mergedHeaders || {}),
       }
 
-      if (preparedReact && React.isValidElement(preparedReact)) {
-        const existingProps = preparedReact.props as Record<string, unknown>
-        if (!existingProps.unsubscribeUrl || !existingProps.preferencesUrl) {
-          preparedReact = React.cloneElement(
-            preparedReact as React.ReactElement<Record<string, unknown>>,
-            {
-              unsubscribeUrl: existingProps.unsubscribeUrl ?? links.quickUnsubscribeUrl,
-              preferencesUrl: existingProps.preferencesUrl ?? links.preferencesUrl,
-            }
-          )
-        }
+      injectedProps.unsubscribeUrl = links.quickUnsubscribeUrl
+      injectedProps.preferencesUrl = links.preferencesUrl
+    }
+
+    if (preparedReact && React.isValidElement(preparedReact)) {
+      const existingProps = preparedReact.props as Record<string, unknown>
+      const clonePatch: Record<string, unknown> = {}
+
+      if (!existingProps.locale) {
+        clonePatch.locale = effectiveLocale
+      }
+      if (injectedProps.unsubscribeUrl && !existingProps.unsubscribeUrl) {
+        clonePatch.unsubscribeUrl = injectedProps.unsubscribeUrl
+      }
+      if (injectedProps.preferencesUrl && !existingProps.preferencesUrl) {
+        clonePatch.preferencesUrl = injectedProps.preferencesUrl
+      }
+
+      if (Object.keys(clonePatch).length > 0) {
+        preparedReact = React.cloneElement(
+          preparedReact as React.ReactElement<Record<string, unknown>>,
+          clonePatch
+        )
       }
     }
 
@@ -138,7 +172,7 @@ export async function sendEmail({
         warnedNoEmailProvider = true
         console.warn("[Email] Neither Mailjet nor Resend is configured. Skipping email delivery.")
       }
-      await prisma.emailLog
+        await prisma.emailLog
         .create({
           data: {
             to,
@@ -146,7 +180,7 @@ export async function sendEmail({
             template,
             status: "skipped",
             error: "No email provider configured",
-            metadata: metadata as object,
+            metadata: enrichedMetadata as object,
           },
         })
         .catch(() => undefined)
@@ -193,7 +227,7 @@ export async function sendEmail({
         status: sendError ? "failed" : "sent",
         resendId: messageId,
         error: sendError?.message,
-        metadata: metadata as object,
+        metadata: enrichedMetadata as object,
       },
     })
 
@@ -226,20 +260,31 @@ export async function sendEmail({
   }
 }
 
-// Helper to send email with auto subject from settings
+// Helper to send email with auto subject from settings (localized by recipient's User.locale)
 export async function sendTemplateEmail({
   to,
   template,
   react,
   headers,
   skipPreferenceCheck,
+  locale,
   subjectVariables = {},
   metadata,
 }: Omit<SendEmailOptions, "subject"> & {
   subjectVariables?: Record<string, string>
 }): Promise<EmailResult> {
-  const subject = await getTemplateSubject(template, subjectVariables)
-  return sendEmail({ to, subject, template, react, headers, skipPreferenceCheck, metadata })
+  const effectiveLocale = await resolveRecipientLocale(to, locale)
+  const subject = await getTemplateSubject(template, subjectVariables, effectiveLocale)
+  return sendEmail({
+    to,
+    subject,
+    template,
+    react,
+    headers,
+    skipPreferenceCheck,
+    locale: effectiveLocale,
+    metadata,
+  })
 }
 
 export { getEmailSettings, isTemplateEnabled, getTemplateSubject }

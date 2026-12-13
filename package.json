@@ -28,6 +28,7 @@
     "@dnd-kit/modifiers": "^9.0.0",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
+    "@google/genai": "^3.9.0",
     "@hookform/resolvers": "^3.10.0",
     "@mux/mux-node": "^12.8.1",
     "@mux/mux-player-react": "^3.11.4",

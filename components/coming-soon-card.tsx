@@ -5,6 +5,7 @@ import Image from "next/image"
 import { useRouter } from "next/navigation"
 import { useAuthModal } from "@/components/auth/auth-modal-provider"
 import { safeParseJson } from "@/lib/safe-json"
+import { useTranslations } from "@/components/locale-provider"
 
 interface TimeLeft {
   days: number
@@ -93,6 +94,8 @@ export function ComingSoonCard({
 }: ComingSoonCardProps) {
   const router = useRouter()
   const { openAuthModal } = useAuthModal()
+  const t = useTranslations("performers")
+  const tVideos = useTranslations("videos")
   const timeLeft = useCountdown(comingSoonDate, onExpire)
   const [subscribed, setSubscribed] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -163,7 +166,7 @@ export function ComingSoonCard({
       tabIndex={href ? 0 : undefined}
       onClick={href ? handleCardClick : undefined}
       onKeyDown={href ? handleCardKeyDown : undefined}
-      aria-label={href ? `${name} — Coming soon` : undefined}
+      aria-label={href ? t("comingSoonCardAria", { name }) : undefined}
       className={`group relative ${aspectClassName} overflow-hidden select-none bg-zinc-900 ${
         href ? "cursor-pointer" : ""
       }`}
@@ -208,7 +211,7 @@ export function ComingSoonCard({
             lineHeight: 1.2,
           }}
         >
-          NEW PERFORMER
+          {t("newPerformer")}
         </div>
 
         <div
@@ -230,12 +233,12 @@ export function ComingSoonCard({
           style={{ gap: "5cqw", marginBottom: "7.5cqw" }}
         >
           {[
-            { value: timeLeft.days, label: "D" },
-            { value: timeLeft.hours, label: "H" },
-            { value: timeLeft.minutes, label: "M" },
-            { value: timeLeft.seconds, label: "S" },
+            { key: "d", value: timeLeft.days, label: tVideos("dayShort").toUpperCase() },
+            { key: "h", value: timeLeft.hours, label: tVideos("hourShort").toUpperCase() },
+            { key: "m", value: timeLeft.minutes, label: tVideos("minShort").toUpperCase() },
+            { key: "s", value: timeLeft.seconds, label: tVideos("secShort").toUpperCase() },
           ].map((item) => (
-            <div key={item.label} className="flex flex-col items-center">
+            <div key={item.key} className="flex flex-col items-center">
               <span
                 className="font-bold tabular-nums leading-none"
                 style={{
@@ -283,7 +286,7 @@ export function ComingSoonCard({
           ) : (
             <BellIcon ringing={justToggled && subscribed} />
           )}
-          <span>{loading ? "..." : subscribed ? "Subscribed ✓" : "Notify Me"}</span>
+          <span>{loading ? "..." : subscribed ? t("subscribedCheck") : tVideos("notifyMe")}</span>
         </button>
 
         {/* Toast feedback */}
@@ -300,9 +303,7 @@ export function ComingSoonCard({
               border: subscribed ? "1px solid rgba(64, 224, 208, 0.3)" : "1px solid rgba(255,255,255,0.1)",
             }}
           >
-            {subscribed
-              ? "You'll be notified when this performer debuts!"
-              : "Notification removed"}
+            {subscribed ? t("notifyDebutConfirm") : tVideos("notificationRemoved")}
           </div>
         )}
       </div>

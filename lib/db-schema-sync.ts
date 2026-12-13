@@ -38,6 +38,7 @@ const SCHEMA_SYNC_STATEMENTS: string[] = [
   `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "isVirtualProfile" BOOLEAN NOT NULL DEFAULT false`,
   `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "communityRole" TEXT`,
   `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "tenureBonusMonths" INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "locale" TEXT NOT NULL DEFAULT 'en'`,
   `CREATE INDEX IF NOT EXISTS "User_activeReferralCodeId_idx" ON "User"("activeReferralCodeId")`,
   `CREATE INDEX IF NOT EXISTS "User_isVirtualProfile_idx" ON "User"("isVirtualProfile")`,
 
@@ -197,6 +198,30 @@ const SCHEMA_SYNC_STATEMENTS: string[] = [
    WHERE mc."menuItemId" = mi.id
      AND mc."secondaryVideoSource" = 'NONE'
      AND LOWER(TRIM(COALESCE(mi.label, ''))) IN ('video', 'videos', 'vídeo', 'vídeos')`,
+
+  // ContentTranslation table (i18n Phase 3: persistent server-side AI translation cache)
+  `CREATE TABLE IF NOT EXISTS "ContentTranslation" (
+    "id" TEXT NOT NULL,
+    "entityType" TEXT NOT NULL,
+    "entityId" TEXT NOT NULL,
+    "field" TEXT NOT NULL,
+    "sourceLocale" TEXT NOT NULL DEFAULT 'en',
+    "targetLocale" TEXT NOT NULL,
+    "sourceHash" TEXT NOT NULL,
+    "translatedText" TEXT NOT NULL,
+    "provider" TEXT NOT NULL,
+    "model" TEXT,
+    "isManualOverride" BOOLEAN NOT NULL DEFAULT false,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "ContentTranslation_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "ContentTranslation_entityType_entityId_field_targetLocale_key"
+    ON "ContentTranslation"("entityType", "entityId", "field", "targetLocale")`,
+  `CREATE INDEX IF NOT EXISTS "ContentTranslation_entityType_entityId_targetLocale_idx"
+    ON "ContentTranslation"("entityType", "entityId", "targetLocale")`,
+  `CREATE INDEX IF NOT EXISTS "ContentTranslation_targetLocale_updatedAt_idx"
+    ON "ContentTranslation"("targetLocale", "updatedAt")`,
 ]
 
 async function isSchemaAlreadySynced(): Promise<boolean> {
@@ -210,6 +235,10 @@ async function isSchemaAlreadySynced(): Promise<boolean> {
         AND EXISTS (
           SELECT 1 FROM information_schema.columns
           WHERE table_schema = 'public' AND table_name = 'User' AND column_name = 'communityRole'
+        )
+        AND EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'User' AND column_name = 'locale'
         )
         AND EXISTS (
           SELECT 1 FROM information_schema.columns
@@ -238,6 +267,10 @@ async function isSchemaAlreadySynced(): Promise<boolean> {
         AND EXISTS (
           SELECT 1 FROM information_schema.columns
           WHERE table_schema = 'public' AND table_name = 'MegamenuConfig' AND column_name = 'secondaryVideoSource'
+        )
+        AND EXISTS (
+          SELECT 1 FROM information_schema.tables
+          WHERE table_schema = 'public' AND table_name = 'ContentTranslation'
         )
       ) AS ok
     `)

@@ -1,13 +1,16 @@
 import Link from "next/link"
 import { Check, Lock } from "lucide-react"
 import { SectionHeader } from "@/components/section-header"
+import { getTranslations } from "@/lib/i18n/server"
 
 interface ForumAccessDeniedProps {
   isLoggedIn: boolean
   currentPlanName?: string | null
 }
 
-export function ForumAccessDenied({ isLoggedIn, currentPlanName }: ForumAccessDeniedProps) {
+export async function ForumAccessDenied({ isLoggedIn, currentPlanName }: ForumAccessDeniedProps) {
+  const t = await getTranslations("forum")
+
   return (
     <div
       className="flex-1 flex flex-col font-sans"
@@ -15,7 +18,7 @@ export function ForumAccessDenied({ isLoggedIn, currentPlanName }: ForumAccessDe
     >
       <div className="w-full max-w-[1400px] mx-auto px-4 md:px-8 pt-6 md:pt-8 pb-16 flex-1 flex flex-col">
         <div className="mb-8 md:mb-10">
-          <SectionHeader title="COMMUNITY FORUM" />
+          <SectionHeader title={t("communityForum").toUpperCase()} />
         </div>
 
         <div className="flex flex-1 items-center justify-center py-6 md:py-10">
@@ -40,33 +43,21 @@ export function ForumAccessDenied({ isLoggedIn, currentPlanName }: ForumAccessDe
               className="font-montserrat text-[11px] font-semibold uppercase tracking-[0.16em] mb-2"
               style={{ color: "var(--brand-color)" }}
             >
-              Members Only
+              {t("membersOnly")}
             </p>
 
             <h1
               className="font-montserrat text-[22px] md:text-[26px] font-bold leading-tight mb-3"
               style={{ color: "var(--text-primary)" }}
             >
-              Exclusive Forum Access
+              {t("exclusiveAccessTitle")}
             </h1>
 
             <p
               className="font-montserrat text-[14px] md:text-[15px] leading-[24px] mb-5"
               style={{ color: "var(--text-secondary)" }}
             >
-              The community forum is available exclusively for{" "}
-              <span className="font-semibold" style={{ color: "var(--text-primary)" }}>
-                Gold
-              </span>
-              ,{" "}
-              <span className="font-semibold" style={{ color: "var(--text-primary)" }}>
-                Platinum
-              </span>{" "}
-              and{" "}
-              <span className="font-semibold" style={{ color: "var(--text-primary)" }}>
-                Diamond
-              </span>{" "}
-              members.
+              {t("exclusiveAccessDesc")}
             </p>
 
             {isLoggedIn ? (
@@ -75,13 +66,13 @@ export function ForumAccessDenied({ isLoggedIn, currentPlanName }: ForumAccessDe
                   className="font-montserrat text-[13px] mb-6"
                   style={{ color: "var(--text-muted)" }}
                 >
-                  Current plan:{" "}
+                  {t("currentPlanLabel")}{" "}
                   <span className="font-semibold" style={{ color: "var(--text-primary)" }}>
-                    {currentPlanName || "Free"}
+                    {currentPlanName || t("freePlan")}
                   </span>
                 </p>
                 <Link href="/my-account/subscription" className="btn-primary inline-flex items-center justify-center w-full sm:w-auto">
-                  Upgrade Plan
+                  {t("upgradePlan")}
                 </Link>
               </>
             ) : (
@@ -90,14 +81,14 @@ export function ForumAccessDenied({ isLoggedIn, currentPlanName }: ForumAccessDe
                   className="font-montserrat text-[13px] mb-6"
                   style={{ color: "var(--text-muted)" }}
                 >
-                  Sign in or create an account to join the community.
+                  {t("signInToJoin")}
                 </p>
                 <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
                   <Link href="/?login=true" className="btn-primary inline-flex items-center justify-center w-full sm:w-auto">
-                    Sign In
+                    {t("signIn")}
                   </Link>
                   <Link href="/?register=true" className="btn-secondary inline-flex items-center justify-center w-full sm:w-auto">
-                    Register
+                    {t("register")}
                   </Link>
                 </div>
               </>
@@ -111,14 +102,10 @@ export function ForumAccessDenied({ isLoggedIn, currentPlanName }: ForumAccessDe
                 className="font-montserrat text-[11px] font-semibold uppercase tracking-[0.14em] mb-4 text-center"
                 style={{ color: "var(--text-muted)" }}
               >
-                Included with forum access
+                {t("includedWithAccess")}
               </p>
               <div className="flex flex-col gap-2.5 max-w-sm mx-auto">
-                {[
-                  "Participate in member-only discussions",
-                  "Create new topics, polls, and replies",
-                  "Connect directly with performers and members",
-                ].map((text) => (
+                {[t("benefit1"), t("benefit2"), t("benefit3")].map((text) => (
                   <div key={text} className="flex items-start gap-2.5">
                     <Check
                       className="w-4 h-4 flex-shrink-0 mt-0.5"

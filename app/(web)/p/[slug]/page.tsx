@@ -2,6 +2,8 @@ import { notFound, redirect } from "next/navigation"
 import { Metadata } from "next"
 import { prisma } from "@/lib/prisma"
 import { CmsContent } from "@/components/cms-content"
+import { getRequestLocale } from "@/lib/i18n/server"
+import { formatLocaleDate } from "@/lib/i18n/format"
 
 const SLUG_REDIRECTS: Record<string, string> = {
   "terminos-servicio": "terms-of-service",
@@ -62,7 +64,7 @@ export default async function CmsPage({ params }: PageProps) {
     redirect(`/p/${SLUG_REDIRECTS[slug]}`)
   }
 
-  const page = await getPage(slug)
+  const [page, locale] = await Promise.all([getPage(slug), getRequestLocale()])
 
   if (!page) {
     notFound()
@@ -92,7 +94,7 @@ export default async function CmsPage({ params }: PageProps) {
                 fontWeight: 500,
               }}
             >
-              Last updated: {new Date(page.updatedAt).toLocaleDateString("en-US", {
+              Last updated: {formatLocaleDate(page.updatedAt, locale, {
                 year: "numeric",
                 month: "long",
                 day: "numeric",

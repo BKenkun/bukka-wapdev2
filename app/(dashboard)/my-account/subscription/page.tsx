@@ -8,20 +8,22 @@ import { prisma } from "@/lib/prisma"
 import { getUserHilowSubscription } from "@/lib/hilow"
 import { getPersonalizedUpsellOffer } from "@/lib/personalized-upsell"
 import { formatPaymentGatewayLabel } from "@/lib/payment-settings"
+import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
+import { formatLocaleDate } from "@/lib/i18n/format"
 import { redirect } from "next/navigation"
 import Link from "next/link"
 
-function formatDate(date: Date | null): string {
-  if (!date) return "N/A"
-  return date.toLocaleDateString("en-US", {
+function formatDate(date: Date | null, locale: string, fallback: string): string {
+  if (!date) return fallback
+  return formatLocaleDate(date, locale, {
     day: "numeric",
     month: "long",
     year: "numeric",
   })
 }
 
-function formatMonthYear(date: Date): string {
-  return date.toLocaleDateString("en-US", {
+function formatMonthYear(date: Date, locale: string): string {
+  return formatLocaleDate(date, locale, {
     month: "long",
     year: "numeric",
   })
@@ -32,11 +34,16 @@ export default async function SuscripcionPage({
 }: {
   searchParams: Promise<{ plan?: string }>
 }) {
-  const session = await auth()
+  const [session, locale] = await Promise.all([auth(), getRequestLocale()])
 
   if (!session?.user?.id) {
     redirect("/login")
   }
+
+  const [t, tCommon] = await Promise.all([
+    getTranslations("account", locale),
+    getTranslations("common", locale),
+  ])
 
   const [resolvedParams, user, subscriptionPlans, billingHistory, hilowSubscription, upsellOffer] = await Promise.all([
     searchParams,
@@ -94,7 +101,7 @@ export default async function SuscripcionPage({
     // Format price
     let priceDisplay: string
     if (plan.isFree) {
-      priceDisplay = "Free"
+      priceDisplay = t("subscription.freeLabel")
     } else {
       priceDisplay = `${monthlyPrice.toFixed(2)} €`
     }
@@ -102,12 +109,12 @@ export default async function SuscripcionPage({
     // Determine button text
     let buttonText: string
     if (plan.id === currentPlan?.id) {
-      buttonText = "Current Plan"
+      buttonText = t("subscription.currentButton")
     } else if (plan.isFree) {
       // Los planes gratuitos no se "compran"
       buttonText = ""
     } else {
-      buttonText = `Join ${plan.name}`
+      buttonText = t("subscription.joinPlan", { name: plan.name })
     }
 
     return {
@@ -127,11 +134,18 @@ export default async function SuscripcionPage({
 
   // Transform billing history
   const transformedHistory = billingHistory.map((item) => ({
-    plan: `${item.SubscriptionPlan?.name || "Unknown"} Plan - ${formatMonthYear(item.startDate)}`,
-    paidDate: `Paid on ${item.createdAt.toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}`,
+    plan: t("subscription.planHistoryItem", {
+      name: item.SubscriptionPlan?.name || t("subscription.unknownPlan"),
+      monthYear: formatMonthYear(item.startDate, locale),
+    }),
+    paidDate: t("subscription.paidOn", {
+      date: formatLocaleDate(item.createdAt, locale, { day: "numeric", month: "short", year: "numeric" }),
+    }),
     amount: `${Number(item.amount).toFixed(2)} €`,
     invoiceUrl: item.invoiceUrl,
   }))
+
+  const notAvailable = tCommon("notAvailable")
 
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: "var(--global-bg)", color: "var(--text-primary)" }}>
@@ -140,7 +154,7 @@ export default async function SuscripcionPage({
 
         {/* SUBSCRIPCIÓN Section */}
         <div className="mt-12">
-          <SectionHeader title="SUBSCRIPTION" />
+          <SectionHeader title={t("subscription.sectionHeader")} />
 
           <div className="mt-8 flex flex-col">
             {/* Current Plan Card */}
@@ -163,7 +177,7 @@ export default async function SuscripcionPage({
                     </svg>
                   </div>
                   <h3 className="font-montserrat text-[24px] font-bold leading-8" style={{ color: "var(--text-primary)" }}>
-                    Plan {currentPlanName}
+                    {t("subscription.planLabel", { name: currentPlanName })}
                   </h3>
                 </div>
 
@@ -172,7 +186,9 @@ export default async function SuscripcionPage({
                     <span className="text-[var(--accent-color)] font-montserrat text-[32px] font-bold">
                       {currentPlanPrice.toFixed(0)} €
                     </span>
-                    <span className="font-montserrat text-[14px] font-normal" style={{ color: "var(--text-muted)" }}>/ monthly</span>
+                    <span className="font-montserrat text-[14px] font-normal" style={{ color: "var(--text-muted)" }}>
+                      {t("subscription.perMonthly")}
+                    </span>
                   </div>
                 )}
               </div>
@@ -183,13 +199,17 @@ export default async function SuscripcionPage({
                     isActive ? "bg-[#00B1DE]" : isFreeOrNoPlan ? "bg-gray-500" : "bg-red-500"
                   }`}
                 >
-                  {isActive ? "Active" : isFreeOrNoPlan ? "Free" : "Expired"}
+                  {isActive
+                    ? t("subscription.statusActive")
+                    : isFreeOrNoPlan
+                    ? t("subscription.statusFree")
+                    : t("subscription.statusExpired")}
                 </span>
                 {isActive && (
                   <span className="font-montserrat text-[14px] font-normal leading-5" style={{ color: "var(--text-muted)" }}>
                     {isActiveHilowSubscription && hilowSubscription?.cancelAtPeriodEnd
-                      ? "• Ends on " + formatDate(user.subscriptionEnd)
-                      : "• Auto-renews"}
+                      ? t("subscription.endsOn", { date: formatDate(user.subscriptionEnd, locale, notAvailable) })
+                      : t("subscription.autoRenews")}
                   </span>
                 )}
               </div>
@@ -215,10 +235,10 @@ export default async function SuscripcionPage({
                   </svg>
                   <div className="flex flex-col">
                     <span className="font-montserrat text-[14px] font-medium leading-5" style={{ color: "var(--text-primary)" }}>
-                      Next billing date
+                      {t("subscription.nextBillingDate")}
                     </span>
                     <span className="font-montserrat text-[14px] font-medium leading-5" style={{ color: "var(--text-primary)" }}>
-                      {user.subscriptionEnd ? formatDate(user.subscriptionEnd) : "N/A"}
+                      {user.subscriptionEnd ? formatDate(user.subscriptionEnd, locale, notAvailable) : notAvailable}
                     </span>
                   </div>
                 </div>
@@ -239,7 +259,9 @@ export default async function SuscripcionPage({
                     <line x1="1" y1="10" x2="23" y2="10"></line>
                   </svg>
                   <div className="flex flex-col">
-                    <span className="font-montserrat text-[14px] font-medium leading-5" style={{ color: "var(--text-primary)" }}>Payment method</span>
+                    <span className="font-montserrat text-[14px] font-medium leading-5" style={{ color: "var(--text-primary)" }}>
+                      {t("subscription.paymentMethod")}
+                    </span>
                     <span className="font-montserrat text-[14px] font-medium leading-5" style={{ color: "var(--text-primary)" }}>
                       {formatPaymentGatewayLabel(latestGateway)}
                     </span>
@@ -262,9 +284,11 @@ export default async function SuscripcionPage({
                     <polyline points="12 6 12 12 16 14"></polyline>
                   </svg>
                   <div className="flex flex-col">
-                    <span className="font-montserrat text-[14px] font-medium leading-5" style={{ color: "var(--text-primary)" }}>Member since</span>
                     <span className="font-montserrat text-[14px] font-medium leading-5" style={{ color: "var(--text-primary)" }}>
-                      {formatMonthYear(user.joinedAt)}
+                      {t("subscription.memberSince")}
+                    </span>
+                    <span className="font-montserrat text-[14px] font-medium leading-5" style={{ color: "var(--text-primary)" }}>
+                      {formatMonthYear(user.joinedAt, locale)}
                     </span>
                   </div>
                 </div>
@@ -294,17 +318,22 @@ export default async function SuscripcionPage({
                   </svg>
                   <div className="flex flex-col gap-1">
                     <span className="font-montserrat text-[14px] font-medium leading-5" style={{ color: "var(--text-primary)" }}>
-                      Billing cycle information
+                      {t("subscription.billingCycleTitle")}
                     </span>
                     <span className="font-montserrat text-[14px] font-normal leading-5" style={{ color: "var(--text-primary)" }}>
                       {isActiveHilowSubscription && hilowSubscription?.cancelAtPeriodEnd
-                        ? `Your subscription is cancelled and will remain active until ${formatDate(user.subscriptionEnd)}. You will not be charged again.`
-                        : `Your subscription will auto-renew on ${formatDate(user.subscriptionEnd)}. You will be charged ${currentPlanPrice.toFixed(2)} € for the next billing period. You can cancel at any time before the renewal date.`}
+                        ? t("subscription.billingCancelledDesc", {
+                            date: formatDate(user.subscriptionEnd, locale, notAvailable),
+                          })
+                        : t("subscription.billingAutoRenewDesc", {
+                            date: formatDate(user.subscriptionEnd, locale, notAvailable),
+                            amount: `${currentPlanPrice.toFixed(2)} €`,
+                          })}
                     </span>
                     {isActiveHilowSubscription && hilowSubscription && (
                       <CancelHilowSubscriptionButton
                         cancelAtPeriodEnd={hilowSubscription.cancelAtPeriodEnd}
-                        periodEndFormatted={formatDate(user.subscriptionEnd)}
+                        periodEndFormatted={formatDate(user.subscriptionEnd, locale, notAvailable)}
                       />
                     )}
                   </div>
@@ -331,13 +360,13 @@ export default async function SuscripcionPage({
             <div className="mt-12 w-full">
               <div className="flex items-center justify-between mb-[30px]">
                 <h3 className="font-montserrat text-[20px] font-semibold leading-[28px]" style={{ color: "var(--text-primary)" }}>
-                  Billing history
+                  {t("subscription.billingHistory")}
                 </h3>
                 <Link
                   href="/my-account/payment-history"
                   className="text-[var(--accent-color)] font-montserrat text-[14px] font-normal flex items-center gap-1 hover:underline"
                 >
-                  View all
+                  {tCommon("viewAll")}
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
                     width="16"
@@ -400,7 +429,7 @@ export default async function SuscripcionPage({
                             href={item.invoiceUrl}
                             className="text-[var(--accent-color)] font-montserrat text-[14px] font-normal hover:underline"
                           >
-                            Download
+                            {t("paymentHistory.downloadInvoice")}
                           </a>
                         )}
                       </div>
@@ -409,7 +438,7 @@ export default async function SuscripcionPage({
                 </div>
               ) : (
                 <div className="text-center py-8 font-montserrat text-[14px]">
-                  No billing history available
+                  {t("subscription.noBillingHistory")}
                 </div>
               )}
             </div>
