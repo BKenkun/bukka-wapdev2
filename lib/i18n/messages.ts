@@ -34,6 +34,12 @@ export async function loadMessages(locale: AppLocale): Promise<Messages> {
       case "ja":
         loaded = (await import("@/messages/ja.json")).default
         break
+      case "zh":
+        loaded = (await import("@/messages/zh.json")).default
+        break
+      case "ru":
+        loaded = (await import("@/messages/ru.json")).default
+        break
       case "en":
       default:
         loaded = FALLBACK_MESSAGES

@@ -6,6 +6,8 @@ export const SUPPORTED_LOCALES = [
   "pt",
   "it",
   "ja",
+  "zh",
+  "ru",
 ] as const
 
 export type AppLocale = (typeof SUPPORTED_LOCALES)[number]
@@ -71,6 +73,20 @@ export const LOCALE_META: Record<AppLocale, LocaleMeta> = {
     nativeName: "日本語",
     intlLocale: "ja-JP",
     editorialDateLocale: "ja-JP",
+  },
+  zh: {
+    code: "zh",
+    shortLabel: "ZH",
+    nativeName: "中文",
+    intlLocale: "zh-CN",
+    editorialDateLocale: "zh-CN",
+  },
+  ru: {
+    code: "ru",
+    shortLabel: "RU",
+    nativeName: "Русский",
+    intlLocale: "ru-RU",
+    editorialDateLocale: "ru-RU",
   },
 }
 
