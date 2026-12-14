@@ -1,13 +1,12 @@
 import Mux from "@mux/mux-node"
 
-if (!process.env.MUX_TOKEN_ID || !process.env.MUX_TOKEN_SECRET) {
-  console.warn("MUX_TOKEN_ID or MUX_TOKEN_SECRET not configured")
-}
+const muxTokenId = process.env.MUX_TOKEN_ID?.trim()
+const muxTokenSecret = process.env.MUX_TOKEN_SECRET?.trim()
 
 // Configurar cliente Mux
 export const mux = new Mux({
-  tokenId: process.env.MUX_TOKEN_ID,
-  tokenSecret: process.env.MUX_TOKEN_SECRET,
+  tokenId: muxTokenId,
+  tokenSecret: muxTokenSecret,
 })
 
 // Helper para leer credenciales de firma JWT dinámicamente en runtime
@@ -238,7 +237,7 @@ export function getGifUrl(
  * Indica si las claves de API de Mux están configuradas para consultar assets.
  */
 export function isMuxApiConfigured(): boolean {
-  return Boolean(process.env.MUX_TOKEN_ID && process.env.MUX_TOKEN_SECRET)
+  return Boolean(process.env.MUX_TOKEN_ID?.trim() && process.env.MUX_TOKEN_SECRET?.trim())
 }
 
 /**
@@ -307,47 +306,86 @@ export interface ResolvedMuxPreview {
   quality: string
 }
 
+const RENDITION_CACHE_TTL_MS = 10 * 60 * 1000
+const AUTH_BACKOFF_MS = 10 * 60 * 1000
+
+const renditionCache = new Map<string, { mp4Name: string | null; checkedAt: number }>()
+let muxApiAuthBackoffUntil = 0
+
+function getMuxErrorStatus(error: unknown): number | null {
+  if (!error || typeof error !== "object") return null
+  const err = error as { status?: unknown; statusCode?: unknown; message?: unknown }
+  if (typeof err.status === "number") return err.status
+  if (typeof err.statusCode === "number") return err.statusCode
+  if (typeof err.message === "string") {
+    const match = /\b(401|403|404|429)\b/.exec(err.message)
+    if (match) return Number(match[1])
+  }
+  return null
+}
+
 /**
  * Resuelve la mejor URL de preview realmente disponible en un asset de Mux:
- * 1. Consulta static_renditions del asset (si MUX_TOKEN_ID/SECRET existen) para elegir el MP4 real
+ * 1. Consulta static_renditions del asset (si MUX_TOKEN_ID/SECRET existen y son válidos) para elegir el MP4 real
  *    (soporta tanto assets modernos capped-1080p.mp4 como legacy medium.mp4/low.mp4/high.mp4).
  * 2. Si el asset no tiene ningún MP4 estático listo, cae automáticamente a animated.webp firmado.
+ * 3. Si la API de Mux devuelve 401/403 o no es accesible, aplica backoff y cae directamente a capped-1080p.mp4 firmado.
  */
 export async function resolveMuxPreviewMedia(
   assetId: string | null | undefined,
   playbackId: string,
   options?: { start?: number; end?: number }
 ): Promise<ResolvedMuxPreview> {
-  if (assetId && isMuxApiConfigured()) {
-    try {
-      const asset = await getMuxAsset(assetId)
-      const staticFiles = asset.static_renditions?.files ?? []
-      const readyMp4s = staticFiles.filter(
-        (f) => f.name?.endsWith(".mp4") && (f.status === "ready" || !f.status)
-      )
+  const now = Date.now()
 
-      // Para hover previews preferimos archivos ligeros si existen (legacy standard), o capped-1080p.mp4
-      const preferenceOrder = [
-        "medium.mp4",
-        "low.mp4",
-        "capped-1080p.mp4",
-        "high.mp4",
-      ]
+  if (assetId && isMuxApiConfigured() && now >= muxApiAuthBackoffUntil) {
+    const cached = renditionCache.get(assetId)
+    let chosenName: string | null | undefined =
+      cached && now - cached.checkedAt < RENDITION_CACHE_TTL_MS ? cached.mp4Name : undefined
 
-      const chosen =
-        preferenceOrder
-          .map((name) => readyMp4s.find((f) => f.name === name))
-          .find((f): f is NonNullable<typeof f> => Boolean(f)) ?? readyMp4s[0]
+    if (chosenName === undefined) {
+      try {
+        const asset = await getMuxAsset(assetId)
+        const staticFiles = asset.static_renditions?.files ?? []
+        const readyMp4s = staticFiles.filter(
+          (f) => f.name?.endsWith(".mp4") && (f.status === "ready" || !f.status)
+        )
 
-      if (chosen?.name) {
-        const token = await getVideoToken(playbackId)
-        return {
-          previewUrl: `https://stream.mux.com/${playbackId}/${chosen.name}?token=${token}`,
-          format: "mp4",
-          quality: chosen.name,
+        // Para hover previews preferimos archivos ligeros si existen (legacy standard), o capped-1080p.mp4
+        const preferenceOrder = [
+          "medium.mp4",
+          "low.mp4",
+          "capped-1080p.mp4",
+          "high.mp4",
+        ]
+
+        const chosen =
+          preferenceOrder
+            .map((name) => readyMp4s.find((f) => f.name === name))
+            .find((f): f is NonNullable<typeof f> => Boolean(f)) ?? readyMp4s[0]
+
+        chosenName = chosen?.name ?? null
+        renditionCache.set(assetId, { mp4Name: chosenName, checkedAt: now })
+      } catch (error) {
+        const status = getMuxErrorStatus(error)
+        if (status === 401 || status === 403) {
+          // Credenciales de API Mux inválidas o sin permiso para este entorno: evitar reintentos repetidos
+          muxApiAuthBackoffUntil = Date.now() + AUTH_BACKOFF_MS
         }
+        chosenName = undefined
       }
+    }
 
+    if (chosenName) {
+      const token = await getVideoToken(playbackId)
+      return {
+        previewUrl: `https://stream.mux.com/${playbackId}/${chosenName}?token=${token}`,
+        format: "mp4",
+        quality: chosenName,
+      }
+    }
+
+    if (chosenName === null) {
       // El asset existe pero no tiene renditions MP4 listos: usar animated.webp firmado
       const gifToken = await getGifToken(playbackId)
       return {
@@ -360,8 +398,6 @@ export async function resolveMuxPreviewMedia(
         format: "image",
         quality: "animated.webp",
       }
-    } catch (error) {
-      console.warn(`[Mux] Could not inspect static renditions for asset ${assetId}:`, error)
     }
   }
 
