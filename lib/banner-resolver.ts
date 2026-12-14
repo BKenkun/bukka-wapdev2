@@ -10,6 +10,12 @@ import {
   type ResolvedBannerSlide,
   type UnifiedBannerConfig,
 } from "@/lib/banner-config"
+import type { AppLocale } from "@/lib/i18n/config"
+import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
+import {
+  getCachedTranslationsBatch,
+  pickBatchTranslation,
+} from "@/lib/i18n/content-translation"
 
 interface DbBannerVideo {
   id: string
@@ -23,7 +29,7 @@ interface DbBannerVideo {
   publishedAt: Date | null
   releaseDate: Date | null
   performers: Array<{ performer: { name: string } }>
-  categories: Array<{ category: { name: string } }>
+  categories: Array<{ category: { id: string; name: string } }>
 }
 
 const bannerVideoSelect = {
@@ -44,7 +50,7 @@ const bannerVideoSelect = {
   },
   categories: {
     include: {
-      category: { select: { name: true } },
+      category: { select: { id: true, name: true } },
     },
     take: 1,
   },
@@ -205,7 +211,19 @@ async function fetchDbVideosForBanner(
   }
 }
 
-function buildAutoVideoContent(video: DbBannerVideo, config: UnifiedBannerConfig, nowMs: number) {
+interface BannerDefaultLabels {
+  newScene: string
+  featuredScene: string
+  watchNow: string
+  seeMore: string
+}
+
+function buildAutoVideoContent(
+  video: DbBannerVideo,
+  config: UnifiedBannerConfig,
+  nowMs: number,
+  labels: BannerDefaultLabels
+) {
   const firstCategory = video.categories[0]?.category?.name?.trim() || ""
   const performerNames = video.performers
     .map((p) => p.performer?.name?.trim())
@@ -213,7 +231,8 @@ function buildAutoVideoContent(video: DbBannerVideo, config: UnifiedBannerConfig
     .join(" & ")
 
   const isNew = isVideoNew(video, nowMs)
-  const prefix = config.autoKickerPrefix?.trim() || (isNew ? "NEW SCENE" : "FEATURED SCENE")
+  const prefix =
+    config.autoKickerPrefix?.trim() || (isNew ? labels.newScene : labels.featuredScene)
   const kicker = firstCategory ? `${prefix} | ${firstCategory.toUpperCase()}` : prefix
 
   const title = performerNames || video.title
@@ -227,7 +246,7 @@ function buildAutoVideoContent(video: DbBannerVideo, config: UnifiedBannerConfig
     kicker,
     title,
     description,
-    buttonText: config.autoButtonText?.trim() || "WATCH NOW",
+    buttonText: config.autoButtonText?.trim() || labels.watchNow,
     buttonUrl: `/videos/${video.slug}`,
     openInNewTab: false,
   }
@@ -243,8 +262,17 @@ export interface ResolvedBannerResult {
 
 export async function resolveBannerSection(
   rawConfig: Record<string, unknown> | null,
-  sectionType: "HERO" | "CTA_BANNER"
+  sectionType: "HERO" | "CTA_BANNER",
+  locale?: AppLocale
 ): Promise<ResolvedBannerResult> {
+  const activeLocale = locale ?? (await getRequestLocale())
+  const tHome = await getTranslations("home", activeLocale)
+  const labels: BannerDefaultLabels = {
+    newScene: tHome("newScene"),
+    featuredScene: tHome("featuredScene"),
+    watchNow: tHome("watchNow"),
+    seeMore: tHome("seeMore"),
+  }
   const config = (rawConfig || {}) as UnifiedBannerConfig
   const bgSource = getEffectiveBgSource(config, sectionType)
   const rotationMode: BannerRotationMode =
@@ -308,7 +336,34 @@ export async function resolveBannerSection(
 
   // Case 1: DB Video background (manual 1..N or automatic pool)
   if (bgSource === "dbVideo") {
-    const videos = await fetchDbVideosForBanner(config, rotationMode)
+    const videosRaw = await fetchDbVideosForBanner(config, rotationMode)
+    const categoryIds = Array.from(
+      new Set(
+        videosRaw
+          .map((v) => v.categories[0]?.category?.id)
+          .filter((id): id is string => Boolean(id))
+      )
+    )
+    const [videoCache, categoryCache] = await Promise.all([
+      getCachedTranslationsBatch(
+        "VIDEO",
+        videosRaw.map((v) => v.id),
+        activeLocale,
+        ["title", "description"]
+      ),
+      getCachedTranslationsBatch("VIDEO_CATEGORY", categoryIds, activeLocale, ["name"]),
+    ])
+    const videos: DbBannerVideo[] = videosRaw.map((v) => ({
+      ...v,
+      title: pickBatchTranslation(videoCache, v.id, "title", v.title),
+      description: pickBatchTranslation(videoCache, v.id, "description", v.description),
+      categories: v.categories.map((c) => ({
+        category: {
+          ...c.category,
+          name: pickBatchTranslation(categoryCache, c.category.id, "name", c.category.name),
+        },
+      })),
+    }))
     const nowMs = Date.now()
     const isManualSource = !config.dbVideoSource || config.dbVideoSource === "manual"
 
@@ -355,7 +410,7 @@ export async function resolveBannerSection(
             kicker =
               config.kicker?.trim() ||
               (config.dbVideoCategory
-                ? `FEATURED SCENE | ${config.dbVideoCategory.toUpperCase()}`
+                ? `${labels.featuredScene} | ${config.dbVideoCategory.toUpperCase()}`
                 : undefined)
             title = config.title?.trim() || ""
             description = config.description?.trim() || ""
@@ -363,7 +418,7 @@ export async function resolveBannerSection(
             buttonUrl = globalButtonUrl
             openInNewTab = Boolean(config.openInNewTab)
           } else {
-            const auto = buildAutoVideoContent(video, config, nowMs)
+            const auto = buildAutoVideoContent(video, config, nowMs, labels)
             kicker = auto.kicker
             title = auto.title
             description = auto.description
@@ -432,7 +487,7 @@ export async function resolveBannerSection(
     sectionType === "CTA_BANNER"
       ? config.buttonText !== undefined
         ? config.buttonText
-        : "See more"
+        : labels.seeMore
       : config.buttonText || ""
 
   const singleSlide: ResolvedBannerSlide = {

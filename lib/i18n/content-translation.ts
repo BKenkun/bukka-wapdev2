@@ -14,6 +14,10 @@ import {
   type TranslationFieldInput,
 } from "./ai-provider"
 import { getFooterSettings } from "@/lib/get-footer-settings"
+import {
+  extractHomeSectionSourceMap,
+  extractShopSectionSourceMap,
+} from "./section-fields"
 
 export interface TranslationViewerContext {
   isAdmin?: boolean
@@ -485,6 +489,22 @@ export async function loadAuthoritativeEntityFields(
         copyrightText: settings.copyright.text,
         disclaimerText: settings.disclaimer.text,
       })
+    }
+    case "HOME_SECTION": {
+      const row = await prisma.homeSection.findUnique({
+        where: { id: entityId },
+        select: { type: true, title: true, config: true, enabled: true },
+      })
+      if (!row || (!isAdmin && !row.enabled)) return null
+      return pickNonEmpty(extractHomeSectionSourceMap(row))
+    }
+    case "SHOP_SECTION": {
+      const row = await prisma.shopSection.findUnique({
+        where: { id: entityId },
+        select: { type: true, title: true, config: true, enabled: true },
+      })
+      if (!row || (!isAdmin && !row.enabled)) return null
+      return pickNonEmpty(extractShopSectionSourceMap(row))
     }
     case "FORUM_REPLY": {
       if (!isAdmin && !viewer.canAccessForum) return null

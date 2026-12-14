@@ -7,6 +7,7 @@ interface PlanCardProps {
   features: string[]
   buttonText: string
   href?: string
+  perMonthLabel?: string
 }
 
 export function PlanCard({
@@ -15,6 +16,7 @@ export function PlanCard({
   features,
   buttonText,
   href = "/my-account/subscription",
+  perMonthLabel = "/ mo",
 }: PlanCardProps) {
   return (
     <div
@@ -40,7 +42,7 @@ export function PlanCard({
             className="text-xs font-normal ml-1"
             style={{ color: "var(--text-muted)" }}
           >
-            / mo
+            {perMonthLabel}
           </span>
         </p>
       </div>

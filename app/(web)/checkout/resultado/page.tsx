@@ -6,6 +6,7 @@ import { useSession } from "next-auth/react"
 import Link from "next/link"
 import { toast } from "sonner"
 import { safeParseJson } from "@/lib/safe-json"
+import { useTranslations } from "@/components/locale-provider"
 
 interface OrderData {
   id: string
@@ -16,13 +17,15 @@ interface OrderData {
 }
 
 export default function CheckoutResultPage() {
+  const tCommon = useTranslations("common")
+
   return (
     <Suspense
       fallback={
         <main className="flex-1 flex flex-col">
           <div className="w-full max-w-[800px] mx-auto px-4 md:px-8 pt-8 pb-12">
             <div className="text-center py-12" style={{ color: "var(--text-secondary)" }}>
-              Loading...
+              {tCommon("loading")}
             </div>
           </div>
         </main>
@@ -34,6 +37,8 @@ export default function CheckoutResultPage() {
 }
 
 function CheckoutResultContent() {
+  const t = useTranslations("checkout")
+  const tCommon = useTranslations("common")
   const searchParams = useSearchParams()
   const { status: sessionStatus } = useSession()
   const orderNumber = searchParams.get("order")
@@ -104,10 +109,10 @@ function CheckoutResultContent() {
         return
       }
 
-      toast.error(data?.error || "Error retrying payment")
+      toast.error(data?.error || t("errRetryPayment"))
     } catch (error) {
       console.warn("Error retrying payment:", error)
-      toast.error("Error retrying payment")
+      toast.error(t("errRetryPayment"))
     } finally {
       setRetrying(false)
     }
@@ -118,7 +123,7 @@ function CheckoutResultContent() {
       <main className="flex-1 flex flex-col">
         <div className="w-full max-w-[800px] mx-auto px-4 md:px-8 pt-8 pb-12">
           <div className="text-center py-12" style={{ color: "var(--text-secondary)" }}>
-            Loading...
+            {tCommon("loading")}
           </div>
         </div>
       </main>
@@ -154,7 +159,7 @@ function CheckoutResultContent() {
               className="text-4xl font-bold mb-4 font-montserrat"
               style={{ color: "var(--text-primary)" }}
             >
-              Thank You for Your Purchase!
+              {t("thankYouTitle")}
             </h1>
 
             {order && (
@@ -166,19 +171,19 @@ function CheckoutResultContent() {
                 }}
               >
                 <p className="text-sm mb-2" style={{ color: "var(--cart-summary-label)" }}>
-                  Order number:
+                  {t("orderNumberLabel")}
                 </p>
                 <p className="text-xl font-bold mb-4" style={{ color: "var(--text-primary)" }}>
                   {order.orderNumber}
                 </p>
                 <p className="text-sm mb-2" style={{ color: "var(--cart-summary-label)" }}>
-                  Total:
+                  {t("totalLabel")}
                 </p>
                 <p className="text-2xl font-bold" style={{ color: "var(--brand-color)" }}>
                   {order.total.toFixed(2)} €
                 </p>
                 <p className="text-sm mt-4" style={{ color: "var(--cart-summary-label)" }}>
-                  Payment status:
+                  {t("paymentStatusLabel")}
                 </p>
                 <p
                   className="text-sm font-medium"
@@ -189,21 +194,21 @@ function CheckoutResultContent() {
                         : "var(--warning-color)",
                   }}
                 >
-                  {order.paymentStatus === "PAID" ? "Paid" : "Processing..."}
+                  {order.paymentStatus === "PAID" ? t("statusPaid") : t("statusProcessing")}
                 </p>
               </div>
             )}
 
             <p className="mb-4 max-w-md mx-auto" style={{ color: "var(--cart-summary-label)" }}>
-              We have sent a confirmation email with your order details.
+              {t("confirmationEmailShort")}
             </p>
 
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <Link href="/my-account/payment-history" className="btn-primary inline-block">
-                View My Orders
+                {t("viewMyOrders")}
               </Link>
               <Link href="/shop" className="btn-secondary inline-block">
-                Continue Shopping
+                {t("continueShopping")}
               </Link>
             </div>
           </div>
@@ -242,12 +247,11 @@ function CheckoutResultContent() {
               className="text-4xl font-bold mb-4 font-montserrat"
               style={{ color: "var(--text-primary)" }}
             >
-              Payment not completed
+              {t("paymentFailedTitle")}
             </h1>
 
             <p className="mb-8 max-w-md mx-auto" style={{ color: "var(--cart-summary-label)" }}>
-              We could not process your payment. Your order has been saved and you can
-              try the payment again.
+              {t("paymentFailedDesc")}
             </p>
 
             {order && (
@@ -259,13 +263,13 @@ function CheckoutResultContent() {
                 }}
               >
                 <p className="text-sm mb-2" style={{ color: "var(--cart-summary-label)" }}>
-                  Order:
+                  {t("orderLabel")}
                 </p>
                 <p className="text-lg font-bold mb-2" style={{ color: "var(--text-primary)" }}>
                   {order.orderNumber}
                 </p>
                 <p className="text-sm mb-2" style={{ color: "var(--cart-summary-label)" }}>
-                  Amount due:
+                  {t("amountDueLabel")}
                 </p>
                 <p className="text-xl font-bold" style={{ color: "var(--brand-color)" }}>
                   {order.total.toFixed(2)} €
@@ -280,11 +284,11 @@ function CheckoutResultContent() {
                   disabled={retrying}
                   className="btn-primary"
                 >
-                  {retrying ? "Processing..." : "Retry Payment"}
+                  {retrying ? t("processing") : t("retryPayment")}
                 </button>
               )}
               <Link href="/shop" className="btn-secondary inline-block">
-                Back to Shop
+                {t("backToShop")}
               </Link>
             </div>
           </div>
@@ -299,10 +303,10 @@ function CheckoutResultContent() {
       <div className="w-full max-w-[800px] mx-auto px-4 md:px-8 pt-8 pb-12">
         <div className="text-center py-12">
           <p style={{ color: "var(--text-secondary)" }}>
-            No order information found.
+            {t("noOrderInfo")}
           </p>
           <Link href="/shop" className="btn-primary inline-block mt-4">
-            Go to Shop
+            {t("goToShop")}
           </Link>
         </div>
       </div>

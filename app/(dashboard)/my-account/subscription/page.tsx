@@ -68,7 +68,7 @@ export default async function SuscripcionPage({
       take: 5,
     }),
     getUserHilowSubscription(session.user.id),
-    getPersonalizedUpsellOffer(session.user.id),
+    getPersonalizedUpsellOffer(session.user.id, locale),
   ])
   const highlightedPlanSlug = resolvedParams?.plan || upsellOffer?.targetPlanSlug || null
 
@@ -78,7 +78,7 @@ export default async function SuscripcionPage({
 
   const isActive = Boolean(user.subscriptionEnd && new Date(user.subscriptionEnd) > new Date())
   const currentPlan = user.SubscriptionPlan
-  const currentPlanName = currentPlan?.name || "Visitor"
+  const currentPlanName = currentPlan?.name || t("overview.visitorPlan")
   const isFreeOrNoPlan = !currentPlan || currentPlan.isFree
   const latestGateway = billingHistory[0]?.paymentGateway || (hilowSubscription ? "hilow" : null)
   const isActiveHilowSubscription = Boolean(

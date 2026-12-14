@@ -1,4 +1,8 @@
 import { prisma } from "@/lib/prisma"
+import type { AppLocale } from "@/lib/i18n/config"
+import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
+import { getCachedTranslations } from "@/lib/i18n/content-translation"
+import type { Translator } from "@/lib/i18n/translate"
 
 export interface PersonalizedUpsellOffer {
   kicker: string
@@ -28,24 +32,24 @@ interface PlanLike {
   isFree: boolean
 }
 
-function buildPlanHighlights(plan: PlanLike): string[] {
+function buildPlanHighlights(plan: PlanLike, t: Translator): string[] {
   const highlights: string[] = []
   if (plan.maxVideoQuality) {
-    highlights.push(`${plan.maxVideoQuality} Streaming`)
+    highlights.push(t("upsell.streamingHighlight", { quality: plan.maxVideoQuality }))
   }
   if (plan.canAccessExclusive) {
-    highlights.push("All Exclusive Releases")
+    highlights.push(t("upsell.exclusiveReleases"))
   } else if (plan.canAccessLimitedEdition) {
-    highlights.push("Limited Edition Access")
+    highlights.push(t("upsell.limitedEdition"))
   }
   if (plan.canDownload) {
-    highlights.push("Video Downloads")
+    highlights.push(t("upsell.videoDownloads"))
   }
   if (plan.canAccessForum) {
-    highlights.push("Community Forum")
+    highlights.push(t("upsell.communityForum"))
   }
   if (plan.shopDiscount > 0) {
-    highlights.push(`${plan.shopDiscount}% Shop Discount`)
+    highlights.push(t("upsell.shopDiscount", { percent: plan.shopDiscount }))
   }
   return highlights.slice(0, 4)
 }
@@ -56,9 +60,12 @@ function buildPlanHighlights(plan: PlanLike): string[] {
  * active subscription tier.
  */
 export async function getPersonalizedUpsellOffer(
-  userId: string
+  userId: string,
+  locale?: AppLocale
 ): Promise<PersonalizedUpsellOffer | null> {
   try {
+    const activeLocale = locale ?? (await getRequestLocale())
+    const t = await getTranslations("subscriptions", activeLocale)
     const [user, activePlans, favorites, recentHistory] = await Promise.all([
       prisma.user.findUnique({
         where: { id: userId },
@@ -292,16 +299,23 @@ export async function getPersonalizedUpsellOffer(
     // Already on highest tier -> VIP retention / exclusive catalog banner
     if (isHighestTier && currentPlan) {
       return {
-        kicker: `VIP MEMBER | ${currentPlan.name.toUpperCase()}`,
+        kicker: t("upsell.vipKicker", { plan: currentPlan.name.toUpperCase() }),
         title: topPerformer
-          ? `EXPLORE NEW ${topPerformer.name.toUpperCase()} RELEASES`
-          : `FULL ${currentPlan.name.toUpperCase()} ACCESS UNLOCKED`,
+          ? t("upsell.vipPerformerTitle", { performer: topPerformer.name.toUpperCase() })
+          : t("upsell.vipFullTitle", { plan: currentPlan.name.toUpperCase() }),
         description:
           currentPlan.shopDiscount > 0
-            ? `Enjoy unrestricted ${currentPlan.maxVideoQuality} streaming, community access, and your ${currentPlan.shopDiscount}% member discount across the store.`
-            : `You have unrestricted access to every release in ${currentPlan.maxVideoQuality}, member forums, and exclusive drops.`,
-        highlights: buildPlanHighlights(currentPlan),
-        ctaLabel: topPerformer ? `View ${topPerformer.name}` : "Explore Exclusive Videos",
+            ? t("upsell.vipDescWithDiscount", {
+                quality: currentPlan.maxVideoQuality,
+                percent: currentPlan.shopDiscount,
+              })
+            : t("upsell.vipDescNoDiscount", {
+                quality: currentPlan.maxVideoQuality,
+              }),
+        highlights: buildPlanHighlights(currentPlan, t),
+        ctaLabel: topPerformer
+          ? t("upsell.viewPerformer", { performer: topPerformer.name })
+          : t("upsell.exploreExclusiveVideos"),
         ctaHref: topPerformer ? `/performers/${topPerformer.slug}` : "/videos",
         backgroundImage: backdropImage,
         targetPlanSlug: currentPlan.slug,
@@ -315,8 +329,8 @@ export async function getPersonalizedUpsellOffer(
     if (!targetPlan) return null
 
     const monthlyPrice = Number(targetPlan.monthlyPrice)
-    const priceLabel = `${monthlyPrice.toFixed(2)} € / mo`
-    const highlights = buildPlanHighlights(targetPlan)
+    const priceLabel = `${monthlyPrice.toFixed(2)} € ${t("perMonthShort")}`
+    const highlights = buildPlanHighlights(targetPlan, t)
 
     // 1. Performer-personalized upsell
     if (topPerformer) {
@@ -329,15 +343,20 @@ export async function getPersonalizedUpsellOffer(
 
       const sceneText =
         unlockedSceneCount > 1
-          ? `all ${unlockedSceneCount} full scenes`
-          : "full-length scenes and exclusive galleries"
+          ? t("upsell.allFullScenes", { count: unlockedSceneCount })
+          : t("upsell.fullScenesAndGalleries")
 
       return {
-        kicker: `PICKED FOR YOU | ${targetPlan.name.toUpperCase()}`,
-        title: `UNLOCK MORE OF ${topPerformer.name.toUpperCase()}`,
-        description: `Based on your favorites, upgrade to ${targetPlan.name} to watch ${sceneText} featuring ${topPerformer.name} in ${targetPlan.maxVideoQuality} without limits.`,
+        kicker: t("upsell.pickedKicker", { plan: targetPlan.name.toUpperCase() }),
+        title: t("upsell.unlockPerformerTitle", { performer: topPerformer.name.toUpperCase() }),
+        description: t("upsell.performerUpgradeDesc", {
+          plan: targetPlan.name,
+          scenes: sceneText,
+          performer: topPerformer.name,
+          quality: targetPlan.maxVideoQuality,
+        }),
         highlights,
-        ctaLabel: `Upgrade to ${targetPlan.name}`,
+        ctaLabel: t("upsell.upgradeToPlan", { plan: targetPlan.name }),
         ctaHref: `/my-account/subscription?plan=${targetPlan.slug}`,
         backgroundImage: backdropImage,
         targetPlanSlug: targetPlan.slug,
@@ -348,12 +367,23 @@ export async function getPersonalizedUpsellOffer(
 
     // 2. Category-personalized upsell
     if (topCategory) {
+      const catTrans = await getCachedTranslations("VIDEO_CATEGORY", topCategory.id, activeLocale, {
+        name: topCategory.name,
+      })
+      const categoryName = catTrans.fields.name || topCategory.name
+
       return {
-        kicker: `TAILORED FOR YOU | ${targetPlan.name.toUpperCase()}`,
-        title: `UNLIMITED ${topCategory.name.toUpperCase()} IN ${targetPlan.maxVideoQuality}`,
-        description: `You keep coming back to ${topCategory.name}. Upgrade to ${targetPlan.name} for full-length scenes, faster releases, and member perks.`,
+        kicker: t("upsell.tailoredKicker", { plan: targetPlan.name.toUpperCase() }),
+        title: t("upsell.unlimitedCategoryTitle", {
+          category: categoryName.toUpperCase(),
+          quality: targetPlan.maxVideoQuality,
+        }),
+        description: t("upsell.categoryUpgradeDesc", {
+          category: categoryName,
+          plan: targetPlan.name,
+        }),
         highlights,
-        ctaLabel: `Upgrade to ${targetPlan.name}`,
+        ctaLabel: t("upsell.upgradeToPlan", { plan: targetPlan.name }),
         ctaHref: `/my-account/subscription?plan=${targetPlan.slug}`,
         backgroundImage: backdropImage,
         targetPlanSlug: targetPlan.slug,
@@ -364,13 +394,13 @@ export async function getPersonalizedUpsellOffer(
 
     // 3. Clean automated catalog upsell for new accounts with no history yet
     return {
-      kicker: `RECOMMENDED UPGRADE | ${targetPlan.name.toUpperCase()}`,
-      title: `EXPERIENCE FULL ACCESS WITH ${targetPlan.name.toUpperCase()}`,
+      kicker: t("upsell.recommendedKicker", { plan: targetPlan.name.toUpperCase() }),
+      title: t("upsell.fullAccessTitle", { plan: targetPlan.name.toUpperCase() }),
       description:
         targetPlan.description ||
-        `Unlock unlimited streaming in ${targetPlan.maxVideoQuality}, complete performer galleries, and exclusive member privileges.`,
+        t("upsell.catalogUpgradeDesc", { quality: targetPlan.maxVideoQuality }),
       highlights,
-      ctaLabel: `Join ${targetPlan.name}`,
+      ctaLabel: t("upsell.joinPlan", { plan: targetPlan.name }),
       ctaHref: `/my-account/subscription?plan=${targetPlan.slug}`,
       backgroundImage: backdropImage,
       targetPlanSlug: targetPlan.slug,

@@ -12,6 +12,7 @@ import {
   markSessionExpiredNotice,
   writeStoredLastActivity,
 } from "@/lib/session-timeout"
+import { useTranslations } from "@/components/locale-provider"
 
 interface LoginFormProps extends React.ComponentProps<"form"> {
   showRegisterLink?: boolean
@@ -34,14 +35,18 @@ export function LoginForm({
   showRegisterLink = true,
   showForgotPassword = true,
   callbackUrl,
-  heading = "Sign in to your account",
-  subtitle = "Enter your email and password to continue",
+  heading,
+  subtitle,
   ...props
 }: LoginFormProps) {
   const router = useRouter()
+  const t = useTranslations("auth")
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
+
+  const resolvedHeading = heading ?? t("signInHeading")
+  const resolvedSubtitle = subtitle ?? t("signInSubtitle")
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -61,11 +66,9 @@ export function LoginForm({
 
       if (result?.error) {
         if (result.error === "MissingCSRF" || result.error === "Configuration") {
-          setError(
-            "Cookies are blocked in this embedded preview. Enable third-party cookies or open the app in a new tab to log in."
-          )
+          setError(t("errEmbeddedCookies"))
         } else {
-          setError("Incorrect email or password")
+          setError(t("errInvalidCredentials"))
         }
         setIsLoading(false)
         return
@@ -74,9 +77,7 @@ export function LoginForm({
       const session = await getSession()
 
       if (!session?.user) {
-        setError(
-          "Login succeeded, but your browser blocked saving the session cookie in this embedded frame. Open the app in a new tab to access admin."
-        )
+        setError(t("errSessionCookieBlocked"))
         setIsLoading(false)
         return
       }
@@ -92,7 +93,7 @@ export function LoginForm({
       }
       router.refresh()
     } catch {
-      setError("Error logging in")
+      setError(t("errLoginFailed"))
       setIsLoading(false)
     }
   }
@@ -108,13 +109,13 @@ export function LoginForm({
           className="text-2xl sm:text-[26px] font-bold tracking-tight text-balance"
           style={{ color: "var(--text-primary)", fontFamily: "var(--global-font)" }}
         >
-          {heading}
+          {resolvedHeading}
         </h1>
         <p
           className="text-sm leading-relaxed"
           style={{ color: "var(--text-muted)" }}
         >
-          {subtitle}
+          {resolvedSubtitle}
         </p>
       </div>
 
@@ -140,14 +141,14 @@ export function LoginForm({
             className="text-xs font-semibold tracking-wide"
             style={{ color: "var(--text-primary)" }}
           >
-            Email
+            {t("email")}
           </Label>
           <Input
             id="email"
             name="email"
             type="email"
             autoComplete="email"
-            placeholder="you@email.com"
+            placeholder={t("emailPlaceholder")}
             required
             disabled={isLoading}
             className="h-11 rounded-none px-3.5 text-sm shadow-none transition-colors focus-visible:ring-1 focus-visible:ring-[var(--brand-color)]"
@@ -166,7 +167,7 @@ export function LoginForm({
               className="text-xs font-semibold tracking-wide"
               style={{ color: "var(--text-primary)" }}
             >
-              Password
+              {t("password")}
             </Label>
             {showForgotPassword && (
               <a
@@ -174,7 +175,7 @@ export function LoginForm({
                 className="text-xs underline-offset-4 hover:underline transition-colors"
                 style={{ color: "var(--text-muted)" }}
               >
-                Forgot your password?
+                {t("forgotPassword")}
               </a>
             )}
           </div>
@@ -197,7 +198,7 @@ export function LoginForm({
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-label={showPassword ? t("hidePassword") : t("showPassword")}
               disabled={isLoading}
               className="absolute inset-y-0 right-0 flex w-11 items-center justify-center transition-opacity hover:opacity-80 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--brand-color)]"
               style={{ color: "var(--text-muted)" }}
@@ -221,10 +222,10 @@ export function LoginForm({
           {isLoading ? (
             <>
               <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-              <span>Signing in...</span>
+              <span>{t("signingIn")}</span>
             </>
           ) : (
-            <span>Sign In</span>
+            <span>{t("signInCta")}</span>
           )}
         </button>
 
@@ -233,13 +234,13 @@ export function LoginForm({
             className="text-center text-sm"
             style={{ color: "var(--text-muted)" }}
           >
-            Don&apos;t have an account?{" "}
+            {t("noAccountPrompt")}{" "}
             <a
               href="/?register=true"
               className="font-semibold underline underline-offset-4 transition-opacity hover:opacity-80"
               style={{ color: "var(--link-color, var(--brand-color))" }}
             >
-              Sign Up
+              {t("signUp")}
             </a>
           </p>
         )}

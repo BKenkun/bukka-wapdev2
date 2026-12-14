@@ -1,3 +1,5 @@
+import { HOME_SECTION_FIELD_SPECS, SHOP_SECTION_FIELD_SPECS } from "./section-fields"
+
 /**
  * Shared types and strict allowlist of translatable database entities and fields.
  * Used across server-side translation services, API endpoints, and client widgets.
@@ -14,12 +16,14 @@ export const TRANSLATABLE_ENTITY_TYPES = [
   "SHOP_CATEGORY",
   "BLOG_CATEGORY",
   "FORUM_CATEGORY",
-  // Navigation & Footer configuration (source language is English by default)
+  // Navigation, Footer & Dynamic Sections (source language is English by default)
   "MENU",
   "MENU_ITEM",
   "MEGAMENU",
   "MEGAMENU_LINK",
   "FOOTER_SETTINGS",
+  "HOME_SECTION",
+  "SHOP_SECTION",
   // User-Generated Content (can be authored in any language)
   "COMMENT",
   "PHOTO_COMMENT",
@@ -100,6 +104,8 @@ export const ENTITY_FIELD_SPECS: Record<
     copyrightText: { format: "plain", maxLength: 500 },
     disclaimerText: { format: "html", maxLength: 8000 },
   },
+  HOME_SECTION: HOME_SECTION_FIELD_SPECS,
+  SHOP_SECTION: SHOP_SECTION_FIELD_SPECS,
   COMMENT: {
     content: { format: "plain", maxLength: 4000 },
   },
@@ -128,6 +134,8 @@ const NAVIGATION_ENTITY_SET = new Set<TranslatableEntityType>([
   "MEGAMENU",
   "MEGAMENU_LINK",
   "FOOTER_SETTINGS",
+  "HOME_SECTION",
+  "SHOP_SECTION",
 ])
 
 export function isTranslatableEntityType(value: unknown): value is TranslatableEntityType {

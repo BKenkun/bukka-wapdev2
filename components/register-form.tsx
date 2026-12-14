@@ -13,12 +13,20 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { getRecaptchaToken } from "@/lib/recaptcha-client"
+import { useTranslations } from "@/components/locale-provider"
+
+const inputThemeStyle: React.CSSProperties = {
+  backgroundColor: "var(--form-input-bg)",
+  borderColor: "var(--form-input-border)",
+  color: "var(--form-input-text)",
+}
 
 export function RegisterForm({
   className,
   ...props
 }: React.ComponentProps<"form">) {
   const router = useRouter()
+  const t = useTranslations("auth")
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
 
@@ -34,13 +42,13 @@ export function RegisterForm({
     const confirmPassword = formData.get("confirmPassword") as string
 
     if (password !== confirmPassword) {
-      setError("Passwords do not match")
+      setError(t("errPasswordsMismatch"))
       setIsLoading(false)
       return
     }
 
     if (password.length < 6) {
-      setError("Password must be at least 6 characters")
+      setError(t("errPasswordTooShort"))
       setIsLoading(false)
       return
     }
@@ -59,14 +67,14 @@ export function RegisterForm({
       const data = await response.json()
 
       if (!response.ok) {
-        setError(data.error || "Error creating account")
+        setError(data.error || t("errCreateFailed"))
         setIsLoading(false)
         return
       }
 
       router.push("/?registered=true")
     } catch {
-      setError("Error creating account")
+      setError(t("errCreateFailed"))
       setIsLoading(false)
     }
   }
@@ -79,9 +87,17 @@ export function RegisterForm({
     >
       <FieldGroup>
         <div className="flex flex-col items-center gap-1 text-center">
-          <h1 className="text-2xl font-bold">Create your account</h1>
-          <p className="text-muted-foreground text-sm text-balance">
-            Enter your details to sign up
+          <h1
+            className="text-2xl font-bold"
+            style={{ color: "var(--text-primary)" }}
+          >
+            {t("createAccountHeading")}
+          </h1>
+          <p
+            className="text-sm text-balance"
+            style={{ color: "var(--text-muted)" }}
+          >
+            {t("createAccountSubtitle")}
           </p>
         </div>
 
@@ -90,65 +106,72 @@ export function RegisterForm({
         )}
 
         <Field>
-          <FieldLabel htmlFor="name">Name</FieldLabel>
+          <FieldLabel htmlFor="name">{t("name")}</FieldLabel>
           <Input
             id="name"
             name="name"
             type="text"
-            placeholder="Your name"
+            placeholder={t("namePlaceholder")}
             required
             disabled={isLoading}
-            className="text-white placeholder:text-white/70"
+            style={inputThemeStyle}
           />
         </Field>
 
         <Field>
-          <FieldLabel htmlFor="email">Email</FieldLabel>
+          <FieldLabel htmlFor="email">{t("email")}</FieldLabel>
           <Input
             id="email"
             name="email"
             type="email"
-            placeholder="you@email.com"
+            placeholder={t("emailPlaceholder")}
             required
             disabled={isLoading}
-            className="text-white placeholder:text-white/70"
+            style={inputThemeStyle}
           />
         </Field>
 
         <Field>
-          <FieldLabel htmlFor="password">Password</FieldLabel>
+          <FieldLabel htmlFor="password">{t("password")}</FieldLabel>
           <Input
             id="password"
             name="password"
             type="password"
-            placeholder="Minimum 6 characters"
+            placeholder={t("passwordMinPlaceholder")}
             required
             disabled={isLoading}
-            className="text-white placeholder:text-white/70"
+            style={inputThemeStyle}
           />
         </Field>
 
         <Field>
-          <FieldLabel htmlFor="confirmPassword">Confirm password</FieldLabel>
+          <FieldLabel htmlFor="confirmPassword">{t("confirmPassword")}</FieldLabel>
           <Input
             id="confirmPassword"
             name="confirmPassword"
             type="password"
-            placeholder="Repeat your password"
+            placeholder={t("confirmPasswordPlaceholder")}
             required
             disabled={isLoading}
-            className="text-white placeholder:text-white/70"
+            style={inputThemeStyle}
           />
         </Field>
 
         <Field>
           <Button type="submit" disabled={isLoading}>
-            {isLoading ? "Creating account..." : "Create Account"}
+            {isLoading ? t("creatingAccount") : t("createAccount")}
           </Button>
-          <FieldDescription className="text-center">
-            Already have an account?{" "}
-            <a href="/?login=true" className="underline underline-offset-4 text-white hover:text-white">
-              Log In
+          <FieldDescription
+            className="text-center"
+            style={{ color: "var(--text-muted)" }}
+          >
+            {t("alreadyHaveAccount")}{" "}
+            <a
+              href="/?login=true"
+              className="underline underline-offset-4 transition-opacity hover:opacity-80"
+              style={{ color: "var(--link-color, var(--brand-color))" }}
+            >
+              {t("logIn")}
             </a>
           </FieldDescription>
         </Field>

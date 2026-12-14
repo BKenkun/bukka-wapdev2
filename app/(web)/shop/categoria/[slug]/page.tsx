@@ -11,6 +11,13 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb"
+import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
+import { formatLocaleNumber } from "@/lib/i18n/format"
+import {
+  getCachedTranslations,
+  getCachedTranslationsBatch,
+  pickBatchTranslation,
+} from "@/lib/i18n/content-translation"
 
 interface PageProps {
   params: Promise<{ slug: string }>
@@ -19,16 +26,25 @@ interface PageProps {
 
 export async function generateMetadata({ params }: PageProps) {
   const { slug } = await params
-  const category = await prisma.shopCategory.findUnique({
-    where: { slug },
-    select: { name: true },
-  })
+  const [category, locale] = await Promise.all([
+    prisma.shopCategory.findUnique({
+      where: { slug },
+      select: { id: true, name: true },
+    }),
+    getRequestLocale(),
+  ])
+  const t = await getTranslations("shop", locale)
 
-  if (!category) return { title: "Category not found" }
+  if (!category) return { title: t("categoryNotFound") }
+
+  const cached = await getCachedTranslations("SHOP_CATEGORY", category.id, locale, {
+    name: category.name,
+  })
+  const name = cached.fields.name || category.name
 
   return {
-    title: category.name,
-    description: `${category.name} products in our shop`,
+    title: name,
+    description: t("categoryMetaDesc", { category: name }),
   }
 }
 
@@ -68,8 +84,8 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
       orderBy = { createdAt: "desc" }
   }
 
-  // Fetch products and all categories
-  const [productsRaw, totalCount, allCategories] = await Promise.all([
+  // Fetch products, all categories, and locale
+  const [productsRaw, totalCount, allCategoriesRaw, locale] = await Promise.all([
     prisma.product.findMany({
       where: {
         status: "ACTIVE",
@@ -107,7 +123,25 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
       orderBy: { order: "asc" },
       select: { id: true, slug: true, name: true, imageUrl: true },
     }),
+    getRequestLocale(),
   ])
+
+  const [t, tCommon, categoryTrans, productCache, allCatCache] = await Promise.all([
+    getTranslations("shop", locale),
+    getTranslations("common", locale),
+    getCachedTranslations("SHOP_CATEGORY", category.id, locale, {
+      name: category.name,
+      description: category.description,
+    }),
+    getCachedTranslationsBatch("PRODUCT", productsRaw.map((p) => p.id), locale, ["name"]),
+    getCachedTranslationsBatch("SHOP_CATEGORY", allCategoriesRaw.map((c) => c.id), locale, ["name"]),
+  ])
+
+  const localizedCategory = {
+    ...category,
+    name: categoryTrans.fields.name || category.name,
+    description: categoryTrans.fields.description || category.description,
+  }
 
   // Transform products
   const products = productsRaw.map((p) => {
@@ -117,12 +151,18 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
 
     return {
       ...p,
+      name: pickBatchTranslation(productCache, p.id, "name", p.name),
       stock: effectiveStock,
     }
   })
 
   const totalPages = Math.ceil(totalCount / pageSize)
-  const otherCategories = allCategories.filter(c => c.slug !== slug && c.imageUrl)
+  const otherCategories = allCategoriesRaw
+    .filter((c) => c.slug !== slug && c.imageUrl)
+    .map((c) => ({
+      ...c,
+      name: pickBatchTranslation(allCatCache, c.id, "name", c.name),
+    }))
 
   const buildUrl = (newPage: number) => {
     const urlParams = new URLSearchParams()
@@ -141,11 +181,11 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
   return (
     <main className="flex-1 flex flex-col">
       {/* Category Header */}
-      {category.imageUrl ? (
+      {localizedCategory.imageUrl ? (
         <div className="relative w-full aspect-[21/9] overflow-hidden">
           <Image
-            src={category.imageUrl}
-            alt={category.name}
+            src={localizedCategory.imageUrl}
+            alt={localizedCategory.name}
             fill
             className="object-cover"
             sizes="100vw"
@@ -158,11 +198,11 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
                 className="font-bold text-3xl md:text-5xl text-white mb-2"
                 style={{ fontFamily: "var(--global-font)" }}
               >
-                {category.name}
+                {localizedCategory.name}
               </h1>
-              {category.description && (
+              {localizedCategory.description && (
                 <p className="text-base md:text-lg text-gray-300 max-w-2xl">
-                  {category.description}
+                  {localizedCategory.description}
                 </p>
               )}
             </div>
@@ -178,14 +218,14 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
               className="text-4xl md:text-5xl font-bold mb-4"
               style={{ color: "var(--text-primary, #000)", fontFamily: "var(--global-font)" }}
             >
-              {category.name}
+              {localizedCategory.name}
             </h1>
-            {category.description && (
+            {localizedCategory.description && (
               <p
                 className="text-lg max-w-2xl mx-auto"
                 style={{ color: "var(--text-muted, #6b7280)" }}
               >
-                {category.description}
+                {localizedCategory.description}
               </p>
             )}
           </div>
@@ -198,12 +238,12 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
           <BreadcrumbList>
             <BreadcrumbItem>
               <BreadcrumbLink asChild>
-                <Link href="/shop" style={{ color: "var(--text-muted)" }}>Shop</Link>
+                <Link href="/shop" style={{ color: "var(--text-muted)" }}>{t("breadcrumbShop")}</Link>
               </BreadcrumbLink>
             </BreadcrumbItem>
             <BreadcrumbSeparator style={{ color: "var(--text-muted)" }} />
             <BreadcrumbItem>
-              <BreadcrumbPage style={{ color: "var(--text-primary)" }}>{category.name}</BreadcrumbPage>
+              <BreadcrumbPage style={{ color: "var(--text-primary)" }}>{localizedCategory.name}</BreadcrumbPage>
             </BreadcrumbItem>
           </BreadcrumbList>
         </Breadcrumb>
@@ -219,17 +259,19 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
                 className="text-sm font-medium"
                 style={{ color: "var(--text-primary, #000)" }}
               >
-                {totalCount} {totalCount === 1 ? "product" : "products"}
+                {t(totalCount === 1 ? "productSingular" : "productPlural", {
+                  count: formatLocaleNumber(totalCount, locale),
+                })}
               </p>
             </div>
 
             {/* Sort pills */}
             <div className="flex gap-2 flex-wrap">
               {[
-                { value: "newest", label: "Newest" },
-                { value: "popular", label: "Popular" },
-                { value: "price_asc", label: "Price ↑" },
-                { value: "price_desc", label: "Price ↓" },
+                { value: "newest", label: tCommon("newest") },
+                { value: "popular", label: tCommon("popular") },
+                { value: "price_asc", label: tCommon("priceUp") },
+                { value: "price_desc", label: tCommon("priceDown") },
               ].map((option) => (
                 <Link
                   key={option.value}
@@ -277,14 +319,14 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
                 className="text-lg mb-4"
                 style={{ color: "var(--text-muted, #6b7280)" }}
               >
-                No products in this category
+                {t("noCategoryProducts")}
               </p>
               <Link
                 href="/shop"
                 className="inline-flex items-center px-6 py-3 font-bold text-white transition-opacity hover:opacity-90"
                 style={{ backgroundColor: "var(--brand-color, #E03E54)" }}
               >
-                View All Products
+                {t("viewAllProducts")}
               </Link>
             </div>
           )}
@@ -301,7 +343,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
                     color: "var(--text-primary, #000)",
                   }}
                 >
-                  Previous
+                  {tCommon("previous")}
                 </Link>
               )}
 
@@ -345,7 +387,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
                     color: "var(--text-primary, #000)",
                   }}
                 >
-                  Next
+                  {tCommon("next")}
                 </Link>
               )}
             </div>
@@ -361,7 +403,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
               className="text-2xl md:text-3xl font-bold mb-8 text-center"
               style={{ color: "var(--text-primary, #000)" }}
             >
-              Other Categories
+              {t("otherCategories")}
             </h2>
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
               {otherCategories.map((cat) => (

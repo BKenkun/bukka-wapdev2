@@ -16,6 +16,8 @@ interface AdminLoginGalleryProps {
   showCaption?: boolean
   sizes?: string
   priority?: boolean
+  autoRotateMs?: number
+  galleryLabel?: string
 }
 
 export function AdminLoginGallery({
@@ -24,17 +26,46 @@ export function AdminLoginGallery({
   showCaption = true,
   sizes = "(min-width: 1024px) 58vw, 100vw",
   priority = true,
+  autoRotateMs = 0,
+  galleryLabel = "Performer Gallery",
 }: AdminLoginGalleryProps) {
   const [activeIndex, setActiveIndex] = React.useState(0)
+  const [failedIndices, setFailedIndices] = React.useState<Set<number>>(() => new Set())
 
-  const current = candidates[activeIndex] ?? null
+  const validIndices = React.useMemo(() => {
+    const indices: number[] = []
+    for (let i = 0; i < candidates.length; i++) {
+      if (!failedIndices.has(i)) indices.push(i)
+    }
+    return indices
+  }, [candidates.length, failedIndices])
+
+  React.useEffect(() => {
+    if (!autoRotateMs || autoRotateMs <= 0 || validIndices.length <= 1) return
+    const timer = window.setInterval(() => {
+      setActiveIndex((prev) => {
+        const pos = validIndices.indexOf(prev)
+        if (pos === -1) return validIndices[0] ?? 0
+        return validIndices[(pos + 1) % validIndices.length]
+      })
+    }, autoRotateMs)
+    return () => window.clearInterval(timer)
+  }, [autoRotateMs, validIndices])
+
+  const current =
+    validIndices.length > 0
+      ? candidates[validIndices.includes(activeIndex) ? activeIndex : validIndices[0]]
+      : null
+
+  const currentIdx = current ? candidates.indexOf(current) : -1
 
   const handleImageError = () => {
-    if (activeIndex < candidates.length - 1) {
-      setActiveIndex((prev) => prev + 1)
-    } else {
-      setActiveIndex(candidates.length)
-    }
+    if (currentIdx === -1) return
+    setFailedIndices((prev) => {
+      const next = new Set(prev)
+      next.add(currentIdx)
+      return next
+    })
   }
 
   return (
@@ -57,7 +88,7 @@ export function AdminLoginGallery({
             sizes={sizes}
             referrerPolicy="no-referrer"
             onError={handleImageError}
-            className="object-cover object-[50%_22%]"
+            className="object-cover object-[50%_22%] transition-opacity duration-700"
           />
 
           {/* Measured scrim for photographic depth & caption legibility */}
@@ -81,9 +112,27 @@ export function AdminLoginGallery({
                   <span aria-hidden="true" className="text-white/50">
                     ·
                   </span>
-                  <span className="text-white/75">Performer Gallery</span>
+                  <span className="text-white/75">{galleryLabel}</span>
                 </div>
               </div>
+              {validIndices.length > 1 && autoRotateMs > 0 && (
+                <div className="hidden sm:flex items-center gap-1.5">
+                  {validIndices.map((idx) => (
+                    <span
+                      key={idx}
+                      aria-hidden="true"
+                      className="h-1 transition-all duration-300"
+                      style={{
+                        width: idx === currentIdx ? "18px" : "6px",
+                        backgroundColor:
+                          idx === currentIdx
+                            ? "var(--brand-color, #FA4860)"
+                            : "rgba(255,255,255,0.35)",
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </>

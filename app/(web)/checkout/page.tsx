@@ -10,6 +10,7 @@ import { ShippingCalculator, FreeShippingProgress } from "@/components/checkout/
 import { Checkbox } from "@/components/ui/checkbox"
 import { ReferralCodeInput, type AppliedReferral } from "@/components/referral-code-input"
 import { safeParseJson } from "@/lib/safe-json"
+import { useTranslations } from "@/components/locale-provider"
 
 interface CartItem {
   id: string
@@ -67,6 +68,8 @@ interface ShippingAddress {
 }
 
 export default function CheckoutPage() {
+  const t = useTranslations("checkout")
+  const tCommon = useTranslations("common")
   const { data: session, status } = useSession()
   const router = useRouter()
   const [cart, setCart] = useState<CartData | null>(null)
@@ -129,14 +132,14 @@ export default function CheckoutPage() {
           }
         }
       } catch {
-        toast.error("Error loading cart")
+        toast.error(t("errLoadCart"))
       } finally {
         setLoading(false)
       }
     }
 
     fetchCart()
-  }, [status, session, router])
+  }, [status, session, router, t])
 
   const handleShippingSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -149,12 +152,12 @@ export default function CheckoutPage() {
       !shippingAddress.city ||
       !shippingAddress.postalCode
     ) {
-      toast.error("Please fill in all required fields")
+      toast.error(t("errRequiredFields"))
       return
     }
     // Validate shipping rate selection
     if (!selectedShippingRate) {
-      toast.error("Please select a shipping method")
+      toast.error(t("errSelectShipping"))
       return
     }
     setStep("payment")
@@ -197,10 +200,10 @@ export default function CheckoutPage() {
         })
         if (data.message) toast.success(data.message)
       } else {
-        setPromoCodeError(data?.error || "Invalid code")
+        setPromoCodeError(data?.error || t("errInvalidCode"))
       }
     } catch {
-      setPromoCodeError("Error validating code")
+      setPromoCodeError(t("errValidateCode"))
     } finally {
       setPromoCodeLoading(false)
     }
@@ -249,13 +252,13 @@ export default function CheckoutPage() {
       }>(res)
 
       if (!res.ok || !data?.order?.id) {
-        toast.error(data?.error || "Error processing your order. Please try again.")
+        toast.error(data?.error || t("errOrderFailed"))
         return
       }
 
       // Step 2: For card payments, redirect to the active payment gateway (EasierPay or Hilow)
       if (paymentMethod === "card") {
-        toast.info("Redirecting to payment gateway...")
+        toast.info(t("infoRedirecting"))
 
         const payRes = await fetch("/api/payments/initiate", {
           method: "POST",
@@ -275,10 +278,7 @@ export default function CheckoutPage() {
         }
 
         // If payment gateway initiation fails, show error while preserving the order
-        toast.error(
-          payData?.error ||
-            "Error connecting to the payment gateway. You can retry from your order history."
-        )
+        toast.error(payData?.error || t("errGatewayConnect"))
         router.push(`/checkout/resultado?order=${encodeURIComponent(data.order.orderNumber)}&status=failed`)
         return
       }
@@ -289,10 +289,10 @@ export default function CheckoutPage() {
         total: data.order.total,
       })
       setStep("confirmation")
-      toast.success("Order placed successfully!")
+      toast.success(t("toastOrderSuccess"))
     } catch (error) {
       console.warn("Checkout order submission failed:", error)
-      toast.error("Error processing your order")
+      toast.error(t("errOrderGeneric"))
     } finally {
       setSubmitting(false)
     }
@@ -302,7 +302,7 @@ export default function CheckoutPage() {
     return (
       <main className="flex-1 flex flex-col">
         <div className="w-full max-w-[1920px] mx-auto px-4 md:px-8 pt-8 pb-12">
-          <div className="text-center py-12">Loading...</div>
+          <div className="text-center py-12">{tCommon("loading")}</div>
         </div>
       </main>
     )
@@ -331,20 +331,20 @@ export default function CheckoutPage() {
             </div>
 
             <h1 className="text-4xl font-bold mb-4 font-montserrat" style={{ color: "var(--text-primary)" }}>
-              Thank You for Your Purchase!
+              {t("thankYouTitle")}
             </h1>
 
             {confirmedOrder && (
               <div className="p-6 mb-8 text-left max-w-md mx-auto" style={{ backgroundColor: "var(--surface-bg)", border: "1px solid var(--border-color)" }}>
-                <p className="text-sm mb-2" style={{ color: "var(--cart-summary-label)" }}>Order number:</p>
+                <p className="text-sm mb-2" style={{ color: "var(--cart-summary-label)" }}>{t("orderNumberLabel")}</p>
                 <p className="text-xl font-bold mb-4" style={{ color: "var(--text-primary)" }}>{confirmedOrder.orderNumber}</p>
-                <p className="text-sm mb-2" style={{ color: "var(--cart-summary-label)" }}>Total:</p>
+                <p className="text-sm mb-2" style={{ color: "var(--cart-summary-label)" }}>{t("totalLabel")}</p>
                 <p className="text-2xl font-bold" style={{ color: "var(--brand-color)" }}>{confirmedOrder.total.toFixed(2)} €</p>
               </div>
             )}
 
             <p className="mb-4 max-w-md mx-auto" style={{ color: "var(--cart-summary-label)" }}>
-              We have sent a confirmation email with your order details to your email address.
+              {t("confirmationEmailSent")}
             </p>
 
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
@@ -352,13 +352,13 @@ export default function CheckoutPage() {
                 href="/my-account/payment-history"
                 className="btn-primary inline-block"
               >
-                View My Orders
+                {t("viewMyOrders")}
               </Link>
               <Link
                 href="/shop"
                 className="btn-secondary inline-block"
               >
-                Continue Shopping
+                {t("continueShopping")}
               </Link>
             </div>
           </div>
@@ -372,7 +372,7 @@ export default function CheckoutPage() {
       <div className="w-full max-w-[1920px] mx-auto px-4 md:px-8 pt-8 pb-12">
         {/* Header */}
         <h1 className="font-montserrat font-bold text-[30px] leading-[36px] mb-8" style={{ color: "var(--text-secondary)" }}>
-          Checkout
+          {t("title")}
         </h1>
 
         {/* Progress Steps */}
@@ -387,7 +387,7 @@ export default function CheckoutPage() {
             >
               1
             </div>
-            <span className="font-medium">Shipping</span>
+            <span className="font-medium">{t("stepShipping")}</span>
           </div>
           <div className="flex-1 h-px" style={{ backgroundColor: "var(--border-color)" }} />
           <div
@@ -400,7 +400,7 @@ export default function CheckoutPage() {
             >
               2
             </div>
-            <span className="font-medium">Payment</span>
+            <span className="font-medium">{t("stepPayment")}</span>
           </div>
         </div>
 
@@ -409,11 +409,11 @@ export default function CheckoutPage() {
           <div className="lg:col-span-2">
             {step === "shipping" && (
               <form onSubmit={handleShippingSubmit} className="p-6" style={{ backgroundColor: "var(--surface-bg)", border: "1px solid var(--border-color)" }}>
-                <h2 className="text-xl font-bold mb-6" style={{ color: "var(--text-primary)" }}>Shipping Address</h2>
+                <h2 className="text-xl font-bold mb-6" style={{ color: "var(--text-primary)" }}>{t("shippingAddressTitle")}</h2>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm mb-2" style={{ color: "var(--form-label-color)" }}>First Name *</label>
+                    <label className="block text-sm mb-2" style={{ color: "var(--form-label-color)" }}>{t("firstName")}</label>
                     <input
                       type="text"
                       value={shippingAddress.firstName}
@@ -428,7 +428,7 @@ export default function CheckoutPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-sm mb-2" style={{ color: "var(--form-label-color)" }}>Last Name *</label>
+                    <label className="block text-sm mb-2" style={{ color: "var(--form-label-color)" }}>{t("lastName")}</label>
                     <input
                       type="text"
                       value={shippingAddress.lastName}
@@ -446,7 +446,7 @@ export default function CheckoutPage() {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
                   <div>
-                    <label className="block text-sm mb-2" style={{ color: "var(--form-label-color)" }}>Email *</label>
+                    <label className="block text-sm mb-2" style={{ color: "var(--form-label-color)" }}>{t("email")}</label>
                     <input
                       type="email"
                       value={shippingAddress.email}
@@ -461,7 +461,7 @@ export default function CheckoutPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-sm mb-2" style={{ color: "var(--form-label-color)" }}>Phone</label>
+                    <label className="block text-sm mb-2" style={{ color: "var(--form-label-color)" }}>{t("phone")}</label>
                     <input
                       type="tel"
                       value={shippingAddress.phone}
@@ -477,7 +477,7 @@ export default function CheckoutPage() {
                 </div>
 
                 <div className="mt-4">
-                  <label className="block text-sm mb-2" style={{ color: "var(--form-label-color)" }}>Address *</label>
+                  <label className="block text-sm mb-2" style={{ color: "var(--form-label-color)" }}>{t("address")}</label>
                   <input
                     type="text"
                     value={shippingAddress.address}
@@ -488,14 +488,14 @@ export default function CheckoutPage() {
                     style={{ backgroundColor: "var(--form-input-bg)", border: "1px solid var(--form-input-border)", color: "var(--form-input-text)" }}
                     onFocus={(e) => e.currentTarget.style.borderColor = "var(--form-input-focus-border)"}
                     onBlur={(e) => e.currentTarget.style.borderColor = "var(--form-input-border)"}
-                    placeholder="Street, number, apartment..."
+                    placeholder={t("addressPlaceholder")}
                     required
                   />
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
                   <div>
-                    <label className="block text-sm mb-2" style={{ color: "var(--form-label-color)" }}>City *</label>
+                    <label className="block text-sm mb-2" style={{ color: "var(--form-label-color)" }}>{t("city")}</label>
                     <input
                       type="text"
                       value={shippingAddress.city}
@@ -510,14 +510,14 @@ export default function CheckoutPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-sm mb-2" style={{ color: "var(--form-label-color)" }}>Postal Code *</label>
+                    <label className="block text-sm mb-2" style={{ color: "var(--form-label-color)" }}>{t("postalCode")}</label>
                     <input
                       type="text"
                       value={shippingAddress.postalCode}
                       onChange={(e) =>
                         setShippingAddress({ ...shippingAddress, postalCode: e.target.value })
                       }
-                      placeholder="Postal Code"
+                      placeholder={t("postalCodePlaceholder")}
                       className="w-full px-4 py-3 focus:outline-none"
                       style={{ backgroundColor: "var(--form-input-bg)", border: "1px solid var(--form-input-border)", color: "var(--form-input-text)" }}
                       onFocus={(e) => e.currentTarget.style.borderColor = "var(--form-input-focus-border)"}
@@ -526,7 +526,7 @@ export default function CheckoutPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-sm mb-2" style={{ color: "var(--form-label-color)" }}>Country</label>
+                    <label className="block text-sm mb-2" style={{ color: "var(--form-label-color)" }}>{t("country")}</label>
                     <select
                       value={shippingAddress.country}
                       onChange={(e) =>
@@ -537,19 +537,19 @@ export default function CheckoutPage() {
                       onFocus={(e) => e.currentTarget.style.borderColor = "var(--form-input-focus-border)"}
                       onBlur={(e) => e.currentTarget.style.borderColor = "var(--form-input-border)"}
                     >
-                      <option value="ES">Spain</option>
-                      <option value="PT">Portugal</option>
-                      <option value="FR">France</option>
-                      <option value="DE">Germany</option>
-                      <option value="IT">Italy</option>
-                      <option value="UK">United Kingdom</option>
+                      <option value="ES">{t("countryES")}</option>
+                      <option value="PT">{t("countryPT")}</option>
+                      <option value="FR">{t("countryFR")}</option>
+                      <option value="DE">{t("countryDE")}</option>
+                      <option value="IT">{t("countryIT")}</option>
+                      <option value="UK">{t("countryUK")}</option>
                     </select>
                   </div>
                 </div>
 
                 {/* Shipping Calculator */}
                 <div className="mt-6 pt-6" style={{ borderTop: "1px solid var(--border-color)" }}>
-                  <h3 className="text-lg font-bold mb-4" style={{ color: "var(--text-primary)" }}>Shipping Options</h3>
+                  <h3 className="text-lg font-bold mb-4" style={{ color: "var(--text-primary)" }}>{t("shippingOptionsTitle")}</h3>
                   <ShippingCalculator
                     postalCode={shippingAddress.postalCode}
                     country={shippingAddress.country}
@@ -567,20 +567,20 @@ export default function CheckoutPage() {
                   disabled={!selectedShippingRate}
                   className="btn-primary mt-6 w-full"
                 >
-                  Continue to Payment
+                  {t("continueToPayment")}
                 </button>
               </form>
             )}
 
             {step === "payment" && (
               <div className="p-6" style={{ backgroundColor: "var(--surface-bg)", border: "1px solid var(--border-color)" }}>
-                <h2 className="text-xl font-bold mb-6" style={{ color: "var(--text-primary)" }}>Payment Method</h2>
+                <h2 className="text-xl font-bold mb-6" style={{ color: "var(--text-primary)" }}>{t("paymentMethodTitle")}</h2>
 
                 {/* Shipping Address Summary */}
                 <div className="p-4 mb-6" style={{ backgroundColor: "var(--global-bg)", border: "1px solid var(--border-color)" }}>
                   <div className="flex justify-between items-start">
                     <div>
-                      <p className="text-sm mb-1" style={{ color: "var(--form-label-color)" }}>Ship to:</p>
+                      <p className="text-sm mb-1" style={{ color: "var(--form-label-color)" }}>{t("shipTo")}</p>
                       <p style={{ color: "var(--text-primary)" }}>
                         {shippingAddress.firstName} {shippingAddress.lastName}
                       </p>
@@ -590,10 +590,10 @@ export default function CheckoutPage() {
                       </p>
                       {selectedShippingRate && (
                         <div className="mt-3 pt-3" style={{ borderTop: "1px solid var(--border-color)" }}>
-                          <p className="text-sm mb-1" style={{ color: "var(--form-label-color)" }}>Shipping method:</p>
+                          <p className="text-sm mb-1" style={{ color: "var(--form-label-color)" }}>{t("shippingMethodLabel")}</p>
                           <p style={{ color: "var(--text-primary)" }}>{selectedShippingRate.name}</p>
                           <p className="font-medium" style={{ color: "var(--brand-color)" }}>
-                            {selectedShippingRate.isFree ? "FREE" : `${selectedShippingRate.price.toFixed(2)} €`}
+                            {selectedShippingRate.isFree ? t("freeLabel") : `${selectedShippingRate.price.toFixed(2)} €`}
                           </p>
                         </div>
                       )}
@@ -603,7 +603,7 @@ export default function CheckoutPage() {
                       className="text-sm hover:underline"
                       style={{ color: "var(--accent-color)" }}
                     >
-                      Edit
+                      {t("edit")}
                     </button>
                   </div>
                 </div>
@@ -637,7 +637,7 @@ export default function CheckoutPage() {
                           <rect x="1" y="4" width="22" height="16" rx="2" ry="2" />
                           <line x1="1" y1="10" x2="23" y2="10" />
                         </svg>
-                        <span className="font-medium" style={{ color: "var(--text-primary)" }}>Credit/Debit Card</span>
+                        <span className="font-medium" style={{ color: "var(--text-primary)" }}>{t("creditDebitCard")}</span>
                       </div>
                     </div>
                   </label>
@@ -659,7 +659,7 @@ export default function CheckoutPage() {
                     className="text-sm cursor-pointer leading-relaxed"
                     style={{ color: "var(--form-label-color)" }}
                   >
-                    I have read and accept the{" "}
+                    {t("termsPrefix")}{" "}
                     <Link
                       href="/p/terms-of-service"
                       target="_blank"
@@ -667,7 +667,7 @@ export default function CheckoutPage() {
                       className="hover:underline"
                       style={{ color: "var(--accent-color)" }}
                     >
-                      Terms of Service
+                      {t("termsTos")}
                     </Link>
                     ,{" "}
                     <Link
@@ -677,7 +677,7 @@ export default function CheckoutPage() {
                       className="hover:underline"
                       style={{ color: "var(--accent-color)" }}
                     >
-                      Privacy Policy
+                      {t("termsPrivacy")}
                     </Link>
                     ,{" "}
                     <Link
@@ -687,9 +687,9 @@ export default function CheckoutPage() {
                       className="hover:underline"
                       style={{ color: "var(--accent-color)" }}
                     >
-                      Legal Notice
+                      {t("termsLegal")}
                     </Link>
-                    , and{" "}
+                    , {t("termsAnd")}{" "}
                     <Link
                       href="/p/cookie-policy"
                       target="_blank"
@@ -697,10 +697,9 @@ export default function CheckoutPage() {
                       className="hover:underline"
                       style={{ color: "var(--accent-color)" }}
                     >
-                      Cookie Policy
+                      {t("termsCookies")}
                     </Link>
-                    . I understand that placing this order creates a binding
-                    obligation to pay.
+                    {t("termsSuffix")}
                   </label>
                 </div>
 
@@ -709,14 +708,14 @@ export default function CheckoutPage() {
                     onClick={() => setStep("shipping")}
                     className="btn-secondary flex-1"
                   >
-                    Back
+                    {t("back")}
                   </button>
                   <button
                     onClick={handlePlaceOrder}
                     disabled={submitting || !termsAccepted}
                     className="btn-primary flex-1"
                   >
-                    {submitting ? "Processing..." : "Place Order & Pay"}
+                    {submitting ? t("processing") : t("placeOrderAndPay")}
                   </button>
                 </div>
               </div>
@@ -726,7 +725,7 @@ export default function CheckoutPage() {
           {/* Order Summary */}
           <div className="lg:col-span-1">
             <div className="p-6 sticky top-4" style={{ backgroundColor: "var(--surface-bg)", border: "1px solid var(--border-color)" }}>
-              <h2 className="font-montserrat font-bold text-xl mb-6" style={{ color: "var(--text-primary)" }}>Your Order</h2>
+              <h2 className="font-montserrat font-bold text-xl mb-6" style={{ color: "var(--text-primary)" }}>{t("yourOrder")}</h2>
 
               {/* Cart Items */}
               <div className="space-y-4 mb-6 max-h-[300px] overflow-y-auto">
@@ -750,7 +749,7 @@ export default function CheckoutPage() {
                       )}
                       <p className="text-sm" style={{ color: "var(--cart-item-meta)" }}>{item.product.price.toFixed(2)} €</p>
                       {!item.product.available && (
-                        <p className="text-xs" style={{ color: "var(--error-color)" }}>Not available</p>
+                        <p className="text-xs" style={{ color: "var(--error-color)" }}>{t("notAvailable")}</p>
                       )}
                     </div>
                     <div className="font-medium" style={{ color: "var(--text-primary)" }}>
@@ -762,20 +761,20 @@ export default function CheckoutPage() {
 
               <div className="pt-4 space-y-3" style={{ borderTop: "1px solid var(--border-color)" }}>
                 <div className="flex justify-between" style={{ color: "var(--cart-summary-label)" }}>
-                  <span>Subtotal</span>
+                  <span>{t("subtotal")}</span>
                   <span style={{ color: "var(--text-primary)" }}>{cart?.subtotal.toFixed(2)} €</span>
                 </div>
 
                 {cart && cart.discountPercent > 0 && (
                   <div className="flex justify-between" style={{ color: "var(--success-color)" }}>
-                    <span>Member discount ({cart.discountPercent}%)</span>
+                    <span>{t("memberDiscount", { percent: cart.discountPercent })}</span>
                     <span>-{cart.discount.toFixed(2)} €</span>
                   </div>
                 )}
 
                 {appliedPromoCode && (
                   <div className="flex justify-between" style={{ color: "var(--success-color)" }}>
-                    <span>Code {appliedPromoCode.code}</span>
+                    <span>{t("promoCodeRow", { code: appliedPromoCode.code })}</span>
                     <span>-{appliedPromoCode.discountAmount.toFixed(2)} €</span>
                   </div>
                 )}
@@ -784,28 +783,33 @@ export default function CheckoutPage() {
                   <div className="flex justify-between" style={{ color: "var(--success-color)" }}>
                     <span>
                       {appliedReferral.owner.type === "performer"
-                        ? `Creator coupon ${appliedReferral.owner.name}`
-                        : `Coupon ${appliedReferral.owner.name}`}{" "}
-                      ({appliedReferral.discountPercent}%)
+                        ? t("creatorCouponRow", {
+                            name: appliedReferral.owner.name,
+                            percent: appliedReferral.discountPercent,
+                          })
+                        : t("partnerCouponRow", {
+                            name: appliedReferral.owner.name,
+                            percent: appliedReferral.discountPercent,
+                          })}
                     </span>
                     <span>-{appliedReferral.discountAmount.toFixed(2)} €</span>
                   </div>
                 )}
 
                 <div className="flex justify-between" style={{ color: "var(--cart-summary-label)" }}>
-                  <span>Shipping</span>
+                  <span>{t("shipping")}</span>
                   {selectedShippingRate ? (
                     <span style={{ color: selectedShippingRate.isFree ? "var(--success-color)" : "var(--text-primary)" }}>
-                      {selectedShippingRate.isFree ? "FREE" : `${shippingCost.toFixed(2)} €`}
+                      {selectedShippingRate.isFree ? t("freeLabel") : `${shippingCost.toFixed(2)} €`}
                     </span>
                   ) : (
-                    <span className="text-sm" style={{ color: "var(--text-muted)" }}>Enter postal code</span>
+                    <span className="text-sm" style={{ color: "var(--text-muted)" }}>{t("enterPostalCode")}</span>
                   )}
                 </div>
 
                 <div className="pt-3" style={{ borderTop: "1px solid var(--border-color)" }}>
                   <div className="flex justify-between font-bold text-xl" style={{ color: "var(--text-primary)" }}>
-                    <span>Total</span>
+                    <span>{t("total")}</span>
                     <span>{grandTotal.toFixed(2)} €</span>
                   </div>
                 </div>
@@ -813,7 +817,7 @@ export default function CheckoutPage() {
 
               {/* Promo Code Section */}
               <div className="pt-4 mt-4" style={{ borderTop: "1px solid var(--border-color)" }}>
-                <p className="font-medium mb-3" style={{ color: "var(--text-primary)" }}>Promo Code</p>
+                <p className="font-medium mb-3" style={{ color: "var(--text-primary)" }}>{t("promoCodeTitle")}</p>
                 {appliedPromoCode ? (
                   <div className="flex items-center justify-between p-3" style={{ backgroundColor: "color-mix(in srgb, var(--success-color) 10%, transparent)", border: "1px solid color-mix(in srgb, var(--success-color) 30%, transparent)" }}>
                     <div>
@@ -829,7 +833,7 @@ export default function CheckoutPage() {
                       onMouseEnter={(e) => e.currentTarget.style.color = "var(--text-primary)"}
                       onMouseLeave={(e) => e.currentTarget.style.color = "var(--cart-summary-label)"}
                     >
-                      Remove
+                      {t("remove")}
                     </button>
                   </div>
                 ) : (
@@ -841,7 +845,7 @@ export default function CheckoutPage() {
                         setPromoCodeInput(e.target.value.toUpperCase())
                         setPromoCodeError(null)
                       }}
-                      placeholder="Enter code"
+                      placeholder={t("enterCodePlaceholder")}
                       className="flex-1 px-3 py-2 text-sm focus:outline-none"
                       style={{ backgroundColor: "var(--form-input-bg)", border: "1px solid var(--form-input-border)", color: "var(--form-input-text)" }}
                       onFocus={(e) => e.currentTarget.style.borderColor = "var(--form-input-focus-border)"}
@@ -853,7 +857,7 @@ export default function CheckoutPage() {
                       className="px-4 py-2 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                       style={{ backgroundColor: "var(--accent-color)", color: "var(--text-primary)" }}
                     >
-                      {promoCodeLoading ? "..." : "Apply"}
+                      {promoCodeLoading ? "..." : t("apply")}
                     </button>
                   </div>
                 )}
@@ -870,7 +874,7 @@ export default function CheckoutPage() {
                   applied={appliedReferral}
                   onApply={setAppliedReferral}
                   onRemove={() => setAppliedReferral(null)}
-                  title="Have a creator code?"
+                  title={t("referralTitle")}
                 />
               </div>
 
@@ -879,7 +883,7 @@ export default function CheckoutPage() {
                 className="block text-center text-sm mt-4 hover:underline"
                 style={{ color: "var(--accent-color)" }}
               >
-                Edit Cart
+                {t("editCart")}
               </Link>
             </div>
           </div>

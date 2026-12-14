@@ -7,6 +7,7 @@ import Link from "next/link"
 import Image from "next/image"
 import { X } from "lucide-react"
 import { AccountNav } from "@/components/account-nav"
+import { useTranslations } from "@/components/locale-provider"
 
 interface VideoFavorite {
   id: string
@@ -54,6 +55,8 @@ function formatViews(views?: number | null): string {
 }
 
 export default function FavoritosPage() {
+  const t = useTranslations("account")
+  const tCommon = useTranslations("common")
   const { data: session, status } = useSession()
   const router = useRouter()
   const userId = session?.user?.id ?? null
@@ -136,7 +139,7 @@ export default function FavoritosPage() {
         <div className="flex flex-col flex-1 pt-8 pb-12">
           <AccountNav />
           <div className="mt-8 text-center" style={{ color: "var(--text-muted)" }}>
-            Loading...
+            {tCommon("loading")}
           </div>
         </div>
       </div>
@@ -160,7 +163,7 @@ export default function FavoritosPage() {
             className="font-montserrat text-[22px] font-bold leading-[48px] transition-colors cursor-pointer"
             style={{ color: activeTab === "videos" ? "var(--brand-color)" : "var(--text-muted)" }}
           >
-            Videos
+            {t("favorites.videosTab")}
           </button>
           <button
             type="button"
@@ -170,7 +173,7 @@ export default function FavoritosPage() {
               color: activeTab === "performers" ? "var(--brand-color)" : "var(--text-muted)",
             }}
           >
-            Performers
+            {t("favorites.performersTab")}
           </button>
         </div>
 
@@ -178,19 +181,23 @@ export default function FavoritosPage() {
         <div className="mt-[30px]">
           {loading ? (
             <div className="text-center py-12" style={{ color: "var(--text-muted)" }}>
-              Loading favorites...
+              {t("favorites.loadingFavorites")}
             </div>
           ) : activeItemsCount === 0 ? (
             <div className="text-center py-12">
               <p className="mb-4" style={{ color: "var(--text-muted)" }}>
-                You have no favorite {activeTab === "videos" ? "videos" : "performers"} yet
+                {activeTab === "videos"
+                  ? t("favorites.noFavoriteVideos")
+                  : t("favorites.noFavoritePerformers")}
               </p>
               <Link
                 href={activeTab === "videos" ? "/videos" : "/performers"}
                 className="hover:underline font-medium"
                 style={{ color: "var(--brand-color)" }}
               >
-                Browse {activeTab === "videos" ? "videos" : "performers"}
+                {activeTab === "videos"
+                  ? t("favorites.browseVideos")
+                  : t("favorites.browsePerformers")}
               </Link>
             </div>
           ) : activeTab === "videos" ? (
@@ -201,7 +208,7 @@ export default function FavoritosPage() {
                     <div className="relative aspect-video overflow-hidden">
                       <Image
                         src={fav.item.thumbnailUrl || "/placeholder.jpg"}
-                        alt={fav.item.title || "Favorite video"}
+                        alt={fav.item.title || t("favorites.favoriteVideoAlt")}
                         fill
                         sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
                         referrerPolicy="no-referrer"
@@ -228,16 +235,20 @@ export default function FavoritosPage() {
                       className="flex items-center gap-4 mt-1 text-sm tabular-nums"
                       style={{ color: "var(--text-muted)" }}
                     >
-                      <span>{formatViews(fav.item.viewCount)} views</span>
-                      {(fav.item.likeCount ?? 0) > 0 && <span>{fav.item.likeCount} likes</span>}
+                      <span>{t("favorites.viewsCount", { count: formatViews(fav.item.viewCount) })}</span>
+                      {(fav.item.likeCount ?? 0) > 0 && (
+                        <span>{t("favorites.likesCount", { count: fav.item.likeCount })}</span>
+                      )}
                     </div>
                   </Link>
                   <button
                     type="button"
                     onClick={() => handleRemoveFavorite(fav)}
                     className="absolute top-2 right-2 bg-red-600/90 text-white p-2 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-                    title="Remove from favorites"
-                    aria-label={`Remove ${fav.item.title || "video"} from favorites`}
+                    title={t("favorites.removeFromFavorites")}
+                    aria-label={t("favorites.removeItemAria", {
+                      name: fav.item.title || t("favorites.favoriteVideoAlt"),
+                    })}
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -252,7 +263,7 @@ export default function FavoritosPage() {
                     <div className="relative aspect-[3/4] overflow-hidden">
                       <Image
                         src={fav.item.profileImage || "/placeholder.jpg"}
-                        alt={fav.item.name || "Favorite performer"}
+                        alt={fav.item.name || t("favorites.favoritePerformerAlt")}
                         fill
                         sizes="(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 17vw"
                         referrerPolicy="no-referrer"
@@ -269,15 +280,17 @@ export default function FavoritosPage() {
                       className="text-sm text-center tabular-nums"
                       style={{ color: "var(--text-muted)" }}
                     >
-                      {fav.item.videoCount ?? 0} videos
+                      {t("favorites.videosCount", { count: fav.item.videoCount ?? 0 })}
                     </p>
                   </Link>
                   <button
                     type="button"
                     onClick={() => handleRemoveFavorite(fav)}
                     className="absolute top-2 right-2 bg-red-600/90 text-white p-2 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-                    title="Remove from favorites"
-                    aria-label={`Remove ${fav.item.name || "performer"} from favorites`}
+                    title={t("favorites.removeFromFavorites")}
+                    aria-label={t("favorites.removeItemAria", {
+                      name: fav.item.name || t("favorites.favoritePerformerAlt"),
+                    })}
                   >
                     <X className="w-4 h-4" />
                   </button>

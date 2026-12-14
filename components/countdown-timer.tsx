@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation"
 import { AnimatePresence, motion } from "motion/react"
 import { Bell, BellRing, Check, Loader2, Play, ArrowRight } from "lucide-react"
 import { toast } from "sonner"
+import { useTranslations } from "@/components/locale-provider"
 import { BannerKicker } from "@/components/banner-kicker"
 import {
   BannerContentPosition,
@@ -80,7 +81,7 @@ export function CountdownTimer({
   resolved,
   targetDate: targetDateProp,
   kicker: kickerProp,
-  title: titleProp = "NEXT RELEASE",
+  title: titleProp,
   subtitle: subtitleProp = "",
   backgroundImage: bgImageProp = "/images/background.png",
   videoUrl: videoUrlProp,
@@ -99,13 +100,14 @@ export function CountdownTimer({
   buttonHoverTextColor,
 }: CountdownTimerProps) {
   const router = useRouter()
+  const tHome = useTranslations("home")
 
   // Build normalized scene descriptor whether passed `resolved` or legacy props
   const scene: ResolvedUpcomingScene = resolved ?? (() => {
     const iso = parseTargetDateToIso(targetDateProp)
     const fallbackSlide: UpcomingSceneSlide = {
-      kicker: kickerProp || "UPCOMING SCENE",
-      title: titleProp,
+      kicker: kickerProp || tHome("upcomingScene"),
+      title: titleProp ?? tHome("nextRelease"),
       subtitle: subtitleProp,
       backgroundImage: bgImageProp,
       videoUrl: videoUrlProp,
@@ -117,8 +119,8 @@ export function CountdownTimer({
       stateA: fallbackSlide,
       stateB: {
         ...fallbackSlide,
-        kicker: "NEW SCENE | OUT NOW",
-        buttonText: "WATCH NOW",
+        kicker: tHome("newSceneOutNow"),
+        buttonText: tHome("watchNow"),
         buttonUrl: "/videos",
       },
       stateC: null,
@@ -273,13 +275,13 @@ export function CountdownTimer({
       )
 
       if (res.status === 401) {
-        toast.info("Sign in to receive a notification when this scene drops")
+        toast.info(tHome("notifyLoginPrompt"))
         router.push("/?login=true")
         return
       }
 
       if (!res.ok) {
-        toast.error("Could not update notification preference")
+        toast.error(tHome("notifyError"))
         return
       }
 
@@ -287,16 +289,16 @@ export function CountdownTimer({
       const subscribed = Boolean(data.subscribed)
       setNotifySubscribed(subscribed)
       if (subscribed) {
-        toast.success("We'll notify you as soon as this scene goes live")
+        toast.success(tHome("notifySuccess"))
       } else {
-        toast.info("Notification reminder removed")
+        toast.info(tHome("notifyRemoved"))
       }
     } catch {
-      toast.error("Connection error. Please try again.")
+      toast.error(tHome("connectionError"))
     } finally {
       setNotifyLoading(false)
     }
-  }, [notifyVideoKey, notifyLoading, router])
+  }, [notifyVideoKey, notifyLoading, router, tHome])
 
   const formatNumber = (num: number) => num.toString().padStart(2, "0")
 
@@ -440,15 +442,15 @@ export function CountdownTimer({
             {showClock && (
               <div
                 className="mt-8 sm:mt-10 flex items-start gap-3 sm:gap-6 md:gap-8"
-                aria-label="Release countdown"
+                aria-label={tHome("releaseCountdownAria")}
               >
                 {[
-                  { value: timeLeft.days, label: "Days" },
-                  { value: timeLeft.hours, label: "Hours" },
-                  { value: timeLeft.minutes, label: "Minutes" },
-                  { value: timeLeft.seconds, label: "Seconds" },
+                  { key: "days", value: timeLeft.days, label: tHome("days") },
+                  { key: "hours", value: timeLeft.hours, label: tHome("hours") },
+                  { key: "minutes", value: timeLeft.minutes, label: tHome("minutes") },
+                  { key: "seconds", value: timeLeft.seconds, label: tHome("seconds") },
                 ].map((item, idx) => (
-                  <div key={item.label} className="flex items-start gap-3 sm:gap-6 md:gap-8">
+                  <div key={item.key} className="flex items-start gap-3 sm:gap-6 md:gap-8">
                     <div className="flex flex-col items-center min-w-[54px] sm:min-w-[82px]">
                       <span
                         className="font-black tabular-nums leading-none tracking-[-0.03em] drop-shadow-[0_4px_20px_rgba(0,0,0,0.7)]"
@@ -519,8 +521,8 @@ export function CountdownTimer({
                   )}
                   <span>
                     {notifySubscribed
-                      ? activeSlide.notifiedButtonText || "NOTIFIED"
-                      : activeSlide.notifyButtonText || "NOTIFY ME"}
+                      ? activeSlide.notifiedButtonText || tHome("notified")
+                      : activeSlide.notifyButtonText || tHome("notifyMe")}
                   </span>
                 </button>
               </div>

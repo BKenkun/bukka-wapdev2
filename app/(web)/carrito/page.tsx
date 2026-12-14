@@ -4,6 +4,7 @@ import { useState, useEffect } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import { safeParseJson } from "@/lib/safe-json"
+import { useTranslations } from "@/components/locale-provider"
 
 interface CartItem {
   id: string
@@ -33,6 +34,8 @@ interface CartData {
 }
 
 export default function CarritoPage() {
+  const t = useTranslations("cart")
+  const tCommon = useTranslations("common")
   const [cart, setCart] = useState<CartData | null>(null)
   const [loading, setLoading] = useState(true)
   const [updating, setUpdating] = useState<string | null>(null)
@@ -119,7 +122,7 @@ export default function CarritoPage() {
     return (
       <main className="flex-1 flex flex-col">
         <div className="w-full max-w-[1920px] mx-auto px-4 md:px-8 pt-8 pb-12">
-          <div className="text-center py-12">Loading...</div>
+          <div className="text-center py-12">{tCommon("loading")}</div>
         </div>
       </main>
     )
@@ -131,10 +134,12 @@ export default function CarritoPage() {
       <div className="w-full max-w-[1920px] mx-auto px-4 md:px-8 pt-8 pb-12">
         {/* Header */}
         <h1 className="font-montserrat font-bold text-[30px] leading-[36px] mb-2" style={{ color: "var(--text-secondary)" }}>
-          Your Cart
+          {t("title")}
         </h1>
         <p className="font-montserrat text-base mb-8" style={{ color: "var(--text-primary)" }}>
-          {cart?.itemCount || 0} {cart?.itemCount === 1 ? "product" : "products"} in your cart
+          {t((cart?.itemCount || 0) === 1 ? "itemCountSingular" : "itemCountPlural", {
+            count: cart?.itemCount || 0,
+          })}
         </p>
 
         {!cart || cart.items.length === 0 ? (
@@ -156,12 +161,12 @@ export default function CarritoPage() {
               <circle cx="20" cy="21" r="1" />
               <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
             </svg>
-            <p className="text-lg mb-6" style={{ color: "var(--cart-empty-text)" }}>Your cart is empty</p>
+            <p className="text-lg mb-6" style={{ color: "var(--cart-empty-text)" }}>{t("empty")}</p>
             <Link
               href="/shop"
               className="btn-primary inline-block"
             >
-              Explore Shop
+              {t("exploreShop")}
             </Link>
           </div>
         ) : (
@@ -211,11 +216,11 @@ export default function CarritoPage() {
                     {/* Availability warnings */}
                     {!item.product.available ? (
                       <p className="text-sm mt-1" style={{ color: "var(--error-color)" }}>
-                        This product is no longer available
+                        {t("noLongerAvailable")}
                       </p>
                     ) : item.product.stock > 0 && item.product.stock <= 3 && (
                       <p className="text-sm mt-1" style={{ color: "var(--warning-color)" }}>
-                        Only {item.product.stock} left in stock
+                        {t("onlyLeftInStock", { count: item.product.stock })}
                       </p>
                     )}
 
@@ -251,7 +256,7 @@ export default function CarritoPage() {
                           </button>
                         </div>
                       ) : (
-                        <span className="text-sm" style={{ color: "var(--error-color)" }}>Not available</span>
+                        <span className="text-sm" style={{ color: "var(--error-color)" }}>{t("notAvailable")}</span>
                       )}
 
                       <button
@@ -295,30 +300,30 @@ export default function CarritoPage() {
             <div className="lg:col-span-1">
               <div className="p-6 sticky top-4" style={{ backgroundColor: "var(--surface-bg)", border: "1px solid var(--border-color)" }}>
                 <h2 className="font-montserrat font-bold text-xl mb-6" style={{ color: "var(--text-primary)" }}>
-                  Order Summary
+                  {t("orderSummary")}
                 </h2>
 
                 <div className="space-y-4 mb-6">
                   <div className="flex justify-between" style={{ color: "var(--cart-summary-label)" }}>
-                    <span>Subtotal</span>
+                    <span>{t("subtotal")}</span>
                     <span style={{ color: "var(--text-primary)" }}>{cart.subtotal.toFixed(2)} €</span>
                   </div>
 
                   {cart.discountPercent > 0 && (
                     <div className="flex justify-between" style={{ color: "var(--success-color)" }}>
-                      <span>Member discount ({cart.discountPercent}%)</span>
+                      <span>{t("memberDiscount", { percent: cart.discountPercent })}</span>
                       <span>-{cart.discount.toFixed(2)} €</span>
                     </div>
                   )}
 
                   <div className="flex justify-between" style={{ color: "var(--cart-summary-label)" }}>
-                    <span>Shipping</span>
-                    <span style={{ color: "var(--text-primary)" }}>Calculated at checkout</span>
+                    <span>{t("shipping")}</span>
+                    <span style={{ color: "var(--text-primary)" }}>{t("calculatedAtCheckout")}</span>
                   </div>
 
                   <div className="pt-4" style={{ borderTop: "1px solid var(--border-color)" }}>
                     <div className="flex justify-between font-bold text-xl" style={{ color: "var(--text-primary)" }}>
-                      <span>Total</span>
+                      <span>{t("total")}</span>
                       <span>{cart.total.toFixed(2)} €</span>
                     </div>
                   </div>
@@ -328,7 +333,7 @@ export default function CarritoPage() {
                   href="/checkout"
                   className="btn-primary block w-full text-center"
                 >
-                  Checkout
+                  {t("checkoutCta")}
                 </Link>
 
                 <Link
@@ -336,7 +341,7 @@ export default function CarritoPage() {
                   className="block w-full text-center font-montserrat py-3 mt-4 hover:underline"
                   style={{ color: "var(--accent-color)" }}
                 >
-                  Continue Shopping
+                  {t("continueShopping")}
                 </Link>
 
                 {/* Trust badges */}
@@ -354,7 +359,7 @@ export default function CarritoPage() {
                       <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
                       <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                     </svg>
-                    <span>Secure SSL payment</span>
+                    <span>{t("trustSsl")}</span>
                   </div>
                   <div className="flex items-center gap-2 text-sm mb-2" style={{ color: "var(--cart-trust-badge)" }}>
                     <svg
@@ -368,7 +373,7 @@ export default function CarritoPage() {
                     >
                       <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
                     </svg>
-                    <span>Satisfaction guarantee</span>
+                    <span>{t("trustGuarantee")}</span>
                   </div>
                   <div className="flex items-center gap-2 text-sm" style={{ color: "var(--cart-trust-badge)" }}>
                     <svg
@@ -385,7 +390,7 @@ export default function CarritoPage() {
                       <circle cx="5.5" cy="18.5" r="2.5" />
                       <circle cx="18.5" cy="18.5" r="2.5" />
                     </svg>
-                    <span>Discreet shipping</span>
+                    <span>{t("trustDiscreet")}</span>
                   </div>
                 </div>
               </div>

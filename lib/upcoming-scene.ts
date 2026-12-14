@@ -6,6 +6,9 @@ import {
   parseTargetDateToIso,
   sanitizeBannerUrl,
 } from "@/lib/banner-utils"
+import type { AppLocale } from "@/lib/i18n/config"
+import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
+import { getCachedTranslations } from "@/lib/i18n/content-translation"
 
 export type UpcomingSceneMode = "auto" | "manual"
 export type ManualStateCAction = "auto" | "keep_b" | "custom"
@@ -131,7 +134,7 @@ const VIDEO_SELECT = {
   categories: {
     include: {
       category: {
-        select: { name: true, slug: true },
+        select: { id: true, name: true, slug: true },
       },
     },
     take: 1,
@@ -149,7 +152,22 @@ type SelectedVideoRow = {
   releaseDate: Date
   publishedAt: Date | null
   performers: Array<{ performer: { name: string; slug: string } }>
-  categories: Array<{ category: { name: string; slug: string } }>
+  categories: Array<{ category: { id: string; name: string; slug: string } }>
+}
+
+interface UpcomingSceneLabels {
+  upcomingScene: string
+  newScene: string
+  latestRelease: string
+  notifyMe: string
+  notified: string
+  watchNow: string
+  exclusive: string
+  newScenesEveryWeek: string
+  exploreLatestReleases: string
+  nextRelease: string
+  newSceneOutNow: string
+  newRelease: string
 }
 
 function buildKicker(label: string, category?: string | null): string {
@@ -197,28 +215,40 @@ async function buildAutoResolutionFromVideo(
   video: SelectedVideoRow,
   config: CountdownSectionConfig,
   nowMs: number,
-  isCatalogFallback: boolean
+  isCatalogFallback: boolean,
+  locale: AppLocale,
+  labels: UpcomingSceneLabels
 ): Promise<ResolvedUpcomingScene> {
   const windowDays = Math.max(1, Number(config.newReleaseWindowDays) || 4)
   const windowMs = windowDays * 24 * 60 * 60 * 1000
 
-  const categoryName = video.categories[0]?.category?.name || null
+  const firstCategory = video.categories[0]?.category
+  const [videoTrans, catTrans, media] = await Promise.all([
+    getCachedTranslations("VIDEO", video.id, locale, { title: video.title }),
+    firstCategory
+      ? getCachedTranslations("VIDEO_CATEGORY", firstCategory.id, locale, {
+          name: firstCategory.name,
+        })
+      : Promise.resolve(null),
+    resolveVideoBackground(video, config.backgroundImage, config.videoUrl),
+  ])
+
+  const localizedVideoTitle = videoTrans.fields.title || video.title
+  const categoryName = catTrans?.fields.name || firstCategory?.name || null
   const performerNames = video.performers
     .map((p) => p.performer?.name)
     .filter(Boolean)
     .join(" & ")
 
-  const headline = performerNames || video.title
-  const sceneSubtitle = performerNames ? video.title : ""
+  const headline = performerNames || localizedVideoTitle
+  const sceneSubtitle = performerNames ? localizedVideoTitle : ""
 
-  const stateALabel = config.autoStateAKicker?.trim() || "UPCOMING SCENE"
-  const stateBLabel = config.autoStateBKicker?.trim() || "NEW SCENE"
-  const stateCLabel = config.autoStateCKicker?.trim() || "LATEST RELEASE"
-  const notifyText = config.autoNotifyButtonText?.trim() || "NOTIFY ME"
-  const notifiedText = config.autoNotifiedButtonText?.trim() || "NOTIFIED"
-  const watchText = config.autoWatchButtonText?.trim() || "WATCH NOW"
-
-  const media = await resolveVideoBackground(video, config.backgroundImage, config.videoUrl)
+  const stateALabel = config.autoStateAKicker?.trim() || labels.upcomingScene
+  const stateBLabel = config.autoStateBKicker?.trim() || labels.newScene
+  const stateCLabel = config.autoStateCKicker?.trim() || labels.latestRelease
+  const notifyText = config.autoNotifyButtonText?.trim() || labels.notifyMe
+  const notifiedText = config.autoNotifiedButtonText?.trim() || labels.notified
+  const watchText = config.autoWatchButtonText?.trim() || labels.watchNow
 
   const releaseMs = new Date(video.releaseDate).getTime()
   const releaseIso = new Date(releaseMs).toISOString()
@@ -291,7 +321,9 @@ async function buildAutoResolutionFromVideo(
 
 async function resolveAutoUpcomingScene(
   config: CountdownSectionConfig,
-  now: Date
+  now: Date,
+  locale: AppLocale,
+  labels: UpcomingSceneLabels
 ): Promise<ResolvedUpcomingScene> {
   const nowMs = now.getTime()
   const windowDays = Math.max(1, Number(config.newReleaseWindowDays) || 4)
@@ -314,7 +346,7 @@ async function resolveAutoUpcomingScene(
         const isWithinNewWindow = releaseMs <= nowMs && nowMs - releaseMs <= windowMs
 
         if (isFuture || isWithinNewWindow) {
-          return buildAutoResolutionFromVideo(selected, config, nowMs, false)
+          return buildAutoResolutionFromVideo(selected, config, nowMs, false, locale, labels)
         }
         // Otherwise > windowDays old -> proceed to State C fallback!
       }
@@ -331,7 +363,7 @@ async function resolveAutoUpcomingScene(
     })
 
     if (nearestUpcoming) {
-      return buildAutoResolutionFromVideo(nearestUpcoming, config, nowMs, false)
+      return buildAutoResolutionFromVideo(nearestUpcoming, config, nowMs, false, locale, labels)
     }
 
     // 3. State C Fallback — Step 2: Recently released published video within window
@@ -346,7 +378,7 @@ async function resolveAutoUpcomingScene(
     })
 
     if (recentRelease) {
-      return buildAutoResolutionFromVideo(recentRelease, config, nowMs, false)
+      return buildAutoResolutionFromVideo(recentRelease, config, nowMs, false, locale, labels)
     }
 
     // 4. State C Fallback — Step 3: Latest published video in general catalog ("LATEST RELEASE")
@@ -357,7 +389,7 @@ async function resolveAutoUpcomingScene(
     })
 
     if (latestPublished) {
-      return buildAutoResolutionFromVideo(latestPublished, config, nowMs, true)
+      return buildAutoResolutionFromVideo(latestPublished, config, nowMs, true, locale, labels)
     }
   } catch (error) {
     console.error("Error resolving auto Upcoming Scene:", error)
@@ -365,10 +397,10 @@ async function resolveAutoUpcomingScene(
 
   // Graceful empty-catalog fallback (e.g. fresh DB or mock preview)
   const fallbackSlide: UpcomingSceneSlide = {
-    kicker: buildKicker(config.autoStateCKicker || "LATEST RELEASE", "EXCLUSIVE"),
-    title: config.title?.trim() || "NEW SCENES EVERY WEEK",
-    subtitle: config.subtitle?.trim() || "Explore our latest releases now",
-    buttonText: config.autoWatchButtonText?.trim() || "WATCH NOW",
+    kicker: buildKicker(config.autoStateCKicker || labels.latestRelease, labels.exclusive),
+    title: config.title?.trim() || labels.newScenesEveryWeek,
+    subtitle: config.subtitle?.trim() || labels.exploreLatestReleases,
+    buttonText: config.autoWatchButtonText?.trim() || labels.watchNow,
     buttonUrl: "/videos",
     backgroundImage: config.backgroundImage?.trim() || "/images/background.png",
     videoUrl: config.videoUrl?.trim() || undefined,
@@ -390,10 +422,30 @@ async function resolveAutoUpcomingScene(
 }
 
 export async function resolveUpcomingScene(
-  config: CountdownSectionConfig
+  config: CountdownSectionConfig,
+  locale?: AppLocale
 ): Promise<ResolvedUpcomingScene> {
   // Ensure any due scheduled videos are released before evaluating states
-  await releaseDueVideos()
+  const activeLocale = locale ?? (await getRequestLocale())
+  const [, tHome] = await Promise.all([
+    releaseDueVideos(),
+    getTranslations("home", activeLocale),
+  ])
+
+  const labels: UpcomingSceneLabels = {
+    upcomingScene: tHome("upcomingScene"),
+    newScene: tHome("newScene"),
+    latestRelease: tHome("latestRelease"),
+    notifyMe: tHome("notifyMe"),
+    notified: tHome("notified"),
+    watchNow: tHome("watchNow"),
+    exclusive: tHome("exclusive"),
+    newScenesEveryWeek: tHome("newScenesEveryWeek"),
+    exploreLatestReleases: tHome("exploreLatestReleases"),
+    nextRelease: tHome("nextRelease"),
+    newSceneOutNow: tHome("newSceneOutNow"),
+    newRelease: tHome("newRelease"),
+  }
 
   const now = new Date()
   const nowMs = now.getTime()
@@ -404,7 +456,7 @@ export async function resolveUpcomingScene(
     config.mode || (config.videoId ? "auto" : config.targetDate ? "manual" : "auto")
 
   if (mode === "auto") {
-    return resolveAutoUpcomingScene(config, now)
+    return resolveAutoUpcomingScene(config, now, activeLocale, labels)
   }
 
   // Manual mode
@@ -423,8 +475,8 @@ export async function resolveUpcomingScene(
   const baseVideoUrl = config.videoUrl?.trim() || undefined
 
   const stateA: UpcomingSceneSlide = {
-    kicker: config.kicker?.trim() || "UPCOMING SCENE",
-    title: config.title?.trim() || "NEXT RELEASE",
+    kicker: config.kicker?.trim() || labels.upcomingScene,
+    title: config.title?.trim() || labels.nextRelease,
     subtitle: config.subtitle?.trim() || "",
     buttonText: config.stateAButtonText?.trim() || undefined,
     buttonUrl: sanitizeBannerUrl(config.stateAButtonUrl),
@@ -435,10 +487,10 @@ export async function resolveUpcomingScene(
   }
 
   const stateB: UpcomingSceneSlide = {
-    kicker: config.stateBKicker?.trim() || "NEW SCENE | OUT NOW",
-    title: config.stateBTitle?.trim() || config.title?.trim() || "NEW RELEASE",
+    kicker: config.stateBKicker?.trim() || labels.newSceneOutNow,
+    title: config.stateBTitle?.trim() || config.title?.trim() || labels.newRelease,
     subtitle: config.stateBSubtitle?.trim() || config.subtitle?.trim() || "",
-    buttonText: config.stateBButtonText?.trim() || "WATCH NOW",
+    buttonText: config.stateBButtonText?.trim() || labels.watchNow,
     buttonUrl: sanitizeBannerUrl(config.stateBButtonUrl) || "/videos",
     backgroundImage: config.stateBBackgroundImage?.trim() || baseBgImage,
     videoUrl: config.stateBVideoUrl?.trim() || baseVideoUrl,
@@ -449,7 +501,7 @@ export async function resolveUpcomingScene(
   let autoStateCResolution: ResolvedUpcomingScene | null = null
 
   if (manualStateCAction === "auto") {
-    autoStateCResolution = await resolveAutoUpcomingScene(config, now)
+    autoStateCResolution = await resolveAutoUpcomingScene(config, now, activeLocale, labels)
     if (autoStateCResolution.initialPhase === "countdown") {
       stateC = autoStateCResolution.stateA
     } else if (autoStateCResolution.initialPhase === "new_release") {
@@ -460,10 +512,10 @@ export async function resolveUpcomingScene(
   } else if (manualStateCAction === "custom") {
     const customTargetIso = parseTargetDateToIso(config.stateCTargetDate)
     stateC = {
-      kicker: config.stateCKicker?.trim() || "LATEST RELEASE",
-      title: config.stateCTitle?.trim() || config.stateBTitle?.trim() || config.title?.trim() || "EXCLUSIVE",
+      kicker: config.stateCKicker?.trim() || labels.latestRelease,
+      title: config.stateCTitle?.trim() || config.stateBTitle?.trim() || config.title?.trim() || labels.exclusive,
       subtitle: config.stateCSubtitle?.trim() || "",
-      buttonText: config.stateCButtonText?.trim() || "WATCH NOW",
+      buttonText: config.stateCButtonText?.trim() || labels.watchNow,
       buttonUrl: sanitizeBannerUrl(config.stateCButtonUrl) || "/videos",
       backgroundImage: config.stateCBackgroundImage?.trim() || baseBgImage,
       videoUrl: config.stateCVideoUrl?.trim() || baseVideoUrl,

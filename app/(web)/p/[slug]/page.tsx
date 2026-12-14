@@ -2,8 +2,9 @@ import { notFound, redirect } from "next/navigation"
 import { Metadata } from "next"
 import { prisma } from "@/lib/prisma"
 import { CmsContent } from "@/components/cms-content"
-import { getRequestLocale } from "@/lib/i18n/server"
+import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
 import { formatLocaleDate } from "@/lib/i18n/format"
+import { getCachedTranslations } from "@/lib/i18n/content-translation"
 
 const SLUG_REDIRECTS: Record<string, string> = {
   "terminos-servicio": "terms-of-service",
@@ -43,16 +44,22 @@ async function getPage(slug: string) {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params
-  const page = await getPage(slug)
+  const [page, locale] = await Promise.all([getPage(slug), getRequestLocale()])
+  const t = await getTranslations("cms", locale)
 
   if (!page) {
     return {
-      title: "Page not found",
+      title: t("pageNotFound"),
     }
   }
 
+  const cached = await getCachedTranslations("PAGE", page.id, locale, {
+    title: page.title,
+  })
+  const translatedTitle = cached.fields.title || page.title
+
   return {
-    title: page.metaTitle || page.title,
+    title: page.metaTitle && locale === "en" ? page.metaTitle : translatedTitle,
     description: page.metaDescription || undefined,
   }
 }
@@ -70,6 +77,22 @@ export default async function CmsPage({ params }: PageProps) {
     notFound()
   }
 
+  const [t, cached] = await Promise.all([
+    getTranslations("cms", locale),
+    getCachedTranslations("PAGE", page.id, locale, {
+      title: page.title,
+      content: page.content,
+    }),
+  ])
+
+  const pageTitle = cached.fields.title || page.title
+  const pageContent = cached.fields.content || page.content
+  const formattedDate = formatLocaleDate(page.updatedAt, locale, {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  })
+
   return (
     <main className="min-h-screen">
       <div className="container mx-auto px-4 py-12 md:py-16">
@@ -84,7 +107,7 @@ export default async function CmsPage({ params }: PageProps) {
                 lineHeight: 1.2,
               }}
             >
-              {page.title}
+              {pageTitle}
             </h1>
             <div
               className="text-sm"
@@ -94,15 +117,11 @@ export default async function CmsPage({ params }: PageProps) {
                 fontWeight: 500,
               }}
             >
-              Last updated: {formatLocaleDate(page.updatedAt, locale, {
-                year: "numeric",
-                month: "long",
-                day: "numeric",
-              })}
+              {t("lastUpdated", { date: formattedDate })}
             </div>
           </header>
 
-          <CmsContent content={page.content} />
+          <CmsContent content={pageContent} />
         </article>
       </div>
     </main>

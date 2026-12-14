@@ -12,6 +12,13 @@ import Image from "next/image"
 import { ArrowRight } from "lucide-react"
 import { BannerKicker } from "@/components/banner-kicker"
 import { sanitizeBannerUrl } from "@/lib/banner-utils"
+import type { AppLocale } from "@/lib/i18n/config"
+import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
+import {
+  getCachedTranslations,
+  getCachedTranslationsBatch,
+  pickBatchTranslation,
+} from "@/lib/i18n/content-translation"
 
 interface ShopSection {
   id: string
@@ -24,16 +31,19 @@ interface ShopSection {
 
 interface ShopSectionRendererProps {
   section: ShopSection
+  locale?: AppLocale
 }
 
-export async function ShopSectionRenderer({ section }: ShopSectionRendererProps) {
+export async function ShopSectionRenderer({ section, locale }: ShopSectionRendererProps) {
   if (!section.enabled) return null
+  const activeLocale = locale ?? (await getRequestLocale())
+  const t = await getTranslations("shop", activeLocale)
   const config = section.config || {}
 
   switch (section.type) {
     case "HERO": {
       return (
-        <ShopHeroSection config={config} title={section.title} />
+        <ShopHeroSection config={config} title={section.title} defaultTitle={t("discoverOurShop")} />
       )
     }
 
@@ -46,15 +56,15 @@ export async function ShopSectionRenderer({ section }: ShopSectionRendererProps)
 
     case "FEATURED_COLLECTIONS": {
       const categoryIds = (config.categoryIds as string[]) || []
-      let categories: Array<{ id: string; name: string; slug: string; imageUrl: string | null; description: string | null }> = []
+      let categoriesRaw: Array<{ id: string; name: string; slug: string; imageUrl: string | null; description: string | null }> = []
 
       if (categoryIds.length > 0) {
-        categories = await prisma.shopCategory.findMany({
+        categoriesRaw = await prisma.shopCategory.findMany({
           where: { id: { in: categoryIds } },
           select: { id: true, name: true, slug: true, imageUrl: true, description: true },
         })
       } else {
-        categories = await prisma.shopCategory.findMany({
+        categoriesRaw = await prisma.shopCategory.findMany({
           where: { parentId: null, imageUrl: { not: null } },
           orderBy: { order: "asc" },
           take: 4,
@@ -62,18 +72,39 @@ export async function ShopSectionRenderer({ section }: ShopSectionRendererProps)
         })
       }
 
+      const categoryCache = await getCachedTranslationsBatch(
+        "SHOP_CATEGORY",
+        categoriesRaw.map((c) => c.id),
+        activeLocale,
+        ["name", "description"]
+      )
+      const categories = categoriesRaw.map((cat) => ({
+        ...cat,
+        name: pickBatchTranslation(categoryCache, cat.id, "name", cat.name),
+        description: pickBatchTranslation(categoryCache, cat.id, "description", cat.description),
+      }))
+
       return (
         <ShopFeaturedCollections
           enabled={true}
-          title={section.title || (config.subtitle ? String(section.title) : "Featured Collections")}
+          title={section.title || t("featuredCollections")}
           subtitle={(config.subtitle as string) || ""}
           categories={categories}
+          viewCollectionLabel={t("viewCollection")}
         />
       )
     }
 
     case "PRODUCTS_GRID": {
-      return <ProductsGridSection config={config} title={section.title} />
+      return (
+        <ProductsGridSection
+          config={config}
+          title={section.title}
+          locale={activeLocale}
+          noProductsLabel={t("noProductsAvailable")}
+          viewAllLabel={t("viewAllProducts")}
+        />
+      )
     }
 
     case "REVIEWS": {
@@ -81,7 +112,7 @@ export async function ShopSectionRenderer({ section }: ShopSectionRendererProps)
       return (
         <ShopReviews
           enabled={true}
-          title={section.title || "What Our Customers Say"}
+          title={section.title || t("whatCustomersSay")}
           items={items}
         />
       )
@@ -92,7 +123,7 @@ export async function ShopSectionRenderer({ section }: ShopSectionRendererProps)
       return (
         <ShopFaq
           enabled={true}
-          title={section.title || "Frequently Asked Questions"}
+          title={section.title || t("faqTitle")}
           items={items}
           bgColor={(config.bgColor as string) || undefined}
           titleColor={(config.titleColor as string) || undefined}
@@ -105,15 +136,29 @@ export async function ShopSectionRenderer({ section }: ShopSectionRendererProps)
     }
 
     case "VIDEO_GRID": {
-      return <VideoGridSection config={config} title={section.title} />
+      return <VideoGridSection config={config} title={section.title} locale={activeLocale} />
     }
 
     case "MODEL_PICKS": {
-      return <ModelPicksSection config={config} title={section.title} />
+      return (
+        <ModelPicksSection
+          config={config}
+          title={section.title}
+          locale={activeLocale}
+          shopHerPickLabel={t("shopHerPick")}
+        />
+      )
     }
 
     case "PRODUCT_VIDEOS": {
-      return <ProductVideosSection config={config} title={section.title} />
+      return (
+        <ProductVideosSection
+          config={config}
+          title={section.title}
+          locale={activeLocale}
+          featuredProductLabel={t("featuredProduct")}
+        />
+      )
     }
 
     case "PAGE": {
@@ -121,21 +166,25 @@ export async function ShopSectionRenderer({ section }: ShopSectionRendererProps)
       if (!pageId) return null
       const page = await prisma.page.findUnique({
         where: { id: pageId, status: "PUBLISHED" },
-        select: { title: true, content: true },
+        select: { id: true, title: true, content: true },
       })
       if (!page) return null
+      const pageTrans = await getCachedTranslations("PAGE", page.id, activeLocale, {
+        title: page.title,
+        content: page.content,
+      })
       return (
         <section className="py-16">
           <div className="max-w-7xl mx-auto px-6">
-            {section.title && (
+            {(section.title || pageTrans.fields.title) && (
               <h2
                 className="text-3xl md:text-4xl font-bold mb-8"
                 style={{ color: "var(--text-primary, #000)" }}
               >
-                {section.title}
+                {section.title || pageTrans.fields.title}
               </h2>
             )}
-            <CmsContent content={page.content} />
+            <CmsContent content={pageTrans.fields.content || page.content} />
           </div>
         </section>
       )
@@ -147,11 +196,19 @@ export async function ShopSectionRenderer({ section }: ShopSectionRendererProps)
 }
 
 // HERO with video/image support
-function ShopHeroSection({ config, title }: { config: Record<string, unknown>; title: string | null }) {
+function ShopHeroSection({
+  config,
+  title,
+  defaultTitle,
+}: {
+  config: Record<string, unknown>
+  title: string | null
+  defaultTitle: string
+}) {
   const videoUrl = config.videoUrl as string | undefined
   const backgroundImage = config.backgroundImage as string | undefined
   const badgeText = (config.badgeText as string) || ""
-  const heroTitle = (config.title as string) || title || "Discover Our Shop"
+  const heroTitle = (config.title as string) || title || defaultTitle
   const subtitle = (config.subtitle as string) || ""
   const ctaPrimaryText = (config.ctaPrimaryText as string) || ""
   const ctaPrimaryUrl = (config.ctaPrimaryUrl as string) || "/shop#productos"
@@ -245,7 +302,19 @@ function ShopHeroSection({ config, title }: { config: Record<string, unknown>; t
 }
 
 // Products Grid with real data
-async function ProductsGridSection({ config, title }: { config: Record<string, unknown>; title: string | null }) {
+async function ProductsGridSection({
+  config,
+  title,
+  locale,
+  noProductsLabel,
+  viewAllLabel,
+}: {
+  config: Record<string, unknown>
+  title: string | null
+  locale: AppLocale
+  noProductsLabel: string
+  viewAllLabel: string
+}) {
   const sort = (config.sort as string) || "newest"
   const limit = (config.limit as number) || 8
   const columns = (config.columns as number) || 4
@@ -274,6 +343,13 @@ async function ProductsGridSection({ config, title }: { config: Record<string, u
       },
     },
   })
+
+  const productCache = await getCachedTranslationsBatch(
+    "PRODUCT",
+    products.map((p) => p.id),
+    locale,
+    ["name"]
+  )
 
   const colsClass = columns === 2
     ? "grid-cols-1 md:grid-cols-2"
@@ -307,7 +383,7 @@ async function ProductsGridSection({ config, title }: { config: Record<string, u
                   product={{
                     id: product.id,
                     slug: product.slug,
-                    name: product.name,
+                    name: pickBatchTranslation(productCache, product.id, "name", product.name),
                     price: Number(product.price),
                     compareAtPrice: product.compareAtPrice ? Number(product.compareAtPrice) : null,
                     images: product.images,
@@ -323,7 +399,7 @@ async function ProductsGridSection({ config, title }: { config: Record<string, u
           </div>
         ) : (
           <div className="text-center py-12">
-            <p style={{ color: "var(--text-muted)" }}>No products available</p>
+            <p style={{ color: "var(--text-muted)" }}>{noProductsLabel}</p>
           </div>
         )}
 
@@ -334,7 +410,7 @@ async function ProductsGridSection({ config, title }: { config: Record<string, u
               className="inline-flex items-center px-8 py-3 font-bold text-white transition-opacity hover:opacity-90"
               style={{ backgroundColor: "var(--brand-color, #E03E54)" }}
             >
-              View All Products
+              {viewAllLabel}
             </Link>
           </div>
         )}
@@ -405,10 +481,18 @@ function CtaBannerSection({ config }: { config: Record<string, unknown> }) {
 }
 
 // Video Grid - simplified version
-async function VideoGridSection({ config, title }: { config: Record<string, unknown>; title: string | null }) {
+async function VideoGridSection({
+  config,
+  title,
+  locale,
+}: {
+  config: Record<string, unknown>
+  title: string | null
+  locale: AppLocale
+}) {
   const limit = (config.limit as number) || 4
 
-  const videos = await prisma.video.findMany({
+  const videosRaw = await prisma.video.findMany({
     where: { status: "PUBLISHED" },
     take: limit,
     orderBy: [{ releaseDate: "desc" }, { publishedAt: { sort: "desc", nulls: "last" } }],
@@ -420,7 +504,18 @@ async function VideoGridSection({ config, title }: { config: Record<string, unkn
     },
   })
 
-  if (videos.length === 0) return null
+  if (videosRaw.length === 0) return null
+
+  const videoCache = await getCachedTranslationsBatch(
+    "VIDEO",
+    videosRaw.map((v) => v.id),
+    locale,
+    ["title"]
+  )
+  const videos = videosRaw.map((v) => ({
+    ...v,
+    title: pickBatchTranslation(videoCache, v.id, "title", v.title),
+  }))
 
   return (
     <section className="py-16">
@@ -464,7 +559,17 @@ async function VideoGridSection({ config, title }: { config: Record<string, unkn
 }
 
 // Model Picks — performers recommending products (fetches from DB)
-async function ModelPicksSection({ config, title }: { config: Record<string, unknown>; title: string | null }) {
+async function ModelPicksSection({
+  config,
+  title,
+  locale,
+  shopHerPickLabel,
+}: {
+  config: Record<string, unknown>
+  title: string | null
+  locale: AppLocale
+  shopHerPickLabel: string
+}) {
   const subtitle = (config.subtitle as string) || ""
   const items = (config.items as Array<{
     performerId: string
@@ -480,7 +585,7 @@ async function ModelPicksSection({ config, title }: { config: Record<string, unk
   const performerIds = items.map(i => i.performerId).filter(Boolean)
   const productIds = items.map(i => i.productId).filter(Boolean)
 
-  const [performersData, productsData] = await Promise.all([
+  const [performersData, productsData, productCache] = await Promise.all([
     performerIds.length > 0
       ? prisma.performer.findMany({
           where: { id: { in: performerIds } },
@@ -493,6 +598,9 @@ async function ModelPicksSection({ config, title }: { config: Record<string, unk
           select: { id: true, name: true, slug: true, images: true, price: true },
         })
       : [],
+    productIds.length > 0
+      ? getCachedTranslationsBatch("PRODUCT", productIds, locale, ["name"])
+      : Promise.resolve(new Map()),
   ])
 
   const performerMap = new Map(performersData.map(p => [p.id, p]))
@@ -519,6 +627,12 @@ async function ModelPicksSection({ config, title }: { config: Record<string, unk
           {validItems.map((item, i) => {
             const performer = performerMap.get(item.performerId)!
             const product = productMap.get(item.productId)!
+            const translatedProductName = pickBatchTranslation(
+              productCache,
+              product.id,
+              "name",
+              product.name
+            )
             const productImage = product.images[0] || ""
             const productPrice = Number(product.price)
 
@@ -576,7 +690,7 @@ async function ModelPicksSection({ config, title }: { config: Record<string, unk
                   {productImage && (
                     <Image
                       src={productImage}
-                      alt={product.name}
+                      alt={translatedProductName}
                       width={128}
                       height={128}
                       className="w-32 h-32 object-cover"
@@ -584,7 +698,7 @@ async function ModelPicksSection({ config, title }: { config: Record<string, unk
                   )}
                   <div className="flex-1">
                     <h4 className="font-bold text-lg mb-2" style={{ color: "var(--text-primary, #000)" }}>
-                      {product.name}
+                      {translatedProductName}
                     </h4>
                     <p className="font-bold text-2xl mb-3" style={{ color: "var(--brand-color, #E03E54)" }}>
                       {productPrice.toFixed(2)}&euro;
@@ -594,7 +708,7 @@ async function ModelPicksSection({ config, title }: { config: Record<string, unk
                       className="inline-flex items-center justify-center w-full px-6 py-3 font-bold text-white transition-opacity hover:opacity-90"
                       style={{ backgroundColor: "var(--brand-color, #E03E54)" }}
                     >
-                      Shop Her Pick
+                      {shopHerPickLabel}
                     </Link>
                   </div>
                 </div>
@@ -608,7 +722,17 @@ async function ModelPicksSection({ config, title }: { config: Record<string, unk
 }
 
 // Product Videos — pinned videos first, then fill with latest
-async function ProductVideosSection({ config, title }: { config: Record<string, unknown>; title: string | null }) {
+async function ProductVideosSection({
+  config,
+  title,
+  locale,
+  featuredProductLabel,
+}: {
+  config: Record<string, unknown>
+  title: string | null
+  locale: AppLocale
+  featuredProductLabel: string
+}) {
   const subtitle = (config.subtitle as string) || ""
   const limit = (config.limit as number) || 4
   const pinnedIds = (config.pinnedVideoIds as string[]) || []
@@ -652,8 +776,19 @@ async function ProductVideosSection({ config, title }: { config: Record<string, 
     })
   }
 
-  const videos = [...pinned, ...latest]
-  if (videos.length === 0) return null
+  const videosRaw = [...pinned, ...latest]
+  if (videosRaw.length === 0) return null
+
+  const videoCache = await getCachedTranslationsBatch(
+    "VIDEO",
+    videosRaw.map((v) => v.id),
+    locale,
+    ["title"]
+  )
+  const videos = videosRaw.map((v) => ({
+    ...v,
+    title: pickBatchTranslation(videoCache, v.id, "title", v.title),
+  }))
 
   return (
     <section className="py-20">
@@ -693,7 +828,7 @@ async function ProductVideosSection({ config, title }: { config: Record<string, 
                   className="absolute top-3 left-3 text-white text-xs px-3 py-1.5 font-bold"
                   style={{ backgroundColor: "var(--brand-color, #E03E54)" }}
                 >
-                  Featured Product
+                  {featuredProductLabel}
                 </div>
               </div>
               <div className="px-2">

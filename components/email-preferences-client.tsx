@@ -14,6 +14,7 @@ import {
   ArrowLeft,
 } from "lucide-react"
 import type { EmailPreferenceCategory } from "@/lib/email/preferences"
+import { useTranslations } from "@/components/locale-provider"
 
 interface PublicPreferences {
   maskedEmail: string
@@ -32,7 +33,7 @@ interface EmailPreferencesClientProps {
   action: string | null
 }
 
-interface CategoryItem {
+interface CategoryDef {
   id: EmailPreferenceCategory
   flagKey:
     | "allowVideos"
@@ -40,61 +41,72 @@ interface CategoryItem {
     | "allowProducts"
     | "allowCasting"
     | "allowMarketing"
-  label: string
-  description: string
+  labelKey: string
+  descKey: string
 }
 
-const CATEGORIES: CategoryItem[] = [
+const CATEGORY_DEFS: CategoryDef[] = [
   {
     id: "videos",
     flagKey: "allowVideos",
-    label: "New video releases",
-    description:
-      "Automatic notifications when new scenes go live and videos you requested to be notified about.",
+    labelKey: "catVideosLabel",
+    descKey: "catVideosDesc",
   },
   {
     id: "performers",
     flagKey: "allowPerformers",
-    label: "New performers",
-    description:
-      "Debut announcements and notifications when upcoming performers unlock on the site.",
+    labelKey: "catPerformersLabel",
+    descKey: "catPerformersDesc",
   },
   {
     id: "products",
     flagKey: "allowProducts",
-    label: "Shop & product drops",
-    description:
-      "Alerts for new merch, collector items, and limited releases in the store.",
+    labelKey: "catProductsLabel",
+    descKey: "catProductsDesc",
   },
   {
     id: "casting",
     flagKey: "allowCasting",
-    label: "Casting campaigns",
-    description:
-      "Announcements when casting applications open or close for upcoming productions.",
+    labelKey: "catCastingLabel",
+    descKey: "catCastingDesc",
   },
   {
     id: "marketing",
     flagKey: "allowMarketing",
-    label: "Newsletter & general updates",
-    description:
-      "Site announcements, community news, and occasional promotional offers.",
+    labelKey: "catMarketingLabel",
+    descKey: "catMarketingDesc",
   },
 ]
-
-const CATEGORY_LABELS: Record<EmailPreferenceCategory | "all", string> = {
-  videos: "New video releases",
-  performers: "New performers",
-  products: "Shop & product drops",
-  casting: "Casting campaigns",
-  marketing: "Newsletter & general updates",
-  all: "all marketing and release notifications",
-}
 
 export function EmailPreferencesClient({
   token,
   action,
 }: EmailPreferencesClientProps) {
+  const t = useTranslations("emailPreferences")
+
+  const categories = React.useMemo(
+    () =>
+      CATEGORY_DEFS.map((c) => ({
+        id: c.id,
+        flagKey: c.flagKey,
+        label: t(c.labelKey),
+        description: t(c.descKey),
+      })),
+    [t]
+  )
+
+  const categoryLabels = React.useMemo<Record<EmailPreferenceCategory | "all", string>>(
+    () => ({
+      videos: t("catVideosLabel"),
+      performers: t("catPerformersLabel"),
+      products: t("catProductsLabel"),
+      casting: t("catCastingLabel"),
+      marketing: t("catMarketingLabel"),
+      all: t("catAllLabel"),
+    }),
+    [t]
+  )
+
   const [loading, setLoading] = React.useState(Boolean(token))
   const [saving, setSaving] = React.useState(false)
   const [tokenError, setTokenError] = React.useState<string | null>(
@@ -152,7 +164,7 @@ export function EmailPreferencesClient({
           if (cancelled) return
 
           if (!res.ok || !data?.preferences) {
-            setTokenError(data?.error || "This link is invalid or has expired.")
+            setTokenError(data?.error || t("linkExpiredFallback"))
             return
           }
 
@@ -170,7 +182,7 @@ export function EmailPreferencesClient({
         if (cancelled) return
 
         if (!res.ok || !data?.preferences) {
-          setTokenError(data?.error || "This link is invalid or has expired.")
+          setTokenError(data?.error || t("linkExpiredFallback"))
           return
         }
 
@@ -179,7 +191,7 @@ export function EmailPreferencesClient({
         setSavedSnapshot(data.preferences)
       } catch {
         if (!cancelled) {
-          setTokenError("Could not load your email preferences. Please try again.")
+          setTokenError(t("errLoad"))
         }
       } finally {
         if (!cancelled) setLoading(false)
@@ -190,23 +202,23 @@ export function EmailPreferencesClient({
     return () => {
       cancelled = true
     }
-  }, [token, action])
+  }, [token, action, t])
 
   const hasUnsavedChanges = React.useMemo(() => {
     if (!preferences || !savedSnapshot) return false
-    return CATEGORIES.some(
+    return CATEGORY_DEFS.some(
       (cat) => preferences[cat.flagKey] !== savedSnapshot[cat.flagKey]
     )
   }, [preferences, savedSnapshot])
 
-  function handleToggle(flagKey: CategoryItem["flagKey"], value: boolean) {
+  function handleToggle(flagKey: CategoryDef["flagKey"], value: boolean) {
     if (!preferences) return
     setStatusMessage(null)
     const next: PublicPreferences = {
       ...preferences,
       [flagKey]: value,
     }
-    next.allUnsubscribed = CATEGORIES.every((cat) => !next[cat.flagKey])
+    next.allUnsubscribed = CATEGORY_DEFS.every((cat) => !next[cat.flagKey])
     setPreferences(next)
   }
 
@@ -226,7 +238,7 @@ export function EmailPreferencesClient({
       if (!res.ok || !data?.preferences) {
         setStatusMessage({
           type: "error",
-          text: data?.error || "Could not save your preferences. Please try again.",
+          text: data?.error || t("errSave"),
         })
         return
       }
@@ -237,7 +249,7 @@ export function EmailPreferencesClient({
     } catch {
       setStatusMessage({
         type: "error",
-        text: "Network error while saving preferences. Please try again.",
+        text: t("errNetworkSave"),
       })
     } finally {
       setSaving(false)
@@ -256,7 +268,7 @@ export function EmailPreferencesClient({
         allowCasting: preferences.allowCasting,
         allowMarketing: preferences.allowMarketing,
       },
-      "Your email preferences have been saved."
+      t("savedSuccess")
     )
   }
 
@@ -264,7 +276,7 @@ export function EmailPreferencesClient({
     setQuickAppliedCategory(null)
     await persistPreferences(
       { mode: "all", unsubscribeAll: true },
-      "You have been unsubscribed from all release, casting, and newsletter emails."
+      t("unsubscribedAllSuccess")
     )
   }
 
@@ -272,7 +284,7 @@ export function EmailPreferencesClient({
     setQuickAppliedCategory(null)
     await persistPreferences(
       { mode: "resubscribe", resubscribeAll: true },
-      "All email notification categories have been re-enabled."
+      t("resubscribedAllSuccess")
     )
   }
 
@@ -282,12 +294,12 @@ export function EmailPreferencesClient({
       await handleResubscribeAll()
       return
     }
-    const matched = CATEGORIES.find((c) => c.id === quickAppliedCategory)
+    const matched = categories.find((c) => c.id === quickAppliedCategory)
     if (!matched) return
     setQuickAppliedCategory(null)
     await persistPreferences(
       { mode: "custom", [matched.flagKey]: true },
-      `Re-enabled notifications for ${matched.label.toLowerCase()}.`
+      t("reenabledCategorySuccess", { category: matched.label.toLowerCase() })
     )
   }
 
@@ -307,21 +319,19 @@ export function EmailPreferencesClient({
       if (!res.ok) {
         setRecoveryFeedback({
           type: "error",
-          text: data?.error || "Please enter a valid email address.",
+          text: data?.error || t("errInvalidEmail"),
         })
         return
       }
       setRecoveryFeedback({
         type: "success",
-        text:
-          data?.message ||
-          "If this email address is registered with us, we have sent a secure preferences link.",
+        text: data?.message || t("recoverySentDefault"),
       })
       setRecoveryEmail("")
     } catch {
       setRecoveryFeedback({
         type: "error",
-        text: "Network error. Please try again in a moment.",
+        text: t("errNetwork"),
       })
     } finally {
       setRecoverySending(false)
@@ -329,7 +339,7 @@ export function EmailPreferencesClient({
   }
 
   const enabledCount = preferences
-    ? CATEGORIES.filter((cat) => preferences[cat.flagKey]).length
+    ? CATEGORY_DEFS.filter((cat) => preferences[cat.flagKey]).length
     : 0
 
   return (
@@ -350,7 +360,7 @@ export function EmailPreferencesClient({
             style={{ color: "var(--text-secondary, #52525b)" }}
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Back to BUKKAKERY</span>
+            <span>{t("backToSite")}</span>
           </Link>
         </div>
 
@@ -371,23 +381,23 @@ export function EmailPreferencesClient({
                 textWrap: "balance",
               }}
             >
-              Email Preferences
+              {t("title")}
             </h1>
             <p
               className="mt-2 text-sm sm:text-base leading-relaxed"
               style={{ color: "var(--text-secondary, #52525b)" }}
             >
-              Choose exactly which notifications you want to receive from BUKKAKERY, or unsubscribe completely in one click.
+              {t("subtitle")}
             </p>
             {preferences && (
               <div
                 className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm"
                 style={{ color: "var(--text-muted, #71717a)" }}
               >
-                <span>Account: {preferences.maskedEmail}</span>
+                <span>{t("accountLabel", { email: preferences.maskedEmail })}</span>
                 <span aria-hidden="true">·</span>
                 <span className="tabular-nums">
-                  {enabledCount} of {CATEGORIES.length} active
+                  {t("activeCount", { enabled: enabledCount, total: categories.length })}
                 </span>
               </div>
             )}
@@ -398,7 +408,7 @@ export function EmailPreferencesClient({
             <div className="py-10 space-y-5" aria-busy="true" aria-live="polite">
               <div className="flex items-center gap-3 text-sm" style={{ color: "var(--text-secondary, #52525b)" }}>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Loading your preferences...</span>
+                <span>{t("loading")}</span>
               </div>
               {[1, 2, 3, 4, 5].map((idx) => (
                 <div
@@ -427,12 +437,12 @@ export function EmailPreferencesClient({
                     style={{ color: "var(--error-color, #dc2626)" }}
                   />
                   <div>
-                    <p className="font-semibold">Link expired or invalid</p>
+                    <p className="font-semibold">{t("linkExpiredTitle")}</p>
                     <p
                       className="mt-1 text-sm"
                       style={{ color: "var(--text-secondary, #52525b)" }}
                     >
-                      {tokenError} Request a fresh secure link below to update your email settings.
+                      {t("linkExpiredHint", { error: tokenError })}
                     </p>
                   </div>
                 </div>
@@ -445,7 +455,7 @@ export function EmailPreferencesClient({
                     className="block text-sm font-medium mb-2"
                     style={{ color: "var(--text-primary, #111111)" }}
                   >
-                    Email address
+                    {t("emailAddressLabel")}
                   </label>
                   <div className="flex flex-col sm:flex-row gap-3">
                     <Input
@@ -454,7 +464,7 @@ export function EmailPreferencesClient({
                       required
                       value={recoveryEmail}
                       onChange={(e) => setRecoveryEmail(e.target.value)}
-                      placeholder="you@example.com"
+                      placeholder={t("emailPlaceholder")}
                       className="h-11 rounded-none flex-1"
                       style={{
                         backgroundColor: "var(--form-input-bg, #ffffff)",
@@ -474,12 +484,12 @@ export function EmailPreferencesClient({
                       {recoverySending ? (
                         <>
                           <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                          Sending...
+                          {t("sending")}
                         </>
                       ) : (
                         <>
                           <Mail className="w-4 h-4 mr-2" />
-                          Send link
+                          {t("sendLink")}
                         </>
                       )}
                     </Button>
@@ -527,10 +537,12 @@ export function EmailPreferencesClient({
                     />
                     <div className="text-sm">
                       <p className="font-semibold" style={{ color: "var(--text-primary, #111111)" }}>
-                        Unsubscribed from {CATEGORY_LABELS[quickAppliedCategory]}
+                        {t("unsubscribedFromBanner", {
+                          category: categoryLabels[quickAppliedCategory],
+                        })}
                       </p>
                       <p className="mt-0.5" style={{ color: "var(--text-secondary, #52525b)" }}>
-                        You can fine-tune individual categories below or unsubscribe from everything at once.
+                        {t("quickBannerDesc")}
                       </p>
                     </div>
                   </div>
@@ -547,7 +559,7 @@ export function EmailPreferencesClient({
                     }}
                   >
                     <RotateCcw className="w-3.5 h-3.5 mr-1.5" />
-                    Undo
+                    {t("undo")}
                   </Button>
                 </div>
               )}
@@ -587,7 +599,7 @@ export function EmailPreferencesClient({
                 className="divide-y border-t border-b"
                 style={{ borderColor: "var(--border-color, #e4e4e7)" }}
               >
-                {CATEGORIES.map((category) => {
+                {categories.map((category) => {
                   const checked = preferences[category.flagKey]
                   const isOrigin = originCategory === category.id
 
@@ -611,7 +623,7 @@ export function EmailPreferencesClient({
                               className="text-xs"
                               style={{ color: "var(--text-muted, #71717a)" }}
                             >
-                              · Source of this email
+                              {t("sourceOfEmail")}
                             </span>
                           )}
                         </div>
@@ -632,7 +644,7 @@ export function EmailPreferencesClient({
                               : "var(--text-muted, #71717a)",
                           }}
                         >
-                          {checked ? "On" : "Off"}
+                          {checked ? t("on") : t("off")}
                         </span>
                         <Switch
                           id={`pref-${category.id}`}
@@ -665,10 +677,10 @@ export function EmailPreferencesClient({
                   {saving ? (
                     <>
                       <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Saving...
+                      {t("saving")}
                     </>
                   ) : (
-                    "Save preferences"
+                    t("savePreferences")
                   )}
                 </Button>
 
@@ -685,7 +697,7 @@ export function EmailPreferencesClient({
                       backgroundColor: "transparent",
                     }}
                   >
-                    Re-enable all notifications
+                    {t("reenableAll")}
                   </Button>
                 ) : (
                   <Button
@@ -700,7 +712,7 @@ export function EmailPreferencesClient({
                       backgroundColor: "transparent",
                     }}
                   >
-                    Unsubscribe from all
+                    {t("unsubscribeAll")}
                   </Button>
                 )}
               </div>
@@ -713,7 +725,7 @@ export function EmailPreferencesClient({
                   color: "var(--text-muted, #71717a)",
                 }}
               >
-                Essential account, security, password reset, order, and billing emails are transactional and will still be delivered when needed.
+                {t("transactionalNotice")}
               </p>
             </div>
           )}

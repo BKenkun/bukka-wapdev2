@@ -10,6 +10,9 @@ import { EyeIcon } from "@/components/eye-icon"
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import { getPersonalizedUpsellOffer } from "@/lib/personalized-upsell"
+import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
+import { getCachedTranslationsBatch, pickBatchTranslation } from "@/lib/i18n/content-translation"
+import type { Translator } from "@/lib/i18n/translate"
 import { redirect } from "next/navigation"
 
 const ChatIcon = () => (
@@ -32,24 +35,29 @@ const MessageIcon = () => (
   </svg>
 )
 
-function formatOrderStatus(status: string): string {
+function formatOrderStatus(status: string, t: Translator): string {
   const statusMap: Record<string, string> = {
-    PENDING: "PENDING",
-    PROCESSING: "PROCESSING",
-    SHIPPED: "SHIPPED",
-    DELIVERED: "DELIVERED",
-    CANCELLED: "CANCELLED",
-    REFUNDED: "REFUNDED",
+    PENDING: t("overview.orderStatusPending"),
+    PROCESSING: t("overview.orderStatusProcessing"),
+    SHIPPED: t("overview.orderStatusShipped"),
+    DELIVERED: t("overview.orderStatusDelivered"),
+    CANCELLED: t("overview.orderStatusCancelled"),
+    REFUNDED: t("overview.orderStatusRefunded"),
   }
   return statusMap[status] || status
 }
 
 export default async function MiCuentaPage() {
-  const session = await auth()
+  const [session, locale] = await Promise.all([auth(), getRequestLocale()])
 
   if (!session?.user?.id) {
     redirect("/login")
   }
+
+  const [t, tSubs] = await Promise.all([
+    getTranslations("account", locale),
+    getTranslations("subscriptions", locale),
+  ])
 
   // Fetch user data with stats
   const [user, watchHistoryCount, performersViewed, unreadMessages, recentOrders, interactions, upgradePlans, recentVideos, upsellOffer] = await Promise.all([
@@ -91,6 +99,7 @@ export default async function MiCuentaPage() {
           include: {
             product: {
               select: {
+                id: true,
                 name: true,
                 images: true,
               },
@@ -161,7 +170,7 @@ export default async function MiCuentaPage() {
       take: 6,
     }),
     // Personalized automated upsell offer based on favorites, watch history, and plan tier
-    getPersonalizedUpsellOffer(session.user.id),
+    getPersonalizedUpsellOffer(session.user.id, locale),
   ])
 
   if (!user) {
@@ -173,20 +182,30 @@ export default async function MiCuentaPage() {
     performersViewed.flatMap((h) => h.video.performers.map((p) => p.performerId))
   )
 
+  const orderProductIds = recentOrders
+    .map((o) => o.OrderItem[0]?.product?.id)
+    .filter((id): id is string => Boolean(id))
+  const recentVideoIds = recentVideos.map((h) => h.video.id)
+
+  const [productNameCache, videoTitleCache] = await Promise.all([
+    getCachedTranslationsBatch("PRODUCT", orderProductIds, locale, ["name"]),
+    getCachedTranslationsBatch("VIDEO", recentVideoIds, locale, ["title"]),
+  ])
+
   const stats = [
     {
       id: 1,
-      title: "Videos Watched",
+      title: t("overview.videosWatched"),
       count: watchHistoryCount.toString().padStart(2, "0"),
     },
     {
       id: 2,
-      title: "Performers Viewed",
+      title: t("overview.performersViewed"),
       count: uniquePerformers.size.toString().padStart(2, "0"),
     },
     {
       id: 3,
-      title: "Unread Messages",
+      title: t("overview.unreadMessages"),
       count: unreadMessages.toString().padStart(2, "0"),
     },
   ]
@@ -197,31 +216,36 @@ export default async function MiCuentaPage() {
   const interactionStats = [
     {
       id: 1,
-      title: "Topics Replied",
+      title: t("overview.topicsReplied"),
       count: postsWithReplies.toString().padStart(2, "0"),
       href: `/forum/perfil/${session.user.id}`,
     },
     {
       id: 2,
-      title: "Forum Activity",
+      title: t("overview.forumActivity"),
       count: totalForumActivity.toString().padStart(2, "0"),
       href: `/forum/perfil/${session.user.id}`,
     },
     {
       id: 3,
-      title: "Unread DMs",
+      title: t("overview.unreadDms"),
       count: unreadMessages.toString().padStart(2, "0"),
       href: undefined,
     },
   ]
 
-  const transformedOrders = recentOrders.map((order) => ({
-    id: order.id,
-    imageSrc: order.OrderItem[0]?.product?.images[0] || "/placeholder.jpg",
-    title: order.OrderItem[0]?.product?.name || "Product",
-    price: `${Number(order.total).toFixed(2)}€`,
-    status: formatOrderStatus(order.status),
-  }))
+  const transformedOrders = recentOrders.map((order) => {
+    const prod = order.OrderItem[0]?.product
+    return {
+      id: order.id,
+      imageSrc: prod?.images[0] || "/placeholder.jpg",
+      title: prod
+        ? pickBatchTranslation(productNameCache, prod.id, "name", prod.name)
+        : t("overview.productFallback"),
+      price: `${Number(order.total).toFixed(2)}€`,
+      status: formatOrderStatus(order.status, t),
+    }
+  })
 
   const transformedPlans = upgradePlans.map((plan) => {
     const rawFeatures = Array.isArray(plan.features) ? plan.features : []
@@ -245,19 +269,19 @@ export default async function MiCuentaPage() {
       slug: plan.slug,
       price: `${Number(plan.monthlyPrice).toFixed(2)} €`,
       features: features.slice(0, 5),
-      buttonText: `JOIN ${plan.name.toUpperCase()}`,
+      buttonText: t("overview.joinPlanUpper", { name: plan.name.toUpperCase() }),
     }
   })
 
   const transformedRecentVideos = recentVideos.map((h) => ({
     id: h.video.id,
     slug: h.video.slug,
-    title: h.video.title,
+    title: pickBatchTranslation(videoTitleCache, h.video.id, "title", h.video.title),
     thumbnailUrl: h.video.thumbnailUrl,
     performerName: h.video.performers[0]?.performer?.name || "",
   }))
 
-  const currentPlanName = user.SubscriptionPlan?.name || "Visitor"
+  const currentPlanName = user.SubscriptionPlan?.name || t("overview.visitorPlan")
   const isHighestPlan = user.SubscriptionPlan?.canAccessExclusive === true
   const isFreeOrNoplan = !user.SubscriptionPlan || user.SubscriptionPlan.isFree
 
@@ -267,7 +291,7 @@ export default async function MiCuentaPage() {
         {/* Welcome message */}
         <div className="mb-6">
           <h1 className="text-2xl font-bold" style={{ color: "var(--text-primary)" }}>
-            Hello, {user.name || "User"}
+            {t("overview.helloUser", { name: user.name || t("overview.defaultUser") })}
           </h1>
           <p style={{ color: "var(--text-muted)" }} className="text-sm">{user.email}</p>
         </div>
@@ -288,7 +312,7 @@ export default async function MiCuentaPage() {
 
         {/* MIS PEDIDOS Section */}
         <div className="mt-12">
-          <SectionHeader title="MY ORDERS" />
+          <SectionHeader title={t("overview.myOrdersHeader")} />
 
           <div className="mt-8 flex flex-col items-center gap-[5px]">
             {transformedOrders.length > 0 ? (
@@ -302,14 +326,14 @@ export default async function MiCuentaPage() {
                 />
               ))
             ) : (
-              <p style={{ color: "var(--text-muted)" }}>No orders yet</p>
+              <p style={{ color: "var(--text-muted)" }}>{t("overview.noOrdersYet")}</p>
             )}
           </div>
         </div>
 
         {/* SUBSCRIPCION Section */}
         <div className="mt-12">
-          <SectionHeader title="SUBSCRIPTION" />
+          <SectionHeader title={t("subscription.sectionHeader")} />
 
           <div className="mt-8 flex flex-col items-center">
             {/* Current Plan Card */}
@@ -340,21 +364,21 @@ export default async function MiCuentaPage() {
                   </svg>
                 </div>
                 <h3 className="font-montserrat text-[24px] font-bold leading-8" style={{ color: "var(--text-primary)" }}>
-                  Plan {currentPlanName}
+                  {t("subscription.planLabel", { name: currentPlanName })}
                 </h3>
               </div>
 
               <div className="ml-[76px] flex items-center gap-2">
                 <span className="bg-[var(--brand-color)] text-white text-[13px] font-medium px-3 py-1">
                   {user.subscriptionEnd && new Date(user.subscriptionEnd) > new Date()
-                    ? "Active"
+                    ? t("subscription.statusActive")
                     : isFreeOrNoplan
-                    ? "Free"
-                    : "Expired"}
+                    ? t("subscription.statusFree")
+                    : t("subscription.statusExpired")}
                 </span>
                 {user.subscriptionEnd && new Date(user.subscriptionEnd) > new Date() && (
                   <span className="font-montserrat text-[14px] font-normal leading-5" style={{ color: "var(--text-muted)" }}>
-                    · Auto-renews
+                    {t("overview.autoRenewsDot")}
                   </span>
                 )}
               </div>
@@ -370,7 +394,7 @@ export default async function MiCuentaPage() {
             {/* Upgrade Plans */}
             <div className="mt-12 w-full max-w-[961px]">
               <h2 className="font-montserrat text-[22px] font-bold leading-snug" style={{ color: "var(--text-primary)" }}>
-                {isHighestPlan ? "Your current plan" : "Upgrade your plan"}
+                {isHighestPlan ? t("overview.yourCurrentPlan") : t("overview.upgradeYourPlan")}
               </h2>
 
               {isHighestPlan ? (
@@ -381,8 +405,12 @@ export default async function MiCuentaPage() {
                     border: "1px solid var(--border-color)",
                   }}
                 >
-                  <p className="font-bold text-lg" style={{ color: "var(--accent-color)" }}>You have the highest plan!</p>
-                  <p className="mt-2 text-sm" style={{ color: "var(--text-muted)" }}>You have full access to all exclusive content.</p>
+                  <p className="font-bold text-lg" style={{ color: "var(--accent-color)" }}>
+                    {t("overview.highestPlanTitle")}
+                  </p>
+                  <p className="mt-2 text-sm" style={{ color: "var(--text-muted)" }}>
+                    {t("overview.highestPlanDesc")}
+                  </p>
                 </div>
               ) : transformedPlans.length > 0 ? (
                 <>
@@ -395,6 +423,7 @@ export default async function MiCuentaPage() {
                         features={plan.features}
                         buttonText={plan.buttonText}
                         href={`/my-account/subscription?plan=${plan.slug}`}
+                        perMonthLabel={tSubs("perMonthShort")}
                       />
                     ))}
                   </div>
@@ -404,7 +433,7 @@ export default async function MiCuentaPage() {
                       href="/my-account/subscription"
                       className="text-[var(--accent-color)] font-montserrat text-[16.586px] font-bold leading-normal uppercase hover:underline"
                     >
-                      View all plans
+                      {t("overview.viewAllPlans")}
                     </Link>
                   </div>
                 </>
@@ -415,7 +444,7 @@ export default async function MiCuentaPage() {
 
         {/* INTERACCIONES Section */}
         <div className="mt-12">
-          <SectionHeader title="INTERACTIONS" />
+          <SectionHeader title={t("overview.interactionsHeader")} />
 
           <div className="mt-8 flex flex-col lg:flex-row gap-[20px] items-stretch justify-center">
             {interactionStats.map((interaction) => (
@@ -432,7 +461,7 @@ export default async function MiCuentaPage() {
 
         {/* ULTIMOS VIDEOS Section */}
         <div className="mt-12 mb-[50px]">
-          <SectionHeader title="RECENT VIDEOS" />
+          <SectionHeader title={t("overview.recentVideosHeader")} />
 
           {transformedRecentVideos.length > 0 ? (
             <div className="mt-8 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
@@ -455,7 +484,10 @@ export default async function MiCuentaPage() {
             </div>
           ) : (
             <p className="mt-8 text-center" style={{ color: "var(--text-muted)" }}>
-              You haven't watched any videos yet. <Link href="/videos" className="text-[var(--accent-color)] hover:underline">Browse videos</Link>
+              {t("overview.noRecentVideosPrefix")}{" "}
+              <Link href="/videos" className="text-[var(--accent-color)] hover:underline">
+                {t("overview.browseVideos")}
+              </Link>
             </p>
           )}
         </div>

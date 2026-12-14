@@ -5,6 +5,11 @@ import { ShopSectionRenderer } from "@/components/shop/shop-section-renderer"
 import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
 import { formatLocaleNumber } from "@/lib/i18n/format"
 import { getCachedTranslationsBatch, pickBatchTranslation } from "@/lib/i18n/content-translation"
+import {
+  SHOP_SECTION_FIELD_SPECS,
+  applyShopSectionTranslations,
+  extractShopSectionSourceMap,
+} from "@/lib/i18n/section-fields"
 
 interface SearchParams {
   page?: string
@@ -77,11 +82,30 @@ export default async function TiendaPage({
     getRequestLocale(),
   ])
 
-  const [t, tCommon, productNameCache] = await Promise.all([
+  const [t, tCommon, productNameCache, sectionCache] = await Promise.all([
     getTranslations("shop", locale),
     getTranslations("common", locale),
     getCachedTranslationsBatch("PRODUCT", productsRaw.map((p) => p.id), locale, ["name"]),
+    sections && sections.length > 0
+      ? getCachedTranslationsBatch(
+          "SHOP_SECTION",
+          sections.map((s) => s.id),
+          locale,
+          Object.keys(SHOP_SECTION_FIELD_SPECS)
+        )
+      : Promise.resolve(new Map()),
   ])
+
+  const localizedSections = sections
+    ? sections.map((section) => {
+        const sourceMap = extractShopSectionSourceMap(section)
+        const translatedFields: Record<string, string> = {}
+        for (const [field, sourceVal] of Object.entries(sourceMap)) {
+          translatedFields[field] = pickBatchTranslation(sectionCache, section.id, field, sourceVal)
+        }
+        return applyShopSectionTranslations(section, translatedFields)
+      })
+    : null
 
   const products = productsRaw.map((p) => {
     const effectiveStock = p.productType === "VARIABLE"
@@ -112,12 +136,12 @@ export default async function TiendaPage({
   }
 
   // Separate sections: before PRODUCTS_GRID and after
-  const sectionsBefore: typeof sections = []
-  const sectionsAfter: typeof sections = []
+  const sectionsBefore: NonNullable<typeof localizedSections> = []
+  const sectionsAfter: NonNullable<typeof localizedSections> = []
   let foundProductsGrid = false
 
-  if (sections && sections.length > 0) {
-    for (const section of sections) {
+  if (localizedSections && localizedSections.length > 0) {
+    for (const section of localizedSections) {
       if (section.type === "PRODUCTS_GRID") {
         foundProductsGrid = true
         continue // We render our own products grid with pagination
@@ -130,7 +154,7 @@ export default async function TiendaPage({
     }
   }
 
-  const hasSections = sections && sections.length > 0
+  const hasSections = Boolean(localizedSections && localizedSections.length > 0)
 
   return (
     <main className="flex-1 flex flex-col">
@@ -138,6 +162,7 @@ export default async function TiendaPage({
       {hasSections && sectionsBefore.map((section) => (
         <ShopSectionRenderer
           key={section.id}
+          locale={locale}
           section={{
             ...section,
             config: section.config as Record<string, unknown> | null,
@@ -303,6 +328,7 @@ export default async function TiendaPage({
       {hasSections && sectionsAfter.map((section) => (
         <ShopSectionRenderer
           key={section.id}
+          locale={locale}
           section={{
             ...section,
             config: section.config as Record<string, unknown> | null,

@@ -3,9 +3,14 @@ import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import { SectionHeader } from "@/components/section-header"
 import { PublicPlansClient } from "./public-plans-client"
+import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
 
-export const metadata = {
-  title: "Subscriptions",
+export async function generateMetadata() {
+  const locale = await getRequestLocale()
+  const t = await getTranslations("subscriptions", locale)
+  return {
+    title: t("metaTitle"),
+  }
 }
 
 export default async function PublicSubscriptionsPage() {
@@ -15,6 +20,9 @@ export default async function PublicSubscriptionsPage() {
   if (session?.user?.id) {
     redirect("/my-account/subscription")
   }
+
+  const locale = await getRequestLocale()
+  const t = await getTranslations("subscriptions", locale)
 
   const subscriptionPlans = await prisma.subscriptionPlan.findMany({
     where: { isActive: true },
@@ -27,10 +35,10 @@ export default async function PublicSubscriptionsPage() {
       : []
     const monthlyPrice = Number(plan.monthlyPrice)
 
-    const priceDisplay = plan.isFree ? "Free" : `${monthlyPrice.toFixed(2)} €`
+    const priceDisplay = plan.isFree ? t("free") : `${monthlyPrice.toFixed(2)} €`
 
     // Planes gratuitos no tienen botón de compra; el resto invita a registrarse
-    const buttonText = plan.isFree ? "" : `Join ${plan.name}`
+    const buttonText = plan.isFree ? "" : t("joinPlan", { name: plan.name })
 
     return {
       id: plan.id,
@@ -53,12 +61,12 @@ export default async function PublicSubscriptionsPage() {
       style={{ backgroundColor: "var(--global-bg)", color: "var(--text-primary)" }}
     >
       <main className="pt-8 flex flex-col flex-1 pb-12 px-4 md:px-8">
-        <SectionHeader title="SUBSCRIPTIONS" />
+        <SectionHeader title={t("headerTitle")} />
         <p
           className="mt-4 text-center text-sm"
           style={{ color: "var(--text-muted)", fontFamily: "var(--global-font)" }}
         >
-          Choose your plan. You will create your account during checkout.
+          {t("choosePlanSubtitle")}
         </p>
         <div className="mt-10 max-w-[1400px] w-full mx-auto">
           <PublicPlansClient plans={transformedPlans} />

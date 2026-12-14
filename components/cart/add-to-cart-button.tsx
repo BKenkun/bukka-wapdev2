@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { toast } from "sonner"
+import { useTranslations } from "@/components/locale-provider"
 
 interface AddToCartButtonProps {
   productId: string
@@ -18,6 +19,7 @@ export function AddToCartButton({
   className = "",
   quantity = 1,
 }: AddToCartButtonProps) {
+  const t = useTranslations("shop")
   const [loading, setLoading] = useState(false)
 
   const isOutOfStock = trackInventory && stock === 0
@@ -34,16 +36,16 @@ export function AddToCartButton({
       })
 
       if (res.ok) {
-        toast.success("Product added to cart")
+        toast.success(t("addedToCart"))
         // Dispatch custom event to update cart button
         window.dispatchEvent(new CustomEvent("cart-updated"))
       } else {
         const error = await res.json()
-        toast.error(error.error || "Error adding to cart")
+        toast.error(error.error || t("addToCartError"))
       }
     } catch (error) {
       console.error("Error adding to cart:", error)
-      toast.error("Error adding to cart")
+      toast.error(t("addToCartError"))
     } finally {
       setLoading(false)
     }
@@ -65,7 +67,7 @@ export function AddToCartButton({
         padding: "12px 72px",
       }}
     >
-      {loading ? "Adding..." : isOutOfStock ? "Sold Out" : "Add to Cart"}
+      {loading ? t("adding") : isOutOfStock ? t("soldOut") : t("addToCart")}
     </button>
   )
 }

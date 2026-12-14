@@ -3,6 +3,7 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 import { safeParseJson } from "@/lib/safe-json"
+import { useTranslations } from "@/components/locale-provider"
 
 interface ShippingRate {
   id: string
@@ -40,6 +41,7 @@ export function ShippingCalculator({
   selectedRateId,
   className,
 }: ShippingCalculatorProps) {
+  const t = useTranslations("checkout")
   const [loading, setLoading] = React.useState(false)
   const [rates, setRates] = React.useState<ShippingRate[]>([])
   const [freeShippingInfo, setFreeShippingInfo] = React.useState<FreeShippingInfo | null>(null)
@@ -89,16 +91,16 @@ export function ShippingCalculator({
           }
         }
       } else {
-        setError(data?.message || data?.error || "Error calculating shipping")
+        setError(data?.message || data?.error || t("shippingCalcErr"))
         setRates([])
       }
     } catch {
-      setError("Error calculating shipping")
+      setError(t("shippingCalcErr"))
       setRates([])
     } finally {
       setLoading(false)
     }
-  }, [postalCode, country, subtotal, selectedRateId, onShippingRateSelect])
+  }, [postalCode, country, subtotal, selectedRateId, onShippingRateSelect, t])
 
   // Recalculate when subtotal changes (for free shipping)
   React.useEffect(() => {
@@ -133,7 +135,7 @@ export function ShippingCalculator({
       {/* Postal Code Input */}
       <div>
         <label className="block text-sm font-medium mb-2" style={{ color: "var(--form-label-color)" }}>
-          Postal Code
+          {t("shippingCalcPostalCode")}
         </label>
         <div className="flex gap-2">
           <input
@@ -142,7 +144,7 @@ export function ShippingCalculator({
             onChange={(e) => onPostalCodeChange(e.target.value.replace(/\D/g, "").slice(0, 5))}
             onBlur={handlePostalCodeBlur}
             onKeyDown={handlePostalCodeKeyDown}
-            placeholder="E.g. 28001"
+            placeholder={t("shippingCalcPlaceholder")}
             className="flex-1 px-4 py-2 focus:outline-none"
             style={{ backgroundColor: "var(--surface-bg)", border: "1px solid var(--form-input-border)", color: "var(--form-input-text)" }}
             onFocus={(e) => e.currentTarget.style.borderColor = "var(--form-input-focus-border)"}
@@ -153,7 +155,7 @@ export function ShippingCalculator({
             disabled={loading || postalCode.length < 4}
             className="btn-primary px-4 py-2"
           >
-            {loading ? "..." : "Calculate"}
+            {loading ? "..." : t("shippingCalcCalculate")}
           </button>
         </div>
       </div>
@@ -167,7 +169,7 @@ export function ShippingCalculator({
       {rates.length > 0 && (
         <div className="space-y-2">
           <label className="block text-sm font-medium" style={{ color: "var(--form-label-color)" }}>
-            Shipping method
+            {t("shippingCalcMethod")}
           </label>
           {rates.map((rate) => {
             const radioId = `shipping-rate-${rate.id}`
@@ -209,7 +211,9 @@ export function ShippingCalculator({
                     )}
                     {rate.estimatedDays && (
                       <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-                        Delivery in {rate.estimatedDays} {rate.estimatedDays === 1 ? "day" : "days"}
+                        {rate.estimatedDays === 1
+                          ? t("shippingCalcDeliveryDay", { days: rate.estimatedDays })
+                          : t("shippingCalcDeliveryDays", { days: rate.estimatedDays })}
                       </p>
                     )}
                   </div>
@@ -222,7 +226,7 @@ export function ShippingCalculator({
                           {rate.originalPrice.toFixed(2)} €
                         </span>
                       )}
-                      <span className="font-bold" style={{ color: "var(--success-color)" }}>FREE</span>
+                      <span className="font-bold" style={{ color: "var(--success-color)" }}>{t("freeLabel")}</span>
                     </div>
                   ) : (
                     <span className="font-bold" style={{ color: "var(--text-primary)" }}>{rate.price.toFixed(2)} €</span>
@@ -237,7 +241,7 @@ export function ShippingCalculator({
       {/* No shipping available message */}
       {hasCalculated && rates.length === 0 && !error && (
         <p className="text-sm" style={{ color: "var(--warning-color)" }}>
-          No shipping options available for this postal code
+          {t("shippingCalcNoOptions")}
         </p>
       )}
     </div>
@@ -252,6 +256,7 @@ interface FreeShippingProgressProps {
 }
 
 export function FreeShippingProgress({ remaining, percentage, threshold }: FreeShippingProgressProps) {
+  const t = useTranslations("checkout")
   return (
     <div className="p-4" style={{ backgroundColor: "var(--surface-bg)", border: "1px solid var(--border-color)" }}>
       <div className="flex items-center gap-2 mb-2">
@@ -275,10 +280,12 @@ export function FreeShippingProgress({ remaining, percentage, threshold }: FreeS
         <p className="text-sm" style={{ color: "var(--text-primary)" }}>
           {remaining > 0 ? (
             <>
-              Add <span className="font-bold" style={{ color: "var(--brand-color)" }}>{remaining.toFixed(2)} €</span> more for FREE shipping
+              {t("shippingCalcFreePrefix")}{" "}
+              <span className="font-bold" style={{ color: "var(--brand-color)" }}>{remaining.toFixed(2)} €</span>{" "}
+              {t("shippingCalcFreeSuffix")}
             </>
           ) : (
-            <span className="font-medium" style={{ color: "var(--success-color)" }}>You have FREE shipping!</span>
+            <span className="font-medium" style={{ color: "var(--success-color)" }}>{t("shippingCalcFreeUnlocked")}</span>
           )}
         </p>
       </div>
@@ -292,7 +299,7 @@ export function FreeShippingProgress({ remaining, percentage, threshold }: FreeS
         />
       </div>
       <p className="text-xs mt-1 text-right" style={{ color: "var(--text-muted)" }}>
-        Free shipping from {threshold.toFixed(2)} €
+        {t("shippingCalcFreeFrom", { amount: threshold.toFixed(2) })}
       </p>
     </div>
   )

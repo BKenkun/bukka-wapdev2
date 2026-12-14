@@ -3,8 +3,10 @@
 import { useState } from "react"
 import Link from "next/link"
 import { Loader2, CheckCircle, Mail } from "lucide-react"
+import { useTranslations } from "@/components/locale-provider"
 
 export default function ContactPage() {
+  const t = useTranslations("contact")
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -31,7 +33,7 @@ export default function ContactPage() {
       const data = await res.json()
 
       if (!res.ok) {
-        setError(data.error || "An error occurred")
+        setError(data.error || t("errGeneric"))
         return
       }
 
@@ -39,7 +41,7 @@ export default function ContactPage() {
       setFormData({ name: "", email: "", subject: "", message: "" })
       setGdprConsent(false)
     } catch {
-      setError("Connection error. Please try again.")
+      setError(t("errConnection"))
     } finally {
       setIsSubmitting(false)
     }
@@ -62,13 +64,13 @@ export default function ContactPage() {
             <CheckCircle className="w-10 h-10" style={{ color: "var(--brand-color)" }} />
           </div>
           <h1 className="text-2xl font-bold mb-4" style={{ color: "var(--text-primary)", fontFamily: "var(--global-font)" }}>
-            Message Sent
+            {t("sentTitle")}
           </h1>
           <p className="mb-8" style={{ color: "var(--text-muted)" }}>
-            Thank you for contacting us. We will get back to you as soon as possible.
+            {t("sentDesc")}
           </p>
           <Link href="/" className="btn-primary inline-block">
-            Back to Home
+            {t("backToHome")}
           </Link>
         </div>
       </main>
@@ -86,11 +88,11 @@ export default function ContactPage() {
               className="font-montserrat font-bold"
               style={{ color: "var(--text-primary)", fontSize: "30px", lineHeight: "36px" }}
             >
-              Contact & Support
+              {t("title")}
             </h1>
           </div>
           <p style={{ color: "var(--text-muted)" }}>
-            Have a question, suggestion, or need help? Fill out the form below and we will respond as soon as possible.
+            {t("subtitle")}
           </p>
         </div>
 
@@ -105,13 +107,13 @@ export default function ContactPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
               <label className="block text-sm font-medium mb-2" style={{ color: "var(--form-label-color)" }}>
-                Name *
+                {t("nameLabel")}
               </label>
               <input
                 type="text"
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                placeholder="Your name"
+                placeholder={t("namePlaceholder")}
                 required
                 disabled={isSubmitting}
                 className="w-full px-4 py-3 focus:outline-none transition-colors"
@@ -122,13 +124,13 @@ export default function ContactPage() {
             </div>
             <div>
               <label className="block text-sm font-medium mb-2" style={{ color: "var(--form-label-color)" }}>
-                Email *
+                {t("emailLabel")}
               </label>
               <input
                 type="email"
                 value={formData.email}
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                placeholder="your@email.com"
+                placeholder={t("emailPlaceholder")}
                 required
                 disabled={isSubmitting}
                 className="w-full px-4 py-3 focus:outline-none transition-colors"
@@ -141,13 +143,13 @@ export default function ContactPage() {
 
           <div>
             <label className="block text-sm font-medium mb-2" style={{ color: "var(--form-label-color)" }}>
-              Subject *
+              {t("subjectLabel")}
             </label>
             <input
               type="text"
               value={formData.subject}
               onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
-              placeholder="What is this about?"
+              placeholder={t("subjectPlaceholder")}
               required
               disabled={isSubmitting}
               className="w-full px-4 py-3 focus:outline-none transition-colors"
@@ -159,12 +161,12 @@ export default function ContactPage() {
 
           <div>
             <label className="block text-sm font-medium mb-2" style={{ color: "var(--form-label-color)" }}>
-              Message *
+              {t("messageLabel")}
             </label>
             <textarea
               value={formData.message}
               onChange={(e) => setFormData({ ...formData, message: e.target.value })}
-              placeholder="Write your message here..."
+              placeholder={t("messagePlaceholder")}
               required
               disabled={isSubmitting}
               rows={6}
@@ -186,11 +188,11 @@ export default function ContactPage() {
               className="mt-1 w-4 h-4 cursor-pointer accent-[var(--brand-color)]"
             />
             <label htmlFor="gdpr-consent" className="text-sm cursor-pointer" style={{ color: "var(--text-muted)" }}>
-              I have read and accept the{" "}
+              {t("gdprPrefix")}{" "}
               <Link href="/p/privacy-policy" className="underline" style={{ color: "var(--brand-color)" }}>
-                Privacy Policy
+                {t("privacyPolicy")}
               </Link>
-              . I consent to the processing of my personal data to respond to my inquiry, in accordance with Regulation (EU) 2016/679 (GDPR). I understand I can withdraw my consent at any time.
+              {t("gdprSuffix")}
             </label>
           </div>
 
@@ -202,15 +204,15 @@ export default function ContactPage() {
             {isSubmitting ? (
               <span className="flex items-center justify-center gap-2">
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Sending...
+                {t("sending")}
               </span>
             ) : (
-              "Send Message"
+              t("sendMessage")
             )}
           </button>
 
           <p className="text-xs text-center" style={{ color: "var(--text-muted)" }}>
-            Your data will only be used to respond to your inquiry and will not be shared with third parties.
+            {t("privacyNote")}
           </p>
         </form>
       </div>

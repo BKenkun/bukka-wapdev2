@@ -1,15 +1,11 @@
 import type React from "react"
-import { randomInt } from "crypto"
 import Link from "next/link"
 import { redirect } from "next/navigation"
 import { ArrowLeft } from "lucide-react"
 import { auth } from "@/lib/auth"
-import { prisma } from "@/lib/prisma"
+import { getRandomPerformerGalleryCandidates } from "@/lib/performer-gallery"
 import { LoginForm } from "@/components/login-form"
-import {
-  AdminLoginGallery,
-  type AdminLoginGalleryCandidate,
-} from "@/components/admin-login-gallery"
+import { AdminLoginGallery } from "@/components/admin-login-gallery"
 
 export const dynamic = "force-dynamic"
 export const revalidate = 0
@@ -19,110 +15,6 @@ function getSafeCallbackUrl(raw?: string): string {
     return raw
   }
   return "/admin"
-}
-
-function shuffleWithCrypto<T>(items: T[]): T[] {
-  const list = [...items]
-  for (let i = list.length - 1; i > 0; i--) {
-    const j = randomInt(i + 1)
-    const tmp = list[i]
-    list[i] = list[j]
-    list[j] = tmp
-  }
-  return list
-}
-
-async function getRandomPerformerGalleryCandidates(
-  limit = 8
-): Promise<AdminLoginGalleryCandidate[]> {
-  try {
-    const [photos, performers] = await Promise.all([
-      prisma.performerPhoto.findMany({
-        select: {
-          imageUrl: true,
-          caption: true,
-          performer: {
-            select: {
-              name: true,
-              slug: true,
-            },
-          },
-        },
-      }),
-      prisma.performer.findMany({
-        select: {
-          name: true,
-          slug: true,
-          galleryImages: true,
-          coverImage: true,
-          profileImage: true,
-        },
-      }),
-    ])
-
-    const seen = new Set<string>()
-    const galleryPool: AdminLoginGalleryCandidate[] = []
-
-    const addUnique = (
-      target: AdminLoginGalleryCandidate[],
-      candidate: AdminLoginGalleryCandidate
-    ) => {
-      const url = candidate.imageUrl?.trim()
-      if (!url || seen.has(url)) return
-      seen.add(url)
-      target.push({ ...candidate, imageUrl: url })
-    }
-
-    // 1. Primary pool: all performer gallery photos (PerformerPhoto + Performer.galleryImages)
-    for (const photo of photos) {
-      addUnique(galleryPool, {
-        imageUrl: photo.imageUrl,
-        performerName: photo.performer.name,
-        performerSlug: photo.performer.slug,
-        caption: photo.caption,
-      })
-    }
-
-    for (const performer of performers) {
-      if (Array.isArray(performer.galleryImages)) {
-        for (const imageUrl of performer.galleryImages) {
-          addUnique(galleryPool, {
-            imageUrl,
-            performerName: performer.name,
-            performerSlug: performer.slug,
-          })
-        }
-      }
-    }
-
-    if (galleryPool.length > 0) {
-      return shuffleWithCrypto(galleryPool).slice(0, limit)
-    }
-
-    // 2. Fallback only if no gallery photos exist yet: performer covers/portraits
-    const fallbackPool: AdminLoginGalleryCandidate[] = []
-    for (const performer of performers) {
-      if (performer.coverImage) {
-        addUnique(fallbackPool, {
-          imageUrl: performer.coverImage,
-          performerName: performer.name,
-          performerSlug: performer.slug,
-        })
-      }
-      if (performer.profileImage) {
-        addUnique(fallbackPool, {
-          imageUrl: performer.profileImage,
-          performerName: performer.name,
-          performerSlug: performer.slug,
-        })
-      }
-    }
-
-    return shuffleWithCrypto(fallbackPool).slice(0, limit)
-  } catch (error) {
-    console.error("Error loading random performer gallery photos:", error)
-    return []
-  }
 }
 
 interface AdminLoginPageProps {

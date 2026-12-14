@@ -42,6 +42,18 @@ const nextConfig = {
     '@aws-sdk/client-s3',
     '@aws-sdk/s3-request-presigner',
   ],
+  experimental: {
+    turbopackFileSystemCacheForDev: false,
+    preloadEntriesOnStart: false,
+    memoryBasedWorkersCount: true,
+    webpackMemoryOptimizations: true,
+    optimizePackageImports: [
+      '@tabler/icons-react',
+      'lucide-react',
+      'date-fns',
+      'recharts',
+    ],
+  },
   outputFileTracingIncludes: {
     '/**/*': [
       './node_modules/.prisma/**/*',

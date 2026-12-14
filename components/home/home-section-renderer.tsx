@@ -19,6 +19,12 @@ import {
 import { resolveUpcomingScene, type CountdownSectionConfig } from "@/lib/upcoming-scene"
 import { resolveBannerSection } from "@/lib/banner-resolver"
 import type { UnifiedBannerConfig } from "@/lib/banner-config"
+import type { AppLocale } from "@/lib/i18n/config"
+import { getRequestLocale } from "@/lib/i18n/server"
+import {
+  getCachedTranslationsBatch,
+  pickBatchTranslation,
+} from "@/lib/i18n/content-translation"
 
 interface HomeSection {
   id: string
@@ -31,6 +37,7 @@ interface HomeSection {
 
 interface HomeSectionRendererProps {
   section: HomeSection
+  locale?: AppLocale
 }
 
 interface VideoGridConfig {
@@ -80,7 +87,10 @@ interface VideoData {
   limitedAccessUntil?: string | null
 }
 
-async function getVideosForSection(config: VideoGridConfig): Promise<VideoData[]> {
+async function getVideosForSection(
+  config: VideoGridConfig,
+  locale: AppLocale
+): Promise<VideoData[]> {
   const limit = config.limit || 6
 
   try {
@@ -107,7 +117,7 @@ async function getVideosForSection(config: VideoGridConfig): Promise<VideoData[]
       isLimitedEdition: boolean
       limitedAccessUntil: Date | null
       performers: Array<{ performer: { name: string; slug: string } }>
-      categories: Array<{ category: { name: string } }>
+      categories: Array<{ category: { id: string; name: string } }>
     }>
 
     const videoSelect = {
@@ -129,7 +139,7 @@ async function getVideosForSection(config: VideoGridConfig): Promise<VideoData[]
       isLimitedEdition: true,
       limitedAccessUntil: true,
       performers: { include: { performer: { select: { name: true, slug: true } } } },
-      categories: { include: { category: { select: { name: true } } }, take: 1 },
+      categories: { include: { category: { select: { id: true, name: true } } }, take: 1 },
     }
 
     // Calculate date for weekly filtering
@@ -289,6 +299,23 @@ async function getVideosForSection(config: VideoGridConfig): Promise<VideoData[]
       }
     }
 
+    const categoryIds = Array.from(
+      new Set(
+        videos
+          .map((v) => v.categories[0]?.category?.id)
+          .filter((id): id is string => Boolean(id))
+      )
+    )
+    const [videoCache, categoryCache] = await Promise.all([
+      getCachedTranslationsBatch(
+        "VIDEO",
+        videos.map((v) => v.id),
+        locale,
+        ["title"]
+      ),
+      getCachedTranslationsBatch("VIDEO_CATEGORY", categoryIds, locale, ["name"]),
+    ])
+
     // Transform to VideoGrid format with signed preview URLs (skip previews for scheduled videos)
     return Promise.all(
       videos.map(async (video) => {
@@ -311,17 +338,21 @@ async function getVideosForSection(config: VideoGridConfig): Promise<VideoData[]
           }
         }
 
+        const firstCategory = video.categories[0]?.category
+
         return {
           id: video.id,
           slug: video.slug,
-          title: video.title,
+          title: pickBatchTranslation(videoCache, video.id, "title", video.title),
           views: formatViews(video.viewCount),
           imageUrl: video.thumbnailUrl || "/images/placeholder-video.jpg",
           previewUrl: videoPreviewUrl,
           previewStartTime: video.previewStartTime,
           previewEndTime: video.previewEndTime,
           isVerified: true,
-          category: video.categories[0]?.category.name,
+          category: firstCategory
+            ? pickBatchTranslation(categoryCache, firstCategory.id, "name", firstCategory.name)
+            : undefined,
           performers: video.performers.map((p) => ({ name: p.performer.name, slug: p.performer.slug })),
           publishedAt: video.releaseDate || undefined,
           comingSoon: scheduled,
@@ -453,13 +484,14 @@ function calculateLikePercentage(likes: number, views: number): string {
   return `${percentage}%`
 }
 
-export async function HomeSectionRenderer({ section }: HomeSectionRendererProps) {
+export async function HomeSectionRenderer({ section, locale }: HomeSectionRendererProps) {
+  const activeLocale = locale ?? (await getRequestLocale())
   const config = section.config || {}
 
   switch (section.type) {
     case "HERO": {
       const bannerConfig = config as UnifiedBannerConfig
-      const resolved = await resolveBannerSection(config, "HERO")
+      const resolved = await resolveBannerSection(config, "HERO", activeLocale)
 
       return (
         <CtaBanner
@@ -482,7 +514,7 @@ export async function HomeSectionRenderer({ section }: HomeSectionRendererProps)
 
     case "VIDEO_GRID": {
       const videoConfig = config as VideoGridConfig
-      const videos = await getVideosForSection(videoConfig)
+      const videos = await getVideosForSection(videoConfig, activeLocale)
 
       return (
         <>
@@ -517,7 +549,7 @@ export async function HomeSectionRenderer({ section }: HomeSectionRendererProps)
 
     case "CTA_BANNER": {
       const bannerConfig = config as UnifiedBannerConfig
-      const resolved = await resolveBannerSection(config, "CTA_BANNER")
+      const resolved = await resolveBannerSection(config, "CTA_BANNER", activeLocale)
 
       return (
         <CtaBanner
@@ -540,7 +572,7 @@ export async function HomeSectionRenderer({ section }: HomeSectionRendererProps)
 
     case "COUNTDOWN": {
       const countdownConfig = config as CountdownSectionConfig
-      const resolved = await resolveUpcomingScene(countdownConfig)
+      const resolved = await resolveUpcomingScene(countdownConfig, activeLocale)
 
       return (
         <CountdownTimer
@@ -564,11 +596,14 @@ export async function HomeSectionRenderer({ section }: HomeSectionRendererProps)
 
     case "CATEGORY_FEATURED": {
       const categoryConfig = config as VideoGridConfig
-      const videos = await getVideosForSection({
-        source: "category",
-        categorySlug: categoryConfig.categorySlug,
-        limit: categoryConfig.limit || 6,
-      })
+      const videos = await getVideosForSection(
+        {
+          source: "category",
+          categorySlug: categoryConfig.categorySlug,
+          limit: categoryConfig.limit || 6,
+        },
+        activeLocale
+      )
 
       return (
         <>

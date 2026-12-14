@@ -6,6 +6,7 @@ import Link from "next/link"
 import { ShoppingCart } from "lucide-react"
 import { AddToCartButton } from "@/components/cart/add-to-cart-button"
 import { StarRating } from "@/components/shop/star-rating"
+import { useTranslations } from "@/components/locale-provider"
 
 interface ProductCardProps {
   product: {
@@ -29,6 +30,7 @@ interface ProductCardProps {
 type BadgeType = "Sale" | "New" | null
 
 export function ProductCard({ product }: ProductCardProps) {
+  const t = useTranslations("shop")
   const hasDiscount = product.compareAtPrice && Number(product.compareAtPrice) > Number(product.price)
   const discountPercent = hasDiscount
     ? Math.round((1 - Number(product.price) / Number(product.compareAtPrice)) * 100)
@@ -63,7 +65,7 @@ export function ProductCard({ product }: ProductCardProps) {
               border: badge === "New" ? "1px solid rgba(255,255,255,0.3)" : "none",
             }}
           >
-            {badge === "Sale" ? `-${discountPercent}%` : "New"}
+            {badge === "Sale" ? `-${discountPercent}%` : t("new")}
           </div>
         )}
 
@@ -150,7 +152,7 @@ export function ProductCard({ product }: ProductCardProps) {
             style={{ backgroundColor: "var(--brand-color, #E03E54)" }}
           >
             <ShoppingCart className="w-4 h-4" />
-            Select Variants
+            {t("selectVariants")}
           </Link>
         ) : (
           <AddToCartButton

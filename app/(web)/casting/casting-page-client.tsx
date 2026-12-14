@@ -22,14 +22,7 @@ import {
   formatCastingDateRange,
   type PublicCastingSettings,
 } from "@/lib/casting-dates"
-
-const STEPS = [
-  { id: 1, label: "DNI" },
-  { id: 2, label: "Photos & Video" },
-  { id: 3, label: "Personal Info" },
-  { id: 4, label: "Physical" },
-  { id: 5, label: "Final" },
-]
+import { useLocale, useTranslations } from "@/components/locale-provider"
 
 interface CastingPageClientProps {
   settings: PublicCastingSettings
@@ -42,6 +35,15 @@ const labelBaseClass = "text-sm font-medium mb-2 block text-[var(--form-label-co
 
 export function CastingPageClient({ settings }: CastingPageClientProps) {
   const router = useRouter()
+  const t = useTranslations("casting")
+  const { intlLocale } = useLocale()
+  const steps = [
+    { id: 1, label: t("stepDni") },
+    { id: 2, label: t("stepPhotosVideo") },
+    { id: 3, label: t("stepPersonalInfo") },
+    { id: 4, label: t("stepPhysical") },
+    { id: 5, label: t("stepFinal") },
+  ]
   const [currentStep, setCurrentStep] = useState(1)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isSubmitted, setIsSubmitted] = useState(false)
@@ -89,13 +91,14 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
     presentationVideo: null,
   })
 
-  const formattedOpenDate = formatCastingDate(settings.applicationsOpenDate)
-  const formattedCloseDate = formatCastingDate(settings.applicationsCloseDate)
+  const formattedOpenDate = formatCastingDate(settings.applicationsOpenDate, intlLocale)
+  const formattedCloseDate = formatCastingDate(settings.applicationsCloseDate, intlLocale)
   const formattedAuditions = formatCastingDateRange(
     settings.auditionsStartDate,
-    settings.auditionsEndDate
+    settings.auditionsEndDate,
+    intlLocale
   )
-  const formattedResults = formatCastingDate(settings.resultsDate)
+  const formattedResults = formatCastingDate(settings.resultsDate, intlLocale)
 
   const hasAnyDate = Boolean(
     formattedOpenDate || formattedCloseDate || formattedAuditions || formattedResults
@@ -109,7 +112,7 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
     const response = await fetch("/api/upload", { method: "POST", body: fd })
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}))
-      throw new Error(errorData.error || "Error uploading file")
+      throw new Error(errorData.error || t("errUploadFile"))
     }
     const result = await response.json()
     return result.url
@@ -140,7 +143,7 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
 
   const handleVerification = async () => {
     if (files.generalPhotos.length === 0) {
-      toast.error("Upload at least one general photo for verification")
+      toast.error(t("errUploadPhotoVerify"))
       return
     }
 
@@ -154,14 +157,14 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
       const data = await res.json()
 
       if (data.serviceError) {
-        toast.error(data.error || "Verification service error. Please try again.")
+        toast.error(data.error || t("errVerifyService"))
         return
       }
 
       if (data.verified) {
         setVerificationPassed(true)
         setVerificationSimilarity(data.similarity)
-        toast.success("Identity verified successfully")
+        toast.success(t("toastVerifySuccess"))
         setCurrentStep(3)
       } else {
         setFiles({ dniFront: null, dniBack: null, generalPhotos: [], presentationVideo: null })
@@ -174,14 +177,10 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
           input.value = ""
         })
 
-        toast.error(
-          data.error ||
-            "We could not verify your identity. The photos have been deleted. Please try again with clearer photos.",
-          { duration: 8000 }
-        )
+        toast.error(data.error || t("errVerifyFailed"), { duration: 8000 })
       }
     } catch {
-      toast.error("Verification error. Please try again.")
+      toast.error(t("errVerifyGeneric"))
     } finally {
       setIsVerifying(false)
     }
@@ -190,7 +189,7 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
   const goNext = () => {
     if (currentStep === 1) {
       if (!files.dniFront || !files.dniBack) {
-        toast.error("Upload both sides of your ID to continue")
+        toast.error(t("errUploadBothId"))
         return
       }
     }
@@ -202,9 +201,9 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
 
     if (currentStep === 3) {
       const stepErrors: Record<string, string> = {}
-      if (!formData.fullName.trim()) stepErrors.fullName = "Required"
-      if (!formData.email.trim()) stepErrors.email = "Required"
-      if (!formData.birthDate) stepErrors.birthDate = "Required"
+      if (!formData.fullName.trim()) stepErrors.fullName = t("required")
+      if (!formData.email.trim()) stepErrors.email = t("required")
+      if (!formData.birthDate) stepErrors.birthDate = t("required")
       if (Object.keys(stepErrors).length > 0) {
         setErrors(stepErrors)
         return
@@ -212,7 +211,7 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
     }
 
     setErrors({})
-    setCurrentStep((prev) => Math.min(prev + 1, STEPS.length))
+    setCurrentStep((prev) => Math.min(prev + 1, steps.length))
   }
 
   const goBack = () => setCurrentStep((prev) => Math.max(prev - 1, 1))
@@ -225,7 +224,7 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
         if (err.path[0]) fieldErrors[err.path[0].toString()] = err.message
       })
       setErrors(fieldErrors)
-      toast.error("Please fix the form errors")
+      toast.error(t("errFixForm"))
       if (fieldErrors.fullName || fieldErrors.email || fieldErrors.birthDate || fieldErrors.phone) {
         setCurrentStep(3)
       }
@@ -242,27 +241,27 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
       let videoUrl: string | null = null
 
       if (files.dniFront) {
-        toast.info("Uploading DNI (front)...")
+        toast.info(t("uploadingDniFront"))
         dniPhotoUrl = await uploadFile(files.dniFront, "casting")
       }
       if (files.dniBack) {
-        toast.info("Uploading DNI (back)...")
+        toast.info(t("uploadingDniBack"))
         dniBackUrl = await uploadFile(files.dniBack, "casting")
       }
       if (files.generalPhotos.length > 0) {
-        toast.info("Uploading photos...")
+        toast.info(t("uploadingPhotos"))
         for (const photo of files.generalPhotos) {
           const url = await uploadFile(photo, "casting")
           if (url) generalPhotoUrls.push(url)
         }
       }
       if (files.presentationVideo) {
-        toast.info("Uploading video...")
+        toast.info(t("uploadingVideo"))
         videoUrl = await uploadFile(files.presentationVideo, "casting-video")
       }
       setIsUploading(false)
 
-      toast.info("Saving application...")
+      toast.info(t("savingApplication"))
       const response = await fetch("/api/casting", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -296,14 +295,14 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
 
       if (!response.ok) {
         const error = await response.json()
-        throw new Error(error.error || "Error submitting application")
+        throw new Error(error.error || t("errSubmit"))
       }
 
       setIsSubmitted(true)
-      toast.success("Application submitted successfully")
+      toast.success(t("toastSubmitSuccess"))
     } catch (error) {
       console.error("Error:", error)
-      toast.error(error instanceof Error ? error.message : "Error submitting application")
+      toast.error(error instanceof Error ? error.message : t("errSubmit"))
     } finally {
       setIsSubmitting(false)
       setIsUploading(false)
@@ -313,7 +312,7 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
   const handleSubscribeAlert = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!alertEmail.trim()) {
-      toast.error("Please enter your email address")
+      toast.error(t("errEnterEmail"))
       return
     }
     setIsSubscribingAlert(true)
@@ -325,12 +324,12 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
       })
       const data = await res.json()
       if (!res.ok) {
-        throw new Error(data.error || "Could not subscribe")
+        throw new Error(data.error || t("errSubscribe"))
       }
       setAlertSubscribed(true)
-      toast.success("You're on the list! We'll email you when casting opens.")
+      toast.success(t("toastSubscribed"))
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not subscribe")
+      toast.error(error instanceof Error ? error.message : t("errSubscribe"))
     } finally {
       setIsSubscribingAlert(false)
     }
@@ -362,9 +361,9 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
             >
               <Check className="w-10 h-10" style={{ color: "var(--success-color)" }} />
             </div>
-            <h1 className="text-3xl font-bold mb-4">Application Submitted!</h1>
+            <h1 className="text-3xl font-bold mb-4">{t("submittedTitle")}</h1>
             <p className="text-lg mb-8" style={{ color: "var(--text-muted)" }}>
-              We have received your casting application. Our team will review it and contact you soon.
+              {t("submittedDesc")}
             </p>
           </div>
           <div
@@ -374,13 +373,9 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
               borderColor: "var(--border-color)",
             }}
           >
-            <h2 className="font-semibold mb-4">What&apos;s next?</h2>
+            <h2 className="font-semibold mb-4">{t("whatsNext")}</h2>
             <ul className="text-left space-y-3">
-              {[
-                "We will review your profile and portfolio in the coming days.",
-                "If your profile is selected, we will contact you by email.",
-                "We will schedule an in-person or virtual audition.",
-              ].map((stepText, idx) => (
+              {[t("nextStep1"), t("nextStep2"), t("nextStep3")].map((stepText, idx) => (
                 <li key={idx} className="flex items-start gap-3">
                   <div
                     className="w-6 h-6 flex items-center justify-center text-sm font-semibold flex-shrink-0"
@@ -397,7 +392,7 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
             </ul>
           </div>
           <button onClick={() => router.push("/")} className="btn-primary">
-            Back to Home
+            {t("backToHome")}
           </button>
         </div>
       </main>
@@ -433,9 +428,9 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                 style={{ color: "var(--accent-color)" }}
               />
             </div>
-            <h3 className="text-xl font-bold mb-2">Verifying identity</h3>
+            <h3 className="text-xl font-bold mb-2">{t("verifyingTitle")}</h3>
             <p className="text-sm" style={{ color: "var(--text-muted)" }}>
-              We are comparing your ID photo with your personal photo. This will only take a few seconds...
+              {t("verifyingDesc")}
             </p>
           </div>
         </div>
@@ -451,21 +446,16 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
               borderColor: "var(--border-color)",
             }}
           >
-            <h2 className="text-2xl font-bold mb-6">Casting Information</h2>
+            <h2 className="text-2xl font-bold mb-6">{t("infoTitle")}</h2>
 
             <div
               className="mb-6 border-l-4 pl-4"
               style={{ borderLeftColor: "var(--accent-color)" }}
             >
-              <h3 className="text-base font-semibold mb-4 leading-6">General Requirements</h3>
+              <h3 className="text-base font-semibold mb-4 leading-6">{t("requirementsTitle")}</h3>
               <ul className="space-y-3">
-                {[
-                  "Age: 18-35 years",
-                  "Previous experience desirable",
-                  "Full availability",
-                  "Updated portfolio",
-                ].map((req) => (
-                  <li key={req} className="flex items-start gap-2">
+                {[t("req1"), t("req2"), t("req3"), t("req4")].map((req, idx) => (
+                  <li key={idx} className="flex items-start gap-2">
                     <Check
                       className="w-5 h-5 flex-shrink-0 mt-0.5"
                       style={{ color: "var(--brand-color)" }}
@@ -482,14 +472,9 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
               className="mb-6 border-l-4 pl-4"
               style={{ borderLeftColor: "var(--accent-color)" }}
             >
-              <h3 className="text-base font-semibold mb-4 leading-6">Selection Process</h3>
+              <h3 className="text-base font-semibold mb-4 leading-6">{t("processTitle")}</h3>
               <ul className="space-y-3">
-                {[
-                  "Online application",
-                  "Portfolio review",
-                  "In-person audition",
-                  "Final selection",
-                ].map((step, i) => (
+                {[t("proc1"), t("proc2"), t("proc3"), t("proc4")].map((step, i) => (
                   <li key={i} className="flex items-center gap-3">
                     <div
                       className="w-10 h-10 flex items-center justify-center font-semibold flex-shrink-0"
@@ -522,31 +507,31 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                     className="text-base font-semibold leading-normal"
                     style={{ color: "var(--brand-color)" }}
                   >
-                    Important Dates
+                    {t("importantDates")}
                   </h3>
                 </div>
                 <div className="space-y-2">
                   {formattedOpenDate && settings.closedReason === "not_yet_open" && (
                     <p className="text-sm leading-5">
-                      <span className="font-bold">Applications open:</span>{" "}
+                      <span className="font-bold">{t("applicationsOpen")}</span>{" "}
                       <span className="font-normal">{formattedOpenDate}</span>
                     </p>
                   )}
                   {formattedCloseDate && (
                     <p className="text-sm leading-5">
-                      <span className="font-bold">Applications close:</span>{" "}
+                      <span className="font-bold">{t("applicationsClose")}</span>{" "}
                       <span className="font-normal">{formattedCloseDate}</span>
                     </p>
                   )}
                   {formattedAuditions && (
                     <p className="text-sm leading-5">
-                      <span className="font-bold">Auditions:</span>{" "}
+                      <span className="font-bold">{t("auditions")}</span>{" "}
                       <span className="font-normal">{formattedAuditions}</span>
                     </p>
                   )}
                   {formattedResults && (
                     <p className="text-sm leading-5">
-                      <span className="font-bold">Results:</span>{" "}
+                      <span className="font-bold">{t("results")}</span>{" "}
                       <span className="font-normal">{formattedResults}</span>
                     </p>
                   )}
@@ -581,8 +566,8 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                     style={{ color: "var(--brand-color)" }}
                   >
                     {settings.closedReason === "not_yet_open"
-                      ? "Upcoming Casting"
-                      : "Applications Closed"}
+                      ? t("upcomingCasting")
+                      : t("applicationsClosed")}
                   </p>
                   <h1 className="text-2xl md:text-3xl font-bold">{settings.campaignName}</h1>
                 </div>
@@ -590,9 +575,11 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
 
               <p className="text-base leading-relaxed" style={{ color: "var(--text-secondary)" }}>
                 {settings.closedReason === "not_yet_open" && formattedOpenDate
-                  ? `Applications for ${settings.campaignName} will open on ${formattedOpenDate}. Leave your email below and we will notify you as soon as submissions go live.`
-                  : settings.closedMessage ||
-                    "Applications for this casting round are currently closed. Leave your email below and we will notify you as soon as the next casting opens."}
+                  ? t("upcomingNotice", {
+                      campaign: settings.campaignName,
+                      date: formattedOpenDate,
+                    })
+                  : settings.closedMessage || t("closedDefaultNotice")}
               </p>
 
               <div
@@ -602,7 +589,7 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                 <div className="flex items-center gap-2 mb-3">
                   <Bell className="w-4 h-4" style={{ color: "var(--accent-color)" }} />
                   <h2 className="text-sm font-semibold uppercase tracking-wide">
-                    Get notified when casting opens
+                    {t("getNotifiedTitle")}
                   </h2>
                 </div>
 
@@ -616,7 +603,7 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                   >
                     <Check className="w-5 h-5 flex-shrink-0" style={{ color: "var(--success-color)" }} />
                     <p className="text-sm" style={{ color: "var(--text-primary)" }}>
-                      You&apos;re subscribed! We&apos;ll send you an email as soon as the next casting opens.
+                      {t("subscribedNotice")}
                     </p>
                   </div>
                 ) : (
@@ -626,7 +613,7 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                       required
                       value={alertEmail}
                       onChange={(e) => setAlertEmail(e.target.value)}
-                      placeholder="Enter your email address"
+                      placeholder={t("emailInputPlaceholder")}
                       className={`${inputBaseClass} flex-1`}
                     />
                     <button
@@ -635,7 +622,7 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                       className="btn-primary whitespace-nowrap flex items-center justify-center gap-2"
                     >
                       {isSubscribingAlert && <Loader2 className="w-4 h-4 animate-spin" />}
-                      Notify Me
+                      {t("notifyMe")}
                     </button>
                   </form>
                 )}
@@ -646,7 +633,7 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
               {/* Step indicator */}
               <div className="mb-8">
                 <div className="flex items-center justify-between mb-2">
-                  {STEPS.map((step) => {
+                  {steps.map((step) => {
                     const isCompleted = step.id < currentStep
                     const isCurrent = step.id === currentStep
                     return (
@@ -691,7 +678,7 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                   <div
                     className="h-full transition-all duration-300"
                     style={{
-                      width: `${((currentStep - 1) / (STEPS.length - 1)) * 100}%`,
+                      width: `${((currentStep - 1) / (steps.length - 1)) * 100}%`,
                       backgroundColor: "var(--accent-color)",
                     }}
                   />
@@ -702,9 +689,9 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
               {currentStep === 1 && (
                 <div className="space-y-6">
                   <div>
-                    <h1 className="text-2xl font-bold mb-2">ID Verification</h1>
+                    <h1 className="text-2xl font-bold mb-2">{t("step1Title")}</h1>
                     <p className="text-sm" style={{ color: "var(--text-muted)" }}>
-                      Upload clear photos of both sides of your ID (DNI/Passport). This is required to verify your identity and age.
+                      {t("step1Desc")}
                     </p>
                   </div>
 
@@ -718,9 +705,9 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                       }}
                     >
                       <Camera className="w-12 h-12 mb-3" style={{ color: "var(--text-muted)" }} />
-                      <p className="text-center text-base font-medium mb-1">DNI - Front</p>
+                      <p className="text-center text-base font-medium mb-1">{t("dniFrontTitle")}</p>
                       <p className="text-center text-xs mb-4" style={{ color: "var(--text-muted)" }}>
-                        Side with your photo
+                        {t("dniFrontHint")}
                       </p>
                       <input
                         id="dniFront"
@@ -736,7 +723,7 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                         className="px-6 py-2.5 text-sm font-medium transition-opacity hover:opacity-90"
                         style={uploadBtnStyle}
                       >
-                        Select File
+                        {t("selectFile")}
                       </button>
                       {files.dniFront && (
                         <div className="mt-3 flex items-center gap-2">
@@ -760,9 +747,9 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                       }}
                     >
                       <Camera className="w-12 h-12 mb-3" style={{ color: "var(--text-muted)" }} />
-                      <p className="text-center text-base font-medium mb-1">DNI - Back</p>
+                      <p className="text-center text-base font-medium mb-1">{t("dniBackTitle")}</p>
                       <p className="text-center text-xs mb-4" style={{ color: "var(--text-muted)" }}>
-                        Reverse side of your ID
+                        {t("dniBackHint")}
                       </p>
                       <input
                         id="dniBack"
@@ -778,7 +765,7 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                         className="px-6 py-2.5 text-sm font-medium transition-opacity hover:opacity-90"
                         style={uploadBtnStyle}
                       >
-                        Select File
+                        {t("selectFile")}
                       </button>
                       {files.dniBack && (
                         <div className="mt-3 flex items-center gap-2">
@@ -808,11 +795,10 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                     />
                     <div>
                       <p className="text-sm font-semibold mb-1" style={{ color: "var(--accent-color)" }}>
-                        Identity Verification
+                        {t("verifyNoteTitle")}
                       </p>
                       <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                        After uploading your photos in the next step, we will automatically verify that your face matches your ID.
-                        Your images are processed securely and are not stored during verification.
+                        {t("verifyNoteDesc")}
                       </p>
                     </div>
                   </div>
@@ -823,9 +809,9 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
               {currentStep === 2 && (
                 <div className="space-y-6">
                   <div>
-                    <h2 className="text-2xl font-bold mb-2">Photos &amp; Video</h2>
+                    <h2 className="text-2xl font-bold mb-2">{t("step2Title")}</h2>
                     <p className="text-sm" style={{ color: "var(--text-muted)" }}>
-                      Upload your general photos and a short presentation video. Your first photo will be used for identity verification.
+                      {t("step2Desc")}
                     </p>
                   </div>
 
@@ -838,9 +824,9 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                     }}
                   >
                     <ImageIcon className="w-12 h-12 mb-3" style={{ color: "var(--text-muted)" }} />
-                    <p className="text-center text-base font-medium mb-1">General Photos</p>
+                    <p className="text-center text-base font-medium mb-1">{t("generalPhotosTitle")}</p>
                     <p className="text-center text-xs mb-4" style={{ color: "var(--text-muted)" }}>
-                      The first photo must clearly show your face (used for verification)
+                      {t("generalPhotosHint")}
                     </p>
                     <input
                       id="generalPhotos"
@@ -857,11 +843,11 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                       className="px-6 py-2 text-sm font-medium transition-opacity hover:opacity-90"
                       style={uploadBtnStyle}
                     >
-                      Select Files
+                      {t("selectFiles")}
                     </button>
                     {files.generalPhotos.length > 0 && (
                       <p className="text-xs mt-2" style={{ color: "var(--success-color)" }}>
-                        {files.generalPhotos.length} file(s) selected
+                        {t("filesSelected", { count: files.generalPhotos.length })}
                       </p>
                     )}
                   </div>
@@ -870,7 +856,7 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                   <div className="flex justify-center">
                     <img
                       src="/images/imagen-corporal.png"
-                      alt="Body reference"
+                      alt={t("bodyReferenceAlt")}
                       className="w-[30%] h-auto"
                     />
                   </div>
@@ -884,7 +870,7 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                     }}
                   >
                     <Video className="w-12 h-12 mb-3" style={{ color: "var(--text-muted)" }} />
-                    <p className="text-center text-base font-medium mb-4">Presentation Video</p>
+                    <p className="text-center text-base font-medium mb-4">{t("presentationVideoTitle")}</p>
                     <input
                       id="presentationVideo"
                       type="file"
@@ -899,13 +885,13 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                       className="px-6 py-2 text-sm font-medium mb-2 transition-opacity hover:opacity-90"
                       style={uploadBtnStyle}
                     >
-                      Select Video
+                      {t("selectVideo")}
                     </button>
                     <p className="text-xs text-center" style={{ color: "var(--text-muted)" }}>
-                      Max 2 min, Format: MP4
+                      {t("videoFormatHint")}
                     </p>
                     <p className="text-xs text-center" style={{ color: "var(--text-muted)" }}>
-                      We recommend introducing yourself clearly
+                      {t("videoIntroHint")}
                     </p>
                     {files.presentationVideo && (
                       <div className="mt-2 flex items-center gap-2">
@@ -931,11 +917,10 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                     />
                     <div>
                       <p className="text-sm font-semibold mb-1" style={{ color: "var(--warning-color)" }}>
-                        Automatic Verification
+                        {t("autoVerifyTitle")}
                       </p>
                       <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                        When you click &quot;Next&quot;, we will verify that your face matches the ID you uploaded.
-                        If verification fails, you will need to upload all files again.
+                        {t("autoVerifyDesc")}
                       </p>
                     </div>
                   </div>
@@ -946,9 +931,9 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
               {currentStep === 3 && (
                 <div className="space-y-6">
                   <div>
-                    <h2 className="text-2xl font-bold mb-2">Personal Information</h2>
+                    <h2 className="text-2xl font-bold mb-2">{t("step3Title")}</h2>
                     <p className="text-sm" style={{ color: "var(--text-muted)" }}>
-                      Fields marked with * are required.
+                      {t("requiredFieldsNote")}
                     </p>
                   </div>
 
@@ -970,10 +955,10 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                       </div>
                       <div>
                         <p className="text-sm font-semibold" style={{ color: "var(--success-color)" }}>
-                          Identity Verified
+                          {t("identityVerifiedTitle")}
                         </p>
                         <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                          Your identity has been successfully verified.
+                          {t("identityVerifiedDesc")}
                         </p>
                       </div>
                     </div>
@@ -981,11 +966,11 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                      <label className={labelBaseClass}>Full Name *</label>
+                      <label className={labelBaseClass}>{t("fullNameLabel")}</label>
                       <input
                         type="text"
                         name="fullName"
-                        placeholder="Full Name"
+                        placeholder={t("fullNamePlaceholder")}
                         value={formData.fullName}
                         onChange={handleInputChange}
                         className={inputBaseClass}
@@ -998,7 +983,7 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                       )}
                     </div>
                     <div>
-                      <label className={labelBaseClass}>Date of Birth *</label>
+                      <label className={labelBaseClass}>{t("dobLabel")}</label>
                       <input
                         type="date"
                         name="birthDate"
@@ -1014,11 +999,11 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                       )}
                     </div>
                     <div>
-                      <label className={labelBaseClass}>Email *</label>
+                      <label className={labelBaseClass}>{t("emailLabel")}</label>
                       <input
                         type="email"
                         name="email"
-                        placeholder="Email"
+                        placeholder={t("emailPlaceholder")}
                         value={formData.email}
                         onChange={handleInputChange}
                         className={inputBaseClass}
@@ -1031,11 +1016,11 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                       )}
                     </div>
                     <div>
-                      <label className={labelBaseClass}>Phone</label>
+                      <label className={labelBaseClass}>{t("phoneLabel")}</label>
                       <input
                         type="tel"
                         name="phone"
-                        placeholder="Phone"
+                        placeholder={t("phonePlaceholder")}
                         value={formData.phone}
                         onChange={handleInputChange}
                         className={inputBaseClass}
@@ -1049,15 +1034,15 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
               {currentStep === 4 && (
                 <div className="space-y-8">
                   <div>
-                    <h2 className="text-2xl font-bold mb-2">Physical Characteristics</h2>
+                    <h2 className="text-2xl font-bold mb-2">{t("step4Title")}</h2>
                     <p className="text-sm" style={{ color: "var(--text-muted)" }}>
-                      All fields are optional.
+                      {t("optionalFieldsNote")}
                     </p>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div>
-                      <label className={labelBaseClass}>Gender</label>
+                      <label className={labelBaseClass}>{t("genderLabel")}</label>
                       <div className="relative">
                         <select
                           name="gender"
@@ -1065,10 +1050,10 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                           onChange={handleInputChange}
                           className={`${inputBaseClass} appearance-none cursor-pointer pr-10`}
                         >
-                          <option value="">Gender</option>
-                          <option value="Masculino">Male</option>
-                          <option value="Femenino">Female</option>
-                          <option value="Otro">Other</option>
+                          <option value="">{t("genderLabel")}</option>
+                          <option value="Masculino">{t("genderMale")}</option>
+                          <option value="Femenino">{t("genderFemale")}</option>
+                          <option value="Otro">{t("genderOther")}</option>
                         </select>
                         <ChevronDown
                           className="w-4 h-4 pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2"
@@ -1077,7 +1062,7 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                       </div>
                     </div>
                     <div>
-                      <label className={labelBaseClass}>Height</label>
+                      <label className={labelBaseClass}>{t("heightLabel")}</label>
                       <div className="relative">
                         <select
                           name="height"
@@ -1085,7 +1070,7 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                           onChange={handleInputChange}
                           className={`${inputBaseClass} appearance-none cursor-pointer pr-10`}
                         >
-                          <option value="">Height</option>
+                          <option value="">{t("heightLabel")}</option>
                           <option value="150-160">150-160 cm</option>
                           <option value="160-170">160-170 cm</option>
                           <option value="170-180">170-180 cm</option>
@@ -1098,11 +1083,11 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                       </div>
                     </div>
                     <div>
-                      <label className={labelBaseClass}>Weight</label>
+                      <label className={labelBaseClass}>{t("weightLabel")}</label>
                       <input
                         type="text"
                         name="weight"
-                        placeholder="Weight"
+                        placeholder={t("weightLabel")}
                         value={formData.weight}
                         onChange={handleInputChange}
                         className={inputBaseClass}
@@ -1111,33 +1096,33 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div>
-                      <label className={labelBaseClass}>Bust</label>
+                      <label className={labelBaseClass}>{t("bustLabel")}</label>
                       <input
                         type="text"
                         name="bust"
-                        placeholder="Bust"
+                        placeholder={t("bustLabel")}
                         value={formData.bust}
                         onChange={handleInputChange}
                         className={inputBaseClass}
                       />
                     </div>
                     <div>
-                      <label className={labelBaseClass}>Waist</label>
+                      <label className={labelBaseClass}>{t("waistLabel")}</label>
                       <input
                         type="text"
                         name="waist"
-                        placeholder="Waist"
+                        placeholder={t("waistLabel")}
                         value={formData.waist}
                         onChange={handleInputChange}
                         className={inputBaseClass}
                       />
                     </div>
                     <div>
-                      <label className={labelBaseClass}>Hips</label>
+                      <label className={labelBaseClass}>{t("hipsLabel")}</label>
                       <input
                         type="text"
                         name="hips"
-                        placeholder="Hips"
+                        placeholder={t("hipsLabel")}
                         value={formData.hips}
                         onChange={handleInputChange}
                         className={inputBaseClass}
@@ -1145,10 +1130,10 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                     </div>
                   </div>
 
-                  <h3 className="text-lg font-semibold">Appearance</h3>
+                  <h3 className="text-lg font-semibold">{t("appearanceTitle")}</h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                      <label className={labelBaseClass}>Hair Color</label>
+                      <label className={labelBaseClass}>{t("hairColorLabel")}</label>
                       <div className="relative">
                         <select
                           name="hairColor"
@@ -1156,11 +1141,11 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                           onChange={handleInputChange}
                           className={`${inputBaseClass} appearance-none cursor-pointer pr-10`}
                         >
-                          <option value="">Hair Color</option>
-                          <option value="Negro">Black</option>
-                          <option value="Castaño">Brown</option>
-                          <option value="Rubio">Blonde</option>
-                          <option value="Rojo">Red</option>
+                          <option value="">{t("hairColorLabel")}</option>
+                          <option value="Negro">{t("colorBlack")}</option>
+                          <option value="Castaño">{t("colorBrown")}</option>
+                          <option value="Rubio">{t("colorBlonde")}</option>
+                          <option value="Rojo">{t("colorRed")}</option>
                         </select>
                         <ChevronDown
                           className="w-4 h-4 pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2"
@@ -1169,7 +1154,7 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                       </div>
                     </div>
                     <div>
-                      <label className={labelBaseClass}>Eye Color</label>
+                      <label className={labelBaseClass}>{t("eyeColorLabel")}</label>
                       <div className="relative">
                         <select
                           name="eyeColor"
@@ -1177,11 +1162,11 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                           onChange={handleInputChange}
                           className={`${inputBaseClass} appearance-none cursor-pointer pr-10`}
                         >
-                          <option value="">Eye Color</option>
-                          <option value="Negro">Black</option>
-                          <option value="Marrón">Brown</option>
-                          <option value="Verde">Green</option>
-                          <option value="Azul">Blue</option>
+                          <option value="">{t("eyeColorLabel")}</option>
+                          <option value="Negro">{t("colorBlack")}</option>
+                          <option value="Marrón">{t("colorBrown")}</option>
+                          <option value="Verde">{t("colorGreen")}</option>
+                          <option value="Azul">{t("colorBlue")}</option>
                         </select>
                         <ChevronDown
                           className="w-4 h-4 pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2"
@@ -1190,7 +1175,7 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                       </div>
                     </div>
                     <div>
-                      <label className={labelBaseClass}>Skin Tone</label>
+                      <label className={labelBaseClass}>{t("skinToneLabel")}</label>
                       <div className="relative">
                         <select
                           name="skinTone"
@@ -1198,10 +1183,10 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                           onChange={handleInputChange}
                           className={`${inputBaseClass} appearance-none cursor-pointer pr-10`}
                         >
-                          <option value="">Skin Tone</option>
-                          <option value="Claro">Fair</option>
-                          <option value="Medio">Medium</option>
-                          <option value="Oscuro">Dark</option>
+                          <option value="">{t("skinToneLabel")}</option>
+                          <option value="Claro">{t("skinFair")}</option>
+                          <option value="Medio">{t("skinMedium")}</option>
+                          <option value="Oscuro">{t("skinDark")}</option>
                         </select>
                         <ChevronDown
                           className="w-4 h-4 pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2"
@@ -1210,11 +1195,11 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                       </div>
                     </div>
                     <div>
-                      <label className={labelBaseClass}>Tattoos</label>
+                      <label className={labelBaseClass}>{t("tattoosLabel")}</label>
                       <input
                         type="text"
                         name="tattoos"
-                        placeholder="Describe tattoos if any"
+                        placeholder={t("tattoosPlaceholder")}
                         value={formData.tattoos}
                         onChange={handleInputChange}
                         className={inputBaseClass}
@@ -1228,14 +1213,14 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
               {currentStep === 5 && (
                 <div className="space-y-8">
                   <div>
-                    <h2 className="text-2xl font-bold mb-2">Final Details</h2>
+                    <h2 className="text-2xl font-bold mb-2">{t("step5Title")}</h2>
                     <p className="text-sm" style={{ color: "var(--text-muted)" }}>
-                      Experience, additional info, and social media links.
+                      {t("step5Desc")}
                     </p>
                   </div>
 
                   <div>
-                    <label className={labelBaseClass}>Experience Level</label>
+                    <label className={labelBaseClass}>{t("experienceLabel")}</label>
                     <div className="relative">
                       <select
                         name="experience"
@@ -1243,10 +1228,10 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                         onChange={handleInputChange}
                         className={`${inputBaseClass} appearance-none cursor-pointer pr-10`}
                       >
-                        <option value="">No experience</option>
-                        <option value="1-2">1-2 years</option>
-                        <option value="3-5">3-5 years</option>
-                        <option value="5+">More than 5 years</option>
+                        <option value="">{t("expNone")}</option>
+                        <option value="1-2">{t("exp1to2")}</option>
+                        <option value="3-5">{t("exp3to5")}</option>
+                        <option value="5+">{t("exp5plus")}</option>
                       </select>
                       <ChevronDown
                         className="w-4 h-4 pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2"
@@ -1256,10 +1241,10 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                   </div>
 
                   <div>
-                    <label className={labelBaseClass}>Additional Information</label>
+                    <label className={labelBaseClass}>{t("additionalInfoLabel")}</label>
                     <textarea
                       name="additionalInfo"
-                      placeholder="Anything else you'd like us to know..."
+                      placeholder={t("additionalInfoPlaceholder")}
                       value={formData.additionalInfo}
                       onChange={handleInputChange}
                       rows={5}
@@ -1268,14 +1253,14 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                   </div>
 
                   <div>
-                    <h3 className="text-lg font-semibold mb-4">Social Media</h3>
+                    <h3 className="text-lg font-semibold mb-4">{t("socialMediaTitle")}</h3>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div>
                         <label className={labelBaseClass}>Instagram</label>
                         <input
                           type="url"
                           name="socialMedia"
-                          placeholder="Instagram link"
+                          placeholder={t("instagramPlaceholder")}
                           value={formData.socialMedia}
                           onChange={handleInputChange}
                           className={inputBaseClass}
@@ -1286,7 +1271,7 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                         <input
                           type="url"
                           name="socialMedia2"
-                          placeholder="OnlyFans link"
+                          placeholder={t("onlyFansPlaceholder")}
                           value={formData.socialMedia2}
                           onChange={handleInputChange}
                           className={inputBaseClass}
@@ -1306,13 +1291,13 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                     disabled={isVerifying}
                     className="btn-secondary px-8 disabled:opacity-50"
                   >
-                    Back
+                    {t("back")}
                   </button>
                 ) : (
                   <div />
                 )}
 
-                {currentStep < STEPS.length ? (
+                {currentStep < steps.length ? (
                   <button
                     type="button"
                     onClick={goNext}
@@ -1322,10 +1307,10 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                     {isVerifying ? (
                       <>
                         <Loader2 className="animate-spin h-4 w-4" />
-                        Verifying...
+                        {t("verifying")}
                       </>
                     ) : (
-                      "Next"
+                      t("next")
                     )}
                   </button>
                 ) : (
@@ -1338,10 +1323,10 @@ export function CastingPageClient({ settings }: CastingPageClientProps) {
                     {isSubmitting || isUploading ? (
                       <>
                         <Loader2 className="animate-spin h-5 w-5" />
-                        {isUploading ? "Uploading files..." : "Submitting..."}
+                        {isUploading ? t("uploadingFiles") : t("submitting")}
                       </>
                     ) : (
-                      "Submit Application"
+                      t("submitApplication")
                     )}
                   </button>
                 )}

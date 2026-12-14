@@ -7,6 +7,7 @@ import {
   type AppliedReferral,
 } from "@/components/referral-code-input"
 import { useAuthModal } from "@/components/auth/auth-modal-provider"
+import { useTranslations } from "@/components/locale-provider"
 
 interface TransformedPlan {
   id: string
@@ -31,6 +32,8 @@ function parsePrice(price: string): number {
 
 export function PublicPlansClient({ plans }: PublicPlansClientProps) {
   const { openAuthModal } = useAuthModal()
+  const t = useTranslations("subscriptions")
+  const tCheckout = useTranslations("checkout")
   const [appliedReferral, setAppliedReferral] = useState<AppliedReferral | null>(null)
 
   const referralAmount = useMemo(() => {
@@ -55,14 +58,14 @@ export function PublicPlansClient({ plans }: PublicPlansClientProps) {
           applied={appliedReferral}
           onApply={setAppliedReferral}
           onRemove={() => setAppliedReferral(null)}
-          title="Have a creator code?"
+          title={tCheckout("referralTitle")}
         />
         {appliedReferral && appliedReferral.discountPercent > 0 && (
           <p
             className="text-xs text-center mt-2"
             style={{ color: "var(--text-muted)" }}
           >
-            The discount will be applied to the first payment of your subscription.
+            {t("referralFirstPaymentNote")}
           </p>
         )}
       </div>

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useSearchParams } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import {
@@ -13,20 +13,26 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { IconCheck, IconAlertCircle } from "@tabler/icons-react"
+import { useTranslations } from "@/components/locale-provider"
+
+const inputThemeStyle: React.CSSProperties = {
+  backgroundColor: "var(--form-input-bg)",
+  borderColor: "var(--form-input-border)",
+  color: "var(--form-input-text)",
+}
 
 export function ResetPasswordForm({
   className,
   ...props
 }: React.ComponentProps<"form">) {
-  const router = useRouter()
   const searchParams = useSearchParams()
   const token = searchParams.get("token")
+  const t = useTranslations("auth")
 
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [isSuccess, setIsSuccess] = useState(false)
 
-  // Si no hay token, mostrar error
   if (!token) {
     return (
       <div className={cn("flex flex-col gap-6", className)}>
@@ -34,21 +40,29 @@ export function ResetPasswordForm({
           <div className="w-16 h-16 bg-red-500/20 flex items-center justify-center">
             <IconAlertCircle className="w-8 h-8 text-red-500" />
           </div>
-          <h1 className="text-2xl font-bold">Invalid link</h1>
-          <p className="text-muted-foreground text-sm text-balance">
-            The reset link is invalid or has expired.
-            Please request a new one.
+          <h1
+            className="text-2xl font-bold"
+            style={{ color: "var(--text-primary)" }}
+          >
+            {t("invalidLinkTitle")}
+          </h1>
+          <p
+            className="text-sm text-balance"
+            style={{ color: "var(--text-muted)" }}
+          >
+            {t("invalidLinkDesc")}
           </p>
         </div>
         <div className="flex flex-col gap-2">
           <a href="/forgot-password">
-            <Button className="w-full">Request New Link</Button>
+            <Button className="w-full">{t("requestNewLink")}</Button>
           </a>
           <a
             href="/?login=true"
-            className="text-sm text-center underline underline-offset-4 text-white hover:text-white/80"
+            className="text-sm text-center underline underline-offset-4 transition-opacity hover:opacity-80"
+            style={{ color: "var(--link-color, var(--brand-color))" }}
           >
-            Back to log in
+            {t("backToLogin")}
           </a>
         </div>
       </div>
@@ -65,13 +79,13 @@ export function ResetPasswordForm({
     const confirmPassword = formData.get("confirmPassword") as string
 
     if (password !== confirmPassword) {
-      setError("Passwords do not match")
+      setError(t("errPasswordsMismatch"))
       setIsLoading(false)
       return
     }
 
     if (password.length < 6) {
-      setError("Password must be at least 6 characters")
+      setError(t("errPasswordTooShort"))
       setIsLoading(false)
       return
     }
@@ -88,14 +102,14 @@ export function ResetPasswordForm({
       const data = await response.json()
 
       if (!response.ok) {
-        setError(data.error || "Error resetting password")
+        setError(data.error || t("errResetFailed"))
         setIsLoading(false)
         return
       }
 
       setIsSuccess(true)
     } catch {
-      setError("Error resetting password")
+      setError(t("errResetFailed"))
     } finally {
       setIsLoading(false)
     }
@@ -108,15 +122,22 @@ export function ResetPasswordForm({
           <div className="w-16 h-16 bg-green-500/20 flex items-center justify-center">
             <IconCheck className="w-8 h-8 text-green-500" />
           </div>
-          <h1 className="text-2xl font-bold">Password updated</h1>
-          <p className="text-muted-foreground text-sm text-balance">
-            Your password has been reset successfully.
-            You can now log in with your new password.
+          <h1
+            className="text-2xl font-bold"
+            style={{ color: "var(--text-primary)" }}
+          >
+            {t("passwordUpdatedTitle")}
+          </h1>
+          <p
+            className="text-sm text-balance"
+            style={{ color: "var(--text-muted)" }}
+          >
+            {t("passwordUpdatedDesc")}
           </p>
         </div>
         <div className="flex flex-col gap-2">
           <a href="/?login=true">
-            <Button className="w-full">Log In</Button>
+            <Button className="w-full">{t("logIn")}</Button>
           </a>
         </div>
       </div>
@@ -131,9 +152,17 @@ export function ResetPasswordForm({
     >
       <FieldGroup>
         <div className="flex flex-col items-center gap-1 text-center">
-          <h1 className="text-2xl font-bold">New password</h1>
-          <p className="text-muted-foreground text-sm text-balance">
-            Enter your new password
+          <h1
+            className="text-2xl font-bold"
+            style={{ color: "var(--text-primary)" }}
+          >
+            {t("newPasswordTitle")}
+          </h1>
+          <p
+            className="text-sm text-balance"
+            style={{ color: "var(--text-muted)" }}
+          >
+            {t("newPasswordSubtitle")}
           </p>
         </div>
 
@@ -142,39 +171,46 @@ export function ResetPasswordForm({
         )}
 
         <Field>
-          <FieldLabel htmlFor="password">New password</FieldLabel>
+          <FieldLabel htmlFor="password">{t("newPasswordLabel")}</FieldLabel>
           <Input
             id="password"
             name="password"
             type="password"
-            placeholder="Minimum 6 characters"
+            placeholder={t("passwordMinPlaceholder")}
             required
             disabled={isLoading}
-            className="text-white placeholder:text-white/70"
+            style={inputThemeStyle}
           />
         </Field>
 
         <Field>
-          <FieldLabel htmlFor="confirmPassword">Confirm password</FieldLabel>
+          <FieldLabel htmlFor="confirmPassword">{t("confirmPassword")}</FieldLabel>
           <Input
             id="confirmPassword"
             name="confirmPassword"
             type="password"
-            placeholder="Repeat your password"
+            placeholder={t("confirmPasswordPlaceholder")}
             required
             disabled={isLoading}
-            className="text-white placeholder:text-white/70"
+            style={inputThemeStyle}
           />
         </Field>
 
         <Field>
           <Button type="submit" disabled={isLoading}>
-            {isLoading ? "Saving..." : "Save Password"}
+            {isLoading ? t("saving") : t("savePassword")}
           </Button>
-          <FieldDescription className="text-center">
-            Remembered your password?{" "}
-            <a href="/?login=true" className="underline underline-offset-4 text-white hover:text-white">
-              Log In
+          <FieldDescription
+            className="text-center"
+            style={{ color: "var(--text-muted)" }}
+          >
+            {t("rememberedPassword")}{" "}
+            <a
+              href="/?login=true"
+              className="underline underline-offset-4 transition-opacity hover:opacity-80"
+              style={{ color: "var(--link-color, var(--brand-color))" }}
+            >
+              {t("logIn")}
             </a>
           </FieldDescription>
         </Field>

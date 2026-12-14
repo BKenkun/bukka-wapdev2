@@ -5,6 +5,7 @@ import Image from "next/image"
 import Link from "next/link"
 import { ArrowRight } from "lucide-react"
 import { BannerKicker } from "@/components/banner-kicker"
+import { useTranslations } from "@/components/locale-provider"
 import type { PersonalizedUpsellOffer } from "@/lib/personalized-upsell"
 
 interface PersonalizedUpsellBannerProps {
@@ -16,6 +17,7 @@ export function PersonalizedUpsellBanner({
   offer,
   compact = false,
 }: PersonalizedUpsellBannerProps) {
+  const t = useTranslations("subscriptions")
   const [imageError, setImageError] = useState(false)
   const hasImage = Boolean(offer.backgroundImage && !imageError)
 
@@ -106,7 +108,8 @@ export function PersonalizedUpsellBanner({
         <div className="flex flex-col items-start lg:items-end gap-2.5 shrink-0">
           {offer.priceLabel && (
             <p className="text-xs sm:text-sm font-semibold text-white/85 tracking-wide tabular-nums">
-              From <span className="text-white font-bold text-base sm:text-lg">{offer.priceLabel}</span>
+              {t("upsell.fromLabel")}{" "}
+              <span className="text-white font-bold text-base sm:text-lg">{offer.priceLabel}</span>
             </p>
           )}
           <Link

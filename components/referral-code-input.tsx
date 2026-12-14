@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { safeParseJson } from "@/lib/safe-json"
+import { useTranslations } from "@/components/locale-provider"
 
 export type ReferralOwner =
   | {
@@ -53,9 +54,12 @@ export function ReferralCodeInput({
   onApply,
   onRemove,
   className,
-  title = "Have a creator code?",
-  placeholder = "Enter your code",
+  title,
+  placeholder,
 }: ReferralCodeInputProps) {
+  const t = useTranslations("checkout")
+  const resolvedTitle = title ?? t("referralTitle")
+  const resolvedPlaceholder = placeholder ?? t("referralPlaceholder")
   const [input, setInput] = useState("")
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -83,7 +87,7 @@ export function ReferralCodeInput({
         error?: string
       }>(res)
       if (!res.ok || !data?.valid || !data.code || !data.owner) {
-        if (!silent) setError(data?.error || "Invalid code")
+        if (!silent) setError(data?.error || t("errInvalidCode"))
         return
       }
       onApply({
@@ -94,19 +98,19 @@ export function ReferralCodeInput({
         owner: data.owner,
       })
       if (!silent) {
-        const ownerName: string = data.owner?.name || "referral"
+        const ownerName: string = data.owner?.name || t("referralDefaultOwner")
         if (Number(data.discountPercent) > 0) {
           toast.success(
             data.owner?.type === "performer"
-              ? `Creator coupon ${ownerName} applied`
-              : `Coupon ${ownerName} applied`,
+              ? t("referralCreatorApplied", { name: ownerName })
+              : t("referralPartnerApplied", { name: ownerName }),
           )
         } else {
-          toast.success(`Coupon from ${ownerName} applied`)
+          toast.success(t("referralGenericApplied", { name: ownerName }))
         }
       }
     } catch {
-      if (!silent) setError("Error validating code")
+      if (!silent) setError(t("errValidateCode"))
     } finally {
       setLoading(false)
     }
@@ -140,16 +144,22 @@ export function ReferralCodeInput({
       applied.owner.type === "performer" ? applied.owner.profileImage : null
     const defaultLabel = isDiscount
       ? applied.owner.type === "performer"
-        ? `Creator coupon ${ownerName} · ${applied.discountPercent}%`
-        : `Coupon ${ownerName} · ${applied.discountPercent}%`
-      : `Referral coupon ${ownerName}`
+        ? t("referralCreatorDiscount", {
+            name: ownerName,
+            percent: applied.discountPercent,
+          })
+        : t("referralPartnerDiscount", {
+            name: ownerName,
+            percent: applied.discountPercent,
+          })
+      : t("referralNoDiscountLabel", { name: ownerName })
     return (
       <div className={className}>
         <p
           className="font-medium mb-3"
           style={{ color: "var(--text-primary)" }}
         >
-          {title}
+          {resolvedTitle}
         </p>
         <div
           className="flex items-center justify-between p-3"
@@ -203,7 +213,7 @@ export function ReferralCodeInput({
                 </p>
               ) : (
                 <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-                  Attributed to {ownerName}
+                  {t("referralAttributedTo", { name: ownerName })}
                 </p>
               )}
             </div>
@@ -228,7 +238,7 @@ export function ReferralCodeInput({
               (e.currentTarget.style.color = "var(--cart-summary-label)")
             }
           >
-            Remove
+            {t("remove")}
           </button>
         </div>
       </div>
@@ -238,7 +248,7 @@ export function ReferralCodeInput({
   return (
     <div className={className}>
       <p className="font-medium mb-3" style={{ color: "var(--text-primary)" }}>
-        {title}
+        {resolvedTitle}
       </p>
       <div className="flex gap-2">
         <input
@@ -254,7 +264,7 @@ export function ReferralCodeInput({
               applyCode(input)
             }
           }}
-          placeholder={placeholder}
+          placeholder={resolvedPlaceholder}
           className="flex-1 px-3 py-2 text-sm focus:outline-none"
           style={{
             backgroundColor: "var(--form-input-bg)",
@@ -279,7 +289,7 @@ export function ReferralCodeInput({
             color: "var(--text-primary)",
           }}
         >
-          {loading ? "..." : "Apply"}
+          {loading ? "..." : t("apply")}
         </button>
       </div>
       {error && (
