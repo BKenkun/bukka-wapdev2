@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/sheet"
 import type { NavItemWithMegamenu } from "@/types/megamenu"
 import { useTranslations } from "@/components/locale-provider"
+import { LocaleSwitcher } from "@/components/locale-switcher"
 
 interface MobileMenuProps {
   links: NavItemWithMegamenu[]
@@ -43,25 +44,30 @@ export function MobileMenu({ links }: MobileMenuProps) {
         <SheetHeader className="p-4 border-b" style={{ borderColor: "var(--footer-border-color)" }}>
           <SheetTitle className="text-left" style={{ color: "var(--text-primary)" }}>{t("menu")}</SheetTitle>
         </SheetHeader>
-        <nav className="flex flex-col py-4">
-          {links.map((link, index) => (
-            <Link
-              key={link.id || index}
-              href={link.url}
-              target={link.openInNewTab ? "_blank" : undefined}
-              rel={link.openInNewTab ? "noopener noreferrer" : undefined}
-              onClick={() => setOpen(false)}
-              className="px-4 py-3 hover:opacity-80 transition-colors"
-              style={{
-                color: link.highlight && link.highlightColor ? link.highlightColor : "var(--header-nav-text)",
-                fontWeight: "var(--header-nav-font-weight)" as React.CSSProperties["fontWeight"],
-                fontFamily: "var(--global-font)",
-              }}
-            >
-              {link.label}
-            </Link>
-          ))}
-        </nav>
+        <div className="flex flex-col flex-1 justify-between overflow-y-auto">
+          <nav className="flex flex-col py-4">
+            {links.map((link, index) => (
+              <Link
+                key={link.id || index}
+                href={link.url}
+                target={link.openInNewTab ? "_blank" : undefined}
+                rel={link.openInNewTab ? "noopener noreferrer" : undefined}
+                onClick={() => setOpen(false)}
+                className="px-4 py-3 hover:opacity-80 transition-colors"
+                style={{
+                  color: link.highlight && link.highlightColor ? link.highlightColor : "var(--header-nav-text)",
+                  fontWeight: "var(--header-nav-font-weight)" as React.CSSProperties["fontWeight"],
+                  fontFamily: "var(--global-font)",
+                }}
+              >
+                {link.label}
+              </Link>
+            ))}
+          </nav>
+          <div className="p-4 border-t" style={{ borderColor: "var(--footer-border-color)" }}>
+            <LocaleSwitcher align="start" />
+          </div>
+        </div>
       </SheetContent>
     </Sheet>
   )

@@ -19,6 +19,7 @@ import { GuestMenuDropdown } from "./guest-menu-dropdown"
 import { useAuthModal } from "@/components/auth/auth-modal-provider"
 import { performClientSignOut } from "@/lib/client-logout"
 import { useTranslations } from "@/components/locale-provider"
+import { LocaleSwitcher } from "@/components/locale-switcher"
 import type { GuestMenuData } from "@/lib/get-guest-menu"
 
 interface HeaderActionsProps {
@@ -97,6 +98,9 @@ export function HeaderActions({ guestMenu }: HeaderActionsProps) {
   return (
     <>
       <div className="flex items-center gap-[11px]">
+        {/* Language switcher */}
+        <LocaleSwitcher variant="header" align="end" />
+
         {/* Search icon - opens modal */}
         <button
           onClick={() => setIsSearchOpen(true)}

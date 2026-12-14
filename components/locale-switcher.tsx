@@ -12,32 +12,53 @@ import { useLocale, useTranslations } from "./locale-provider"
 
 interface LocaleSwitcherProps {
   align?: "start" | "end"
+  variant?: "default" | "header"
 }
 
-export function LocaleSwitcher({ align = "end" }: LocaleSwitcherProps) {
+export function LocaleSwitcher({ align = "end", variant = "default" }: LocaleSwitcherProps) {
   const { locale, setLocale, isUpdating } = useLocale()
   const t = useTranslations("footer")
   const current = LOCALE_META[locale]
+  const isHeader = variant === "header"
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          disabled={isUpdating}
-          aria-label={`${t("languageAria")}: ${current.nativeName}`}
-          className="inline-flex items-center gap-2 px-3 py-1.5 border text-xs font-bold uppercase tracking-wider transition-opacity hover:opacity-85 disabled:opacity-60 cursor-pointer whitespace-nowrap shrink-0"
-          style={{
-            borderColor: "var(--footer-border-color, var(--border-color))",
-            color: "var(--footer-title-color, var(--text-primary))",
-            backgroundColor: "transparent",
-            fontFamily: "var(--global-font)",
-          }}
-        >
-          <Globe className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-          <span>{current.nativeName}</span>
-          <ChevronDown className="w-3.5 h-3.5 shrink-0 opacity-70" aria-hidden="true" />
-        </button>
+        {isHeader ? (
+          <button
+            type="button"
+            disabled={isUpdating}
+            title={current.nativeName}
+            aria-label={`${t("languageAria")}: ${current.nativeName}`}
+            className="inline-flex items-center gap-1 px-1.5 py-1 text-xs font-bold uppercase tracking-wider transition-opacity hover:opacity-80 disabled:opacity-60 cursor-pointer whitespace-nowrap shrink-0"
+            style={{
+              color: "var(--header-nav-text, var(--text-primary))",
+              backgroundColor: "transparent",
+              fontFamily: "var(--global-font)",
+            }}
+          >
+            <Globe className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
+            <span>{current.shortLabel}</span>
+            <ChevronDown className="w-3 h-3 shrink-0 opacity-70" aria-hidden="true" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={isUpdating}
+            aria-label={`${t("languageAria")}: ${current.nativeName}`}
+            className="inline-flex items-center gap-2 px-3 py-1.5 border text-xs font-bold uppercase tracking-wider transition-opacity hover:opacity-85 disabled:opacity-60 cursor-pointer whitespace-nowrap shrink-0"
+            style={{
+              borderColor: "var(--footer-border-color, var(--border-color))",
+              color: "var(--footer-title-color, var(--text-primary))",
+              backgroundColor: "transparent",
+              fontFamily: "var(--global-font)",
+            }}
+          >
+            <Globe className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>{current.nativeName}</span>
+            <ChevronDown className="w-3.5 h-3.5 shrink-0 opacity-70" aria-hidden="true" />
+          </button>
+        )}
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align={align}
