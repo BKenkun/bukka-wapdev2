@@ -546,7 +546,7 @@ export async function GET(request: NextRequest) {
             take,
             select: { id: true, title: true, slug: true, status: true },
           })
-          items = rows.map((r) => ({ id: r.id, label: r.title, secondary: `${r.status} · /${r.slug}` }))
+          items = rows.map((r) => ({ id: r.id, label: r.title, secondary: `${r.status} · /p/${r.slug}` }))
           break
         }
         case "MENU": {
@@ -613,14 +613,112 @@ export async function GET(request: NextRequest) {
           ]
           break
         }
+        case "HOME_SECTION": {
+          const rows = await prisma.homeSection.findMany({
+            where: catalogQuery
+              ? {
+                  OR: [{ title: { contains: catalogQuery, mode: "insensitive" } }],
+                }
+              : undefined,
+            orderBy: { order: "asc" },
+            take: 50,
+            select: { id: true, title: true, type: true, enabled: true, order: true },
+          })
+          items = rows.map((r) => ({
+            id: r.id,
+            label: r.title?.trim() || `Sección ${r.type} (#${r.order})`,
+            secondary: `${r.enabled ? "ACTIVA" : "OCULTA"} · ${r.type}`,
+          }))
+          break
+        }
+        case "SHOP_SECTION": {
+          const rows = await prisma.shopSection.findMany({
+            where: catalogQuery
+              ? {
+                  OR: [{ title: { contains: catalogQuery, mode: "insensitive" } }],
+                }
+              : undefined,
+            orderBy: { order: "asc" },
+            take: 50,
+            select: { id: true, title: true, type: true, enabled: true, order: true },
+          })
+          items = rows.map((r) => ({
+            id: r.id,
+            label: r.title?.trim() || `Sección ${r.type} (#${r.order})`,
+            secondary: `${r.enabled ? "ACTIVA" : "OCULTA"} · ${r.type}`,
+          }))
+          break
+        }
         default:
           return NextResponse.json({ error: "Unsupported catalogEntityType" }, { status: 400 })
       }
 
+      const itemIds = items.map((i) => i.id)
+      const translationRows =
+        itemIds.length > 0
+          ? await prisma.contentTranslation.findMany({
+              where: {
+                entityType: catalogEntityType,
+                entityId: { in: itemIds },
+                targetLocale: { not: DEFAULT_LOCALE },
+              },
+              select: {
+                entityId: true,
+                targetLocale: true,
+                field: true,
+                isManualOverride: true,
+              },
+            })
+          : []
+
+      const statusByEntity = new Map<
+        string,
+        {
+          locales: Set<AppLocale>
+          manualLocales: Set<AppLocale>
+          localeFieldCounts: Record<string, number>
+        }
+      >()
+
+      for (const row of translationRows) {
+        const loc = normalizeLocale(row.targetLocale)
+        if (!loc || loc === DEFAULT_LOCALE) continue
+        let entry = statusByEntity.get(row.entityId)
+        if (!entry) {
+          entry = {
+            locales: new Set<AppLocale>(),
+            manualLocales: new Set<AppLocale>(),
+            localeFieldCounts: {},
+          }
+          statusByEntity.set(row.entityId, entry)
+        }
+        entry.locales.add(loc)
+        entry.localeFieldCounts[loc] = (entry.localeFieldCounts[loc] || 0) + 1
+        if (row.isManualOverride) {
+          entry.manualLocales.add(loc)
+        }
+      }
+
+      const enrichedItems = items.map((item) => {
+        const info = statusByEntity.get(item.id)
+        const translatedLocales = info
+          ? SUPPORTED_LOCALES.filter((loc) => loc !== DEFAULT_LOCALE && info.locales.has(loc))
+          : []
+        const manualLocales = info
+          ? SUPPORTED_LOCALES.filter((loc) => loc !== DEFAULT_LOCALE && info.manualLocales.has(loc))
+          : []
+        return {
+          ...item,
+          translatedLocales,
+          manualLocales,
+          localeFieldCounts: info?.localeFieldCounts ?? {},
+        }
+      })
+
       return NextResponse.json({
         entityType: catalogEntityType,
         allowedFields: getAllowedFieldsForEntity(catalogEntityType as TranslatableEntityType),
-        items,
+        items: enrichedItems,
       })
     }
 

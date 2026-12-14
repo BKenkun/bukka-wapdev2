@@ -12,6 +12,10 @@ import {
   getCachedTranslationsBatch,
   pickBatchTranslation,
 } from "@/lib/i18n/content-translation"
+import {
+  resolveFooterLinkUrl,
+  type PublishedPageSummary,
+} from "@/lib/cms-page-resolver"
 
 interface FooterLink {
   label: string
@@ -89,7 +93,8 @@ interface FooterMenuResult {
 async function getFooterMenuItems(
   slug: string,
   userTierLevel: number | null,
-  locale: AppLocale
+  locale: AppLocale,
+  publishedPages: PublishedPageSummary[]
 ): Promise<FooterMenuResult | null> {
   try {
     const menu = await prisma.menu.findUnique({
@@ -136,28 +141,15 @@ async function getFooterMenuItems(
       ),
     ])
 
-    // Resolver URLs de páginas internas
-    const itemsWithUrls = await Promise.all(
-      filteredItems.map(async (item) => {
-        const translatedLabel = pickBatchTranslation(itemsCache, item.id, "label", item.label)
-        if (item.pageId) {
-          const page = await prisma.page.findUnique({
-            where: { id: item.pageId, status: "PUBLISHED" },
-            select: { slug: true },
-          })
-          return {
-            label: translatedLabel,
-            url: (page ? `/p/${page.slug}` : item.url || "#").trim(),
-            openInNewTab: item.openInNewTab,
-          }
-        }
-        return {
-          label: translatedLabel,
-          url: (item.url || "#").trim(),
-          openInNewTab: item.openInNewTab,
-        }
-      })
-    )
+    // Resolver URLs de páginas internas (soporta pageId, /p/<slug>, /<slug> y alias ES/EN)
+    const itemsWithUrls = filteredItems.map((item) => {
+      const translatedLabel = pickBatchTranslation(itemsCache, item.id, "label", item.label)
+      return {
+        label: translatedLabel,
+        url: resolveFooterLinkUrl(item.url, item.pageId, publishedPages),
+        openInNewTab: item.openInNewTab,
+      }
+    })
 
     return {
       title: menu.title ? menuTitleCache?.fields.title || menu.title : null,
@@ -307,6 +299,13 @@ export async function Footer() {
   const [session, locale] = await Promise.all([auth(), getRequestLocale()])
   const userTierLevel = session?.user?.SubscriptionPlan?.level ?? null
 
+  const publishedPages = await prisma.page
+    .findMany({
+      where: { status: "PUBLISHED" },
+      select: { id: true, slug: true },
+    })
+    .catch(() => [] as PublishedPageSummary[])
+
   const [
     serviciosMenu,
     contactoMenu,
@@ -317,10 +316,10 @@ export async function Footer() {
     rawFooterSettings,
     tFooter,
   ] = await Promise.all([
-    getFooterMenuItems("footer-col-1", userTierLevel, locale),
-    getFooterMenuItems("footer-col-2", userTierLevel, locale),
-    getFooterMenuItems("footer-col-3", userTierLevel, locale),
-    getFooterMenuItems("footer-col-4", userTierLevel, locale),
+    getFooterMenuItems("footer-col-1", userTierLevel, locale, publishedPages),
+    getFooterMenuItems("footer-col-2", userTierLevel, locale, publishedPages),
+    getFooterMenuItems("footer-col-3", userTierLevel, locale, publishedPages),
+    getFooterMenuItems("footer-col-4", userTierLevel, locale, publishedPages),
     getSocialLinks(),
     getFooterPages(3, locale),
     getFooterSettings(),
@@ -404,19 +403,11 @@ export async function Footer() {
 
   const copyrightText = footerSettings.copyright.text.replace("{year}", currentYear.toString())
 
-  let privacyLinkUrl = footerSettings.newsletter.privacyLinkUrl
-  if (footerSettings.newsletter.privacyLinkPageId) {
-    const privacyPage = await prisma.page.findFirst({
-      where: {
-        id: footerSettings.newsletter.privacyLinkPageId,
-        status: "PUBLISHED"
-      },
-      select: { slug: true },
-    })
-    if (privacyPage) {
-      privacyLinkUrl = `/p/${privacyPage.slug}`
-    }
-  }
+  const privacyLinkUrl = resolveFooterLinkUrl(
+    footerSettings.newsletter.privacyLinkUrl,
+    footerSettings.newsletter.privacyLinkPageId,
+    publishedPages
+  )
 
   return (
     <footer className="px-4 md:px-8 py-10" style={{ backgroundColor: "var(--footer-bg)", color: "var(--footer-link-color)" }}>

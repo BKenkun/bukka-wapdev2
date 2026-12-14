@@ -107,19 +107,48 @@ export function computeSourceHash(sourceText: string): string {
 }
 
 /**
+ * Preserves original `<a href="...">` URLs from source HTML when AI translates rich text,
+ * preventing models from translating internal URL slugs (e.g. `/p/terms-of-service` -> `/p/terminos-...`).
+ */
+function preserveSourceHrefs(sourceHtml: string, translatedHtml: string): string {
+  const hrefRegex = /(<a\b[^>]*?\bhref\s*=\s*)(["'])([^"']*)\2/gi
+  const sourceHrefs: string[] = []
+  let m: RegExpExecArray | null
+  while ((m = hrefRegex.exec(sourceHtml)) !== null) {
+    sourceHrefs.push(m[3])
+  }
+  if (sourceHrefs.length === 0) return translatedHtml
+
+  const translatedMatches = translatedHtml.match(hrefRegex)
+  if (!translatedMatches || translatedMatches.length !== sourceHrefs.length) {
+    return translatedHtml
+  }
+
+  let idx = 0
+  return translatedHtml.replace(hrefRegex, (_full, prefix: string, quote: string) => {
+    const originalHref = sourceHrefs[idx++]
+    return `${prefix}${quote}${originalHref}${quote}`
+  })
+}
+
+/**
  * Sanitizes translated output based on field format so AI output can never introduce XSS.
  */
 export function sanitizeTranslatedValue(
   entityType: TranslatableEntityType,
   field: string,
-  rawTranslated: string
+  rawTranslated: string,
+  sourceText?: string
 ): string {
   const spec = getFieldSpec(entityType, field)
   const trimmed = rawTranslated.trim()
   if (!spec) return trimmed
 
   if (spec.format === "html") {
-    return sanitizeForumHtml(trimmed)
+    const withPreservedLinks = sourceText
+      ? preserveSourceHrefs(sourceText, trimmed)
+      : trimmed
+    return sanitizeForumHtml(withPreservedLinks)
   }
 
   return trimmed
@@ -673,7 +702,12 @@ export async function resolveAndTranslateEntity(params: {
 
     for (const fieldInput of fieldsToTranslate) {
       const rawTranslated = aiResult.translations[fieldInput.key]
-      const sanitized = sanitizeTranslatedValue(entityType, fieldInput.key, rawTranslated)
+      const sanitized = sanitizeTranslatedValue(
+        entityType,
+        fieldInput.key,
+        rawTranslated,
+        authoritative[fieldInput.key]
+      )
       const sourceHash = computeSourceHash(authoritative[fieldInput.key])
       finalFields[fieldInput.key] = sanitized
 

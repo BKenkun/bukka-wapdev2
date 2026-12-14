@@ -97,6 +97,9 @@ interface CatalogItem {
   id: string
   label: string
   secondary: string
+  translatedLocales?: AppLocale[]
+  manualLocales?: AppLocale[]
+  localeFieldCounts?: Record<string, number>
 }
 
 interface PretranslateResult {
@@ -122,6 +125,8 @@ const ENTITY_LABELS: Record<TranslatableEntityType, string> = {
   MEGAMENU: "Megamenú",
   MEGAMENU_LINK: "Enlace Megamenú",
   FOOTER_SETTINGS: "Textos Footer",
+  HOME_SECTION: "Sección Home",
+  SHOP_SECTION: "Sección Tienda",
   COMMENT: "Comentario",
   PHOTO_COMMENT: "Com. Foto",
   FORUM_POST: "Tema Foro",
@@ -129,11 +134,13 @@ const ENTITY_LABELS: Record<TranslatableEntityType, string> = {
 }
 
 const BATCH_ENTITY_OPTIONS: Array<{ value: TranslatableEntityType; label: string }> = [
+  { value: "PAGE", label: "Páginas CMS" },
   { value: "VIDEO", label: "Vídeos" },
   { value: "PERFORMER", label: "Actrices" },
   { value: "BLOG_POST", label: "Noticias" },
   { value: "PRODUCT", label: "Productos" },
-  { value: "PAGE", label: "Páginas CMS" },
+  { value: "HOME_SECTION", label: "Secciones Home" },
+  { value: "SHOP_SECTION", label: "Secciones Tienda" },
   { value: "MENU", label: "Títulos de Menú" },
   { value: "MENU_ITEM", label: "Enlaces de Menú" },
   { value: "FOOTER_SETTINGS", label: "Textos del Footer" },
@@ -197,8 +204,9 @@ export function TranslationsAdminClient() {
   const [deletingBusy, setDeletingBusy] = React.useState(false)
 
   // Batch pre-translate state
-  const [batchEntityType, setBatchEntityType] = React.useState<TranslatableEntityType>("VIDEO")
+  const [batchEntityType, setBatchEntityType] = React.useState<TranslatableEntityType>("PAGE")
   const [catalogSearch, setCatalogSearch] = React.useState("")
+  const [catalogStatusFilter, setCatalogStatusFilter] = React.useState<"all" | "pending" | "translated">("all")
   const [catalogItems, setCatalogItems] = React.useState<CatalogItem[]>([])
   const [catalogLoading, setCatalogLoading] = React.useState(false)
   const [selectedIds, setSelectedIds] = React.useState<string[]>([])
@@ -410,13 +418,59 @@ export function TranslationsAdminClient() {
       } else {
         toast.success(`Pre-traducción completada (${okCount} operaciones)`)
       }
-      await loadCache()
+      await Promise.all([
+        loadCache(),
+        loadCatalog(batchEntityType, catalogSearch),
+      ])
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Error en pre-traducción")
     } finally {
       setRunningBatch(false)
     }
   }
+
+  const getItemTranslationStatus = React.useCallback(
+    (item: CatalogItem) => {
+      const doneSet = new Set(item.translatedLocales ?? [])
+      const targetList = selectedLocales.length > 0 ? selectedLocales : TARGET_LOCALES_NO_EN
+      const matchedSelected = targetList.filter((loc) => doneSet.has(loc)).length
+      const totalDoneAll = doneSet.size
+      const isCompleteForSelected = targetList.length > 0 && matchedSelected === targetList.length
+      const isCompleteAll = totalDoneAll >= TARGET_LOCALES_NO_EN.length
+      const isPartial = !isCompleteForSelected && (matchedSelected > 0 || totalDoneAll > 0)
+      return {
+        doneSet,
+        matchedSelected,
+        targetCount: targetList.length,
+        totalDoneAll,
+        isCompleteForSelected,
+        isCompleteAll,
+        isPartial,
+      }
+    },
+    [selectedLocales]
+  )
+
+  const catalogCounts = React.useMemo(() => {
+    let translated = 0
+    let pending = 0
+    for (const item of catalogItems) {
+      if (getItemTranslationStatus(item).isCompleteForSelected) {
+        translated += 1
+      } else {
+        pending += 1
+      }
+    }
+    return { all: catalogItems.length, translated, pending }
+  }, [catalogItems, getItemTranslationStatus])
+
+  const filteredCatalogItems = React.useMemo(() => {
+    if (catalogStatusFilter === "all") return catalogItems
+    return catalogItems.filter((item) => {
+      const done = getItemTranslationStatus(item).isCompleteForSelected
+      return catalogStatusFilter === "translated" ? done : !done
+    })
+  }, [catalogItems, catalogStatusFilter, getItemTranslationStatus])
 
   const catalogLabelMap = React.useMemo(
     () => new Map(catalogItems.map((item) => [item.id, item.label])),
@@ -832,8 +886,10 @@ export function TranslationsAdminClient() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => setSelectedIds(catalogItems.slice(0, 10).map((i) => i.id))}
-                  disabled={catalogItems.length === 0}
+                  onClick={() =>
+                    setSelectedIds(filteredCatalogItems.slice(0, 10).map((i) => i.id))
+                  }
+                  disabled={filteredCatalogItems.length === 0}
                 >
                   Sel. 10
                 </Button>
@@ -844,20 +900,52 @@ export function TranslationsAdminClient() {
                 )}
               </div>
 
-              <div className="border rounded-md divide-y divide-border max-h-[380px] overflow-y-auto">
+              {/* Translation status filter strip */}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-1.5">
+                  {(
+                    [
+                      { id: "all", label: `Todos (${catalogCounts.all})` },
+                      { id: "pending", label: `Pendientes (${catalogCounts.pending})` },
+                      { id: "translated", label: `Traducidos (${catalogCounts.translated})` },
+                    ] as const
+                  ).map((opt) => (
+                    <Button
+                      key={opt.id}
+                      type="button"
+                      variant={catalogStatusFilter === opt.id ? "default" : "outline"}
+                      size="sm"
+                      className="h-7 px-2.5 text-xs tabular-nums"
+                      onClick={() => setCatalogStatusFilter(opt.id)}
+                    >
+                      {opt.label}
+                    </Button>
+                  ))}
+                </div>
+                <span className="text-[11px] text-muted-foreground">
+                  Estado según idiomas destino:{" "}
+                  <strong className="uppercase text-foreground">
+                    {selectedLocales.length > 0 ? selectedLocales.join(", ") : "todos"}
+                  </strong>
+                </span>
+              </div>
+
+              <div className="border rounded-md divide-y divide-border max-h-[420px] overflow-y-auto">
                 {catalogLoading ? (
                   <div className="p-4 space-y-2">
-                    <Skeleton className="h-8 w-full" />
-                    <Skeleton className="h-8 w-full" />
-                    <Skeleton className="h-8 w-full" />
+                    <Skeleton className="h-10 w-full" />
+                    <Skeleton className="h-10 w-full" />
+                    <Skeleton className="h-10 w-full" />
                   </div>
-                ) : catalogItems.length === 0 ? (
+                ) : filteredCatalogItems.length === 0 ? (
                   <div className="p-8 text-center text-sm text-muted-foreground">
-                    No se encontraron elementos para este tipo de contenido.
+                    No se encontraron elementos para este filtro.
                   </div>
                 ) : (
-                  catalogItems.map((item) => {
+                  filteredCatalogItems.map((item) => {
                     const checked = selectedIds.includes(item.id)
+                    const status = getItemTranslationStatus(item)
+                    const manualSet = new Set(item.manualLocales ?? [])
                     return (
                       <label
                         key={item.id}
@@ -868,12 +956,64 @@ export function TranslationsAdminClient() {
                           onCheckedChange={() => toggleSelectItem(item.id)}
                           className="mt-0.5"
                         />
-                        <div className="min-w-0 flex-1">
-                          <div className="text-sm font-medium text-foreground truncate">
-                            {item.label}
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-sm font-medium text-foreground truncate">
+                                {item.label}
+                              </div>
+                              <div className="text-xs text-muted-foreground truncate">
+                                {item.secondary}
+                              </div>
+                            </div>
+                            <span
+                              className={`shrink-0 inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border tabular-nums ${
+                                status.isCompleteForSelected
+                                  ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                                  : status.isPartial
+                                    ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                                    : "border-border bg-muted/50 text-muted-foreground"
+                              }`}
+                            >
+                              {status.isCompleteForSelected && <IconCheck className="size-3" />}
+                              {status.isCompleteAll
+                                ? `Completo (${status.totalDoneAll}/${TARGET_LOCALES_NO_EN.length})`
+                                : status.isCompleteForSelected
+                                  ? "Traducido"
+                                  : status.isPartial
+                                    ? `Parcial (${status.totalDoneAll}/${TARGET_LOCALES_NO_EN.length})`
+                                    : "Pendiente"}
+                            </span>
                           </div>
-                          <div className="text-xs text-muted-foreground truncate">
-                            {item.secondary}
+
+                          {/* Per-language visual coverage strip */}
+                          <div className="flex flex-wrap items-center gap-1">
+                            {TARGET_LOCALES_NO_EN.map((loc) => {
+                              const hasLoc = status.doneSet.has(loc)
+                              const isManual = manualSet.has(loc)
+                              const isSelectedLoc = selectedLocales.includes(loc)
+                              return (
+                                <span
+                                  key={loc}
+                                  title={
+                                    hasLoc
+                                      ? `${LOCALE_META[loc].nativeName}: ${isManual ? "traducido manualmente" : "traducido en caché"}`
+                                      : `${LOCALE_META[loc].nativeName}: pendiente`
+                                  }
+                                  className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wide border tabular-nums ${
+                                    hasLoc
+                                      ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                                      : isSelectedLoc
+                                        ? "border-amber-500/35 bg-amber-500/5 text-amber-700 dark:text-amber-400"
+                                        : "border-border/60 text-muted-foreground/50"
+                                  }`}
+                                >
+                                  {isManual && <IconLock className="size-2.5" />}
+                                  {!isManual && hasLoc && <IconCheck className="size-2.5" />}
+                                  {loc}
+                                </span>
+                              )
+                            })}
                           </div>
                         </div>
                       </label>

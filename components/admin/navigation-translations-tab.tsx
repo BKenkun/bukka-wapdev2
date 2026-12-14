@@ -341,20 +341,32 @@ export function NavigationTranslationsTab({ onMutated }: NavigationTranslationsT
         </div>
       ) : (
         <div className="space-y-4">
-          {visibleGroups.map((group) => (
+          {visibleGroups.map((group) => {
+            const doneCount = group.entries.filter(
+              (e) => (drafts[e.key] ?? "").trim().length > 0 && !e.isStale
+            ).length
+            const allDone = group.entries.length > 0 && doneCount === group.entries.length
+
+            return (
             <div key={group.id} className="border rounded-lg bg-card overflow-hidden">
-              <div className="px-4 py-3 border-b bg-muted/30 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+              <div className="px-4 py-3 border-b bg-muted/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                   <h4 className="text-sm font-semibold text-foreground">{group.title}</h4>
                   <p className="text-xs text-muted-foreground">{group.description}</p>
                 </div>
-                <span className="text-xs text-muted-foreground tabular-nums shrink-0">
-                  {
-                    group.entries.filter(
-                      (e) => (drafts[e.key] ?? "").trim().length > 0 && !e.isStale
-                    ).length
-                  }{" "}
-                  / {group.entries.length} traducidos
+                <span
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-xs font-medium tabular-nums shrink-0 self-start sm:self-auto ${
+                    allDone
+                      ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                      : doneCount > 0
+                        ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                        : "border-border bg-muted/50 text-muted-foreground"
+                  }`}
+                >
+                  {allDone && <IconCheck className="size-3.5" />}
+                  {allDone
+                    ? `Completo (${doneCount}/${group.entries.length})`
+                    : `${doneCount} / ${group.entries.length} traducidos`}
                 </span>
               </div>
 
@@ -362,6 +374,7 @@ export function NavigationTranslationsTab({ onMutated }: NavigationTranslationsT
                 {group.entries.map((entry) => {
                   const draftValue = drafts[entry.key] ?? ""
                   const isDirty = draftValue.trim() !== entry.translatedText.trim()
+                  const hasSavedTranslation = entry.translatedText.trim().length > 0
                   const isMultiline =
                     entry.format === "html" ||
                     entry.sourceText.length > 90 ||
@@ -380,27 +393,28 @@ export function NavigationTranslationsTab({ onMutated }: NavigationTranslationsT
                           <span className="text-xs font-semibold text-foreground">
                             {entry.label}
                           </span>
-                          {entry.isManualOverride && !isDirty && (
-                            <span className="inline-flex items-center gap-1 text-[11px] text-primary font-medium">
-                              <IconLock className="size-3" />
-                              Manual
+                          {isDirty ? (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-primary/40 bg-primary/10 text-[11px] font-medium text-primary">
+                              Sin guardar
                             </span>
-                          )}
-                          {!entry.isManualOverride && entry.translatedText && !entry.isStale && !isDirty && (
-                            <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
-                              <IconCheck className="size-3" />
-                              {entry.provider || "Caché"}
-                            </span>
-                          )}
-                          {entry.isStale && !isDirty && (
-                            <span className="inline-flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400 font-medium">
+                          ) : entry.isStale ? (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-amber-500/40 bg-amber-500/10 text-[11px] text-amber-700 dark:text-amber-400 font-medium">
                               <IconAlertCircle className="size-3" />
                               Original cambiado
                             </span>
-                          )}
-                          {isDirty && (
-                            <span className="text-[11px] font-medium text-primary">
-                              Sin guardar
+                          ) : entry.isManualOverride && hasSavedTranslation ? (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-emerald-500/40 bg-emerald-500/10 text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
+                              <IconLock className="size-3" />
+                              Traducido · Manual
+                            </span>
+                          ) : hasSavedTranslation ? (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-emerald-500/40 bg-emerald-500/10 text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
+                              <IconCheck className="size-3" />
+                              Traducido · {entry.provider || "IA"}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-border bg-muted/50 text-[11px] text-muted-foreground font-medium">
+                              Pendiente
                             </span>
                           )}
                         </div>
@@ -455,7 +469,8 @@ export function NavigationTranslationsTab({ onMutated }: NavigationTranslationsT
                 })}
               </div>
             </div>
-          ))}
+            )
+          })}
         </div>
       )}
 

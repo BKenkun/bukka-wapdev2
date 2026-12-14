@@ -26,6 +26,7 @@ import {
   IconCheck,
   IconClock,
   IconArchive,
+  IconLanguage,
 } from "@tabler/icons-react"
 import {
   Table,
@@ -79,6 +80,7 @@ interface PageRow {
 
 interface PagesDataTableProps {
   pages: PageRow[]
+  translationsByPageId?: Record<string, { locales: string[]; manualLocales: string[] }>
   currentPage: number
   totalPages: number
   totalCount: number
@@ -93,6 +95,7 @@ const statusConfig = {
 
 export function PagesDataTable({
   pages,
+  translationsByPageId = {},
   currentPage,
   totalPages,
   totalCount,
@@ -164,10 +167,10 @@ export function PagesDataTable({
     },
     {
       accessorKey: "slug",
-      header: "Slug",
+      header: "Ruta",
       cell: ({ row }) => (
-        <span className="text-sm text-muted-foreground">
-          /{row.original.slug}
+        <span className="text-sm font-mono text-muted-foreground">
+          /p/{row.original.slug}
         </span>
       ),
     },
@@ -191,6 +194,50 @@ export function PagesDataTable({
             <StatusIcon className="size-3 mr-1" />
             {status.label}
           </Badge>
+        )
+      },
+    },
+    {
+      id: "translations",
+      header: "Traducciones",
+      cell: ({ row }) => {
+        const info = translationsByPageId[row.original.id]
+        const locales = info?.locales ?? []
+        if (locales.length === 0) {
+          return (
+            <Badge
+              variant="outline"
+              className="bg-muted/50 text-muted-foreground border-border font-normal"
+            >
+              Pendiente
+            </Badge>
+          )
+        }
+        const isComplete = locales.length >= 8
+        return (
+          <div className="flex flex-col gap-1">
+            <Badge
+              variant="outline"
+              className={
+                isComplete
+                  ? "w-fit bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+                  : "w-fit bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30"
+              }
+            >
+              <IconLanguage className="size-3 mr-1" />
+              {isComplete ? `Traducida (${locales.length}/8)` : `Parcial (${locales.length}/8)`}
+            </Badge>
+            <div className="flex flex-wrap gap-1">
+              {locales.map((loc) => (
+                <span
+                  key={loc}
+                  className="text-[10px] font-semibold uppercase px-1 py-0.2 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25"
+                >
+                  {loc}
+                </span>
+              ))}
+            </div>
+          </div>
         )
       },
     },

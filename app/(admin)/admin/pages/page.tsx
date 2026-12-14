@@ -46,6 +46,39 @@ export default async function AdminPagesPage({
     }),
   ])
 
+  const pageIds = pages.map((p) => p.id)
+  const pageTranslations =
+    pageIds.length > 0
+      ? await prisma.contentTranslation
+          .findMany({
+            where: {
+              entityType: "PAGE",
+              entityId: { in: pageIds },
+              targetLocale: { not: "en" },
+            },
+            select: {
+              entityId: true,
+              targetLocale: true,
+              isManualOverride: true,
+            },
+          })
+          .catch(() => [])
+      : []
+
+  const translationsByPageId: Record<string, { locales: string[]; manualLocales: string[] }> = {}
+  for (const row of pageTranslations) {
+    if (!translationsByPageId[row.entityId]) {
+      translationsByPageId[row.entityId] = { locales: [], manualLocales: [] }
+    }
+    const entry = translationsByPageId[row.entityId]
+    if (!entry.locales.includes(row.targetLocale)) {
+      entry.locales.push(row.targetLocale)
+    }
+    if (row.isManualOverride && !entry.manualLocales.includes(row.targetLocale)) {
+      entry.manualLocales.push(row.targetLocale)
+    }
+  }
+
   const totalPages = Math.ceil(totalCount / pageSize)
 
   const statusStats = {
@@ -111,6 +144,7 @@ export default async function AdminPagesPage({
       {/* Data Table */}
       <PagesDataTable
         pages={pages}
+        translationsByPageId={translationsByPageId}
         currentPage={page}
         totalPages={totalPages}
         totalCount={totalCount}

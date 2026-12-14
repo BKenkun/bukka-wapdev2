@@ -1,58 +1,30 @@
 import { notFound, redirect } from "next/navigation"
 import { Metadata } from "next"
-import { prisma } from "@/lib/prisma"
 import { CmsContent } from "@/components/cms-content"
 import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
 import { formatLocaleDate } from "@/lib/i18n/format"
 import { getCachedTranslations } from "@/lib/i18n/content-translation"
-
-const SLUG_REDIRECTS: Record<string, string> = {
-  "terminos-servicio": "terms-of-service",
-  "politica-privacidad": "privacy-policy",
-  "confianza-seguridad": "trust-safety",
-  "politica-eliminacion": "deletion-policy",
-}
+import { resolvePublishedPageBySlug } from "@/lib/cms-page-resolver"
 
 interface PageProps {
   params: Promise<{ slug: string }>
 }
 
-async function getPage(slug: string) {
-  try {
-    const page = await prisma.page.findUnique({
-      where: {
-        slug,
-        status: "PUBLISHED",
-      },
-      select: {
-        id: true,
-        title: true,
-        slug: true,
-        content: true,
-        metaTitle: true,
-        metaDescription: true,
-        updatedAt: true,
-      },
-    })
-
-    return page
-  } catch (error) {
-    console.error("Error fetching page:", error)
-    return null
-  }
-}
-
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params
-  const [page, locale] = await Promise.all([getPage(slug), getRequestLocale()])
+  const [resolved, locale] = await Promise.all([
+    resolvePublishedPageBySlug(slug),
+    getRequestLocale(),
+  ])
   const t = await getTranslations("cms", locale)
 
-  if (!page) {
+  if (!resolved) {
     return {
       title: t("pageNotFound"),
     }
   }
 
+  const { page } = resolved
   const cached = await getCachedTranslations("PAGE", page.id, locale, {
     title: page.title,
   })
@@ -66,16 +38,20 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function CmsPage({ params }: PageProps) {
   const { slug } = await params
+  const [resolved, locale] = await Promise.all([
+    resolvePublishedPageBySlug(slug),
+    getRequestLocale(),
+  ])
 
-  if (SLUG_REDIRECTS[slug]) {
-    redirect(`/p/${SLUG_REDIRECTS[slug]}`)
-  }
-
-  const [page, locale] = await Promise.all([getPage(slug), getRequestLocale()])
-
-  if (!page) {
+  if (!resolved) {
     notFound()
   }
+
+  if (resolved.matchedByAlias && resolved.page.slug !== slug) {
+    redirect(`/p/${resolved.page.slug}`)
+  }
+
+  const { page } = resolved
 
   const [t, cached] = await Promise.all([
     getTranslations("cms", locale),
