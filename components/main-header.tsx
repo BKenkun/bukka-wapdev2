@@ -1,4 +1,5 @@
 import { auth } from "@/auth"
+import { getRequestLocale } from "@/lib/i18n/server"
 import { getHeaderMenu } from "@/lib/get-header-menu"
 import { getGuestMenu } from "@/lib/get-guest-menu"
 import { HeaderLogo } from "@/components/header/header-logo"
@@ -7,11 +8,11 @@ import { HeaderActions } from "@/components/header/header-actions"
 import { MobileMenu } from "@/components/header/mobile-menu"
 
 export async function MainHeader() {
-  const session = await auth()
+  const [session, locale] = await Promise.all([auth(), getRequestLocale()])
   const userTierLevel = session?.user?.SubscriptionPlan?.level ?? null
   const [links, guestMenu] = await Promise.all([
-    getHeaderMenu({ userTierLevel }),
-    getGuestMenu(),
+    getHeaderMenu({ userTierLevel, locale }),
+    getGuestMenu(locale),
   ])
 
   return (

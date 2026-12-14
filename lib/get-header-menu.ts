@@ -34,8 +34,17 @@ import type {
   MegamenuLink,
 } from "@/types/megamenu"
 
+import type { AppLocale } from "@/lib/i18n/config"
+import { getRequestLocale } from "@/lib/i18n/server"
+import {
+  getCachedTranslations,
+  getCachedTranslationsBatch,
+  pickBatchTranslation,
+} from "@/lib/i18n/content-translation"
+
 interface GetHeaderMenuOptions {
   userTierLevel: number | null
+  locale?: AppLocale
 }
 
 const DEFAULT_NAV_LINKS: NavItemWithMegamenu[] = [
@@ -47,10 +56,14 @@ const DEFAULT_NAV_LINKS: NavItemWithMegamenu[] = [
   { id: "default-6", label: "News", url: "/news", hasMegamenu: false },
 ]
 
-export async function getHeaderMenu({ userTierLevel }: GetHeaderMenuOptions): Promise<NavItemWithMegamenu[]> {
+export async function getHeaderMenu({
+  userTierLevel,
+  locale,
+}: GetHeaderMenuOptions): Promise<NavItemWithMegamenu[]> {
   try {
     await ensureDbSchemaSynced()
     await releaseDuePerformers()
+    const activeLocale = locale ?? (await getRequestLocale())
     const menu = await prisma.menu.findUnique({
       where: { slug: "header-main" },
       include: {
@@ -78,6 +91,13 @@ export async function getHeaderMenu({ userTierLevel }: GetHeaderMenuOptions): Pr
       return DEFAULT_NAV_LINKS
     }
 
+    const itemTranslationsMap = await getCachedTranslationsBatch(
+      "MENU_ITEM",
+      filteredItems.map((i) => i.id),
+      activeLocale,
+      ["label"]
+    )
+
     // Process items and hydrate megamenu data
     const itemsWithMegamenu: NavItemWithMegamenu[] = await Promise.all(
       filteredItems.map(async (item): Promise<NavItemWithMegamenu> => {
@@ -91,18 +111,22 @@ export async function getHeaderMenu({ userTierLevel }: GetHeaderMenuOptions): Pr
           url = page ? `/p/${page.slug}` : "#"
         }
 
-        // If item has megamenu, hydrate the data
+        // If item has megamenu, hydrate the data (pass untranslated item.label for source matching)
         let megamenu: MegamenuData | null = null
         if (item.hasMegamenu && item.megamenuConfig) {
-          megamenu = await hydrateMegamenuData(item.megamenuConfig, {
-            label: item.label,
-            url,
-          })
+          megamenu = await hydrateMegamenuData(
+            item.megamenuConfig,
+            {
+              label: item.label,
+              url,
+            },
+            activeLocale
+          )
         }
 
         return {
           id: item.id,
-          label: item.label,
+          label: pickBatchTranslation(itemTranslationsMap, item.id, "label", item.label),
           url,
           openInNewTab: item.openInNewTab,
           highlight: item.highlight,
@@ -122,6 +146,7 @@ export async function getHeaderMenu({ userTierLevel }: GetHeaderMenuOptions): Pr
 
 async function hydrateMegamenuData(
   config: {
+    id: string
     featuredPerformerIds: string[]
     performerSource?: string | null
     performerFreshnessRule?: string | null
@@ -139,7 +164,8 @@ async function hydrateMegamenuData(
     links: unknown
     linksSectionTitle: string
   },
-  menuItemContext: { label: string; url: string }
+  menuItemContext: { label: string; url: string },
+  locale: AppLocale
 ): Promise<MegamenuData> {
   const nowMs = Date.now()
   const performerSource = normalizePerformerSource(config.performerSource)
@@ -698,6 +724,61 @@ async function hydrateMegamenuData(
 
   // Process links
   const rawLinks = (config.links || []) as MegamenuLink[]
+  const megamenuLinkEntityIds = rawLinks
+    .filter((link) => Boolean(link?.id))
+    .map((link) => `${config.id}:${link.id}`)
+
+  const allVideoIds = Array.from(
+    new Set([
+      ...videos.map((v) => v.id),
+      ...secondaryVideos.map((v) => v.id),
+      ...(secondaryVideoPool ?? []).map((v) => v.id),
+    ])
+  )
+  const allProductIds = Array.from(
+    new Set([
+      ...sortedProducts.map((p) => p.id),
+      ...(productPool ?? []).map((p) => p.id),
+    ])
+  )
+
+  const [megamenuTitlesCache, megamenuLinksCache, videoTitlesCache, productNamesCache] =
+    await Promise.all([
+      getCachedTranslations("MEGAMENU", config.id, locale, {
+        linksSectionTitle: config.linksSectionTitle || "Discover",
+        secondaryVideoTitle: config.secondaryVideoTitle || "",
+      }),
+      getCachedTranslationsBatch("MEGAMENU_LINK", megamenuLinkEntityIds, locale, ["label"]),
+      getCachedTranslationsBatch("VIDEO", allVideoIds, locale, ["title"]),
+      getCachedTranslationsBatch("PRODUCT", allProductIds, locale, ["name"]),
+    ])
+
+  const translatedVideos = videos.map((v) => ({
+    ...v,
+    title: pickBatchTranslation(videoTitlesCache, v.id, "title", v.title),
+  }))
+  const translatedSecondaryVideos = secondaryVideos.map((v) => ({
+    ...v,
+    title: pickBatchTranslation(videoTitlesCache, v.id, "title", v.title),
+  }))
+  const translatedSecondaryVideoPool = secondaryVideoPool?.map((v) => ({
+    ...v,
+    title: pickBatchTranslation(videoTitlesCache, v.id, "title", v.title),
+  }))
+  const translatedProducts = sortedProducts.map((p) => ({
+    ...p,
+    name: pickBatchTranslation(productNamesCache, p.id, "name", p.name),
+  }))
+  const translatedProductPool = productPool?.map((p) => ({
+    ...p,
+    name: pickBatchTranslation(productNamesCache, p.id, "name", p.name),
+  }))
+
+  const translatedCustomSecondaryTitle = (config.secondaryVideoTitle || "").trim()
+    ? megamenuTitlesCache.fields.secondaryVideoTitle || config.secondaryVideoTitle || ""
+    : ""
+  const resolvedSecondaryVideoTitle = translatedCustomSecondaryTitle || secondaryVideoTitle
+
   const links: MegamenuLinkResolved[] = await Promise.all(
     rawLinks.map(async (link): Promise<MegamenuLinkResolved> => {
       let url = link.url || "#"
@@ -723,7 +804,12 @@ async function hydrateMegamenuData(
       }
       return {
         id: link.id,
-        label: link.label,
+        label: pickBatchTranslation(
+          megamenuLinksCache,
+          `${config.id}:${link.id}`,
+          "label",
+          link.label
+        ),
         url,
         openInNewTab: link.openInNewTab,
       }
@@ -735,17 +821,18 @@ async function hydrateMegamenuData(
     performerMode,
     performerPool,
     performerMixBuckets,
-    products: sortedProducts,
+    products: translatedProducts,
     productMode,
-    productPool,
+    productPool: translatedProductPool,
     productDisplayCount,
-    videos,
+    videos: translatedVideos,
     primaryVideoTitle,
-    secondaryVideos,
-    secondaryVideoTitle,
+    secondaryVideos: translatedSecondaryVideos,
+    secondaryVideoTitle: resolvedSecondaryVideoTitle,
     secondaryVideoMode,
-    secondaryVideoPool,
+    secondaryVideoPool: translatedSecondaryVideoPool,
     links,
-    linksSectionTitle: config.linksSectionTitle || "Discover",
+    linksSectionTitle:
+      megamenuTitlesCache.fields.linksSectionTitle || config.linksSectionTitle || "Discover",
   }
 }

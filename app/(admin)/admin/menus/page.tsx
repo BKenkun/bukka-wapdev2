@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma"
 import Link from "next/link"
-import { IconPlus, IconMenu2, IconSettings, IconExternalLink } from "@tabler/icons-react"
+import { IconMenu2, IconSettings, IconExternalLink, IconLanguage } from "@tabler/icons-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -72,13 +72,19 @@ export default async function AdminMenusPage() {
 
   return (
     <div className="px-4 lg:px-6">
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
         <div>
           <h2 className="text-lg font-semibold">Menús</h2>
           <p className="text-sm text-muted-foreground">
             Gestiona los menús del header y footer
           </p>
         </div>
+        <Button asChild variant="outline" size="sm" className="self-start sm:self-auto">
+          <Link href="/admin/translations?tab=navigation">
+            <IconLanguage className="mr-2 size-4" />
+            Traducir menús y footer
+          </Link>
+        </Button>
       </div>
 
       {/* Top Bar Menu */}

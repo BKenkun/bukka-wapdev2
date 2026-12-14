@@ -12,7 +12,9 @@ import {
   IconAlertTriangle,
   IconCheck,
   IconLock,
+  IconMenu2,
 } from "@tabler/icons-react"
+import { NavigationTranslationsTab } from "@/components/admin/navigation-translations-tab"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -115,6 +117,11 @@ const ENTITY_LABELS: Record<TranslatableEntityType, string> = {
   SHOP_CATEGORY: "Cat. Tienda",
   BLOG_CATEGORY: "Cat. Noticias",
   FORUM_CATEGORY: "Cat. Foro",
+  MENU: "Menú (Título)",
+  MENU_ITEM: "Enlace Menú",
+  MEGAMENU: "Megamenú",
+  MEGAMENU_LINK: "Enlace Megamenú",
+  FOOTER_SETTINGS: "Textos Footer",
   COMMENT: "Comentario",
   PHOTO_COMMENT: "Com. Foto",
   FORUM_POST: "Tema Foro",
@@ -127,6 +134,9 @@ const BATCH_ENTITY_OPTIONS: Array<{ value: TranslatableEntityType; label: string
   { value: "BLOG_POST", label: "Noticias" },
   { value: "PRODUCT", label: "Productos" },
   { value: "PAGE", label: "Páginas CMS" },
+  { value: "MENU", label: "Títulos de Menú" },
+  { value: "MENU_ITEM", label: "Enlaces de Menú" },
+  { value: "FOOTER_SETTINGS", label: "Textos del Footer" },
 ]
 
 const TARGET_LOCALES_NO_EN = SUPPORTED_LOCALES.filter((loc) => loc !== "en")
@@ -152,9 +162,21 @@ function formatDateShort(iso: string): string {
 }
 
 export function TranslationsAdminClient() {
+  const [activeTab, setActiveTab] = React.useState<"navigation" | "cache" | "batch">("navigation")
   const [data, setData] = React.useState<AdminTranslationsPayload | null>(null)
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
+
+  React.useEffect(() => {
+    try {
+      const tabParam = new URLSearchParams(window.location.search).get("tab")
+      if (tabParam === "cache" || tabParam === "batch" || tabParam === "navigation") {
+        setActiveTab(tabParam)
+      }
+    } catch {
+      // Ignore outside browser context
+    }
+  }, [])
 
   // Cache filters
   const [entityFilter, setEntityFilter] = React.useState<string>("ALL")
@@ -537,8 +559,16 @@ export function TranslationsAdminClient() {
       )}
 
       {/* Main Tabs */}
-      <Tabs defaultValue="cache" className="space-y-4">
+      <Tabs
+        value={activeTab}
+        onValueChange={(v) => setActiveTab(v as "navigation" | "cache" | "batch")}
+        className="space-y-4"
+      >
         <TabsList>
+          <TabsTrigger value="navigation" className="gap-2">
+            <IconMenu2 className="size-4" />
+            Menús y Footer
+          </TabsTrigger>
           <TabsTrigger value="cache" className="gap-2">
             <IconLanguage className="size-4" />
             Caché de traducciones
@@ -548,6 +578,11 @@ export function TranslationsAdminClient() {
             Pre-traducir en lote
           </TabsTrigger>
         </TabsList>
+
+        {/* TAB 0: HEADER, TOP BAR & FOOTER TRANSLATOR */}
+        <TabsContent value="navigation" className="space-y-4">
+          <NavigationTranslationsTab onMutated={() => void loadCache()} />
+        </TabsContent>
 
         {/* TAB 1: CACHE TABLE */}
         <TabsContent value="cache" className="space-y-4">

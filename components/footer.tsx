@@ -5,7 +5,13 @@ import { NewsletterForm } from "@/components/footer/newsletter-form"
 import { getFooterSettings, type FooterSocialLink } from "@/lib/get-footer-settings"
 import { auth } from "@/auth"
 import { LocaleSwitcher } from "@/components/locale-switcher"
-import { getTranslations } from "@/lib/i18n/server"
+import type { AppLocale } from "@/lib/i18n/config"
+import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
+import {
+  getCachedTranslations,
+  getCachedTranslationsBatch,
+  pickBatchTranslation,
+} from "@/lib/i18n/content-translation"
 
 interface FooterLink {
   label: string
@@ -80,7 +86,11 @@ interface FooterMenuResult {
   links: FooterLink[]
 }
 
-async function getFooterMenuItems(slug: string, userTierLevel: number | null): Promise<FooterMenuResult | null> {
+async function getFooterMenuItems(
+  slug: string,
+  userTierLevel: number | null,
+  locale: AppLocale
+): Promise<FooterMenuResult | null> {
   try {
     const menu = await prisma.menu.findUnique({
       where: { slug },
@@ -114,22 +124,35 @@ async function getFooterMenuItems(slug: string, userTierLevel: number | null): P
       return null
     }
 
+    const [menuTitleCache, itemsCache] = await Promise.all([
+      menu.title
+        ? getCachedTranslations("MENU", menu.id, locale, { title: menu.title })
+        : Promise.resolve(null),
+      getCachedTranslationsBatch(
+        "MENU_ITEM",
+        filteredItems.map((i) => i.id),
+        locale,
+        ["label"]
+      ),
+    ])
+
     // Resolver URLs de páginas internas
     const itemsWithUrls = await Promise.all(
       filteredItems.map(async (item) => {
+        const translatedLabel = pickBatchTranslation(itemsCache, item.id, "label", item.label)
         if (item.pageId) {
           const page = await prisma.page.findUnique({
             where: { id: item.pageId, status: "PUBLISHED" },
             select: { slug: true },
           })
           return {
-            label: item.label,
+            label: translatedLabel,
             url: (page ? `/p/${page.slug}` : item.url || "#").trim(),
             openInNewTab: item.openInNewTab,
           }
         }
         return {
-          label: item.label,
+          label: translatedLabel,
           url: (item.url || "#").trim(),
           openInNewTab: item.openInNewTab,
         }
@@ -137,7 +160,7 @@ async function getFooterMenuItems(slug: string, userTierLevel: number | null): P
     )
 
     return {
-      title: menu.title,
+      title: menu.title ? menuTitleCache?.fields.title || menu.title : null,
       links: itemsWithUrls,
     }
   } catch (error) {
@@ -146,7 +169,7 @@ async function getFooterMenuItems(slug: string, userTierLevel: number | null): P
   }
 }
 
-async function getFooterPages(column: number): Promise<FooterLink[]> {
+async function getFooterPages(column: number, locale: AppLocale): Promise<FooterLink[]> {
   try {
     const pages = await prisma.page.findMany({
       where: {
@@ -156,13 +179,23 @@ async function getFooterPages(column: number): Promise<FooterLink[]> {
       },
       orderBy: { footerOrder: "asc" },
       select: {
+        id: true,
         title: true,
         slug: true,
       },
     })
 
+    if (pages.length === 0) return []
+
+    const pagesCache = await getCachedTranslationsBatch(
+      "PAGE",
+      pages.map((p) => p.id),
+      locale,
+      ["title"]
+    )
+
     return pages.map((page) => ({
-      label: page.title,
+      label: pickBatchTranslation(pagesCache, page.id, "title", page.title),
       url: `/p/${page.slug}`,
     }))
   } catch (error) {
@@ -271,7 +304,7 @@ function CustomSocialIcon({ svg, label }: { svg: string; label: string }) {
 export async function Footer() {
   const currentYear = new Date().getFullYear()
 
-  const session = await auth()
+  const [session, locale] = await Promise.all([auth(), getRequestLocale()])
   const userTierLevel = session?.user?.SubscriptionPlan?.level ?? null
 
   const [
@@ -281,18 +314,66 @@ export async function Footer() {
     facturacionMenu,
     menuSocialLinks,
     informacionPages,
-    footerSettings,
+    rawFooterSettings,
     tFooter,
   ] = await Promise.all([
-    getFooterMenuItems("footer-col-1", userTierLevel),
-    getFooterMenuItems("footer-col-2", userTierLevel),
-    getFooterMenuItems("footer-col-3", userTierLevel),
-    getFooterMenuItems("footer-col-4", userTierLevel),
+    getFooterMenuItems("footer-col-1", userTierLevel, locale),
+    getFooterMenuItems("footer-col-2", userTierLevel, locale),
+    getFooterMenuItems("footer-col-3", userTierLevel, locale),
+    getFooterMenuItems("footer-col-4", userTierLevel, locale),
     getSocialLinks(),
-    getFooterPages(3),
+    getFooterPages(3, locale),
     getFooterSettings(),
-    getTranslations("footer"),
+    getTranslations("footer", locale),
   ])
+
+  const footerSettingsCache = await getCachedTranslations(
+    "FOOTER_SETTINGS",
+    "footer_settings",
+    locale,
+    {
+      followUsTitle: rawFooterSettings.followUs.title,
+      newsletterTitle: rawFooterSettings.newsletter.title,
+      newsletterPlaceholder: rawFooterSettings.newsletter.placeholder,
+      newsletterButtonText: rawFooterSettings.newsletter.buttonText,
+      newsletterPrivacyText: rawFooterSettings.newsletter.privacyText,
+      newsletterPrivacyLinkText: rawFooterSettings.newsletter.privacyLinkText,
+      copyrightText: rawFooterSettings.copyright.text,
+      disclaimerText: rawFooterSettings.disclaimer.text,
+    }
+  )
+
+  const footerSettings = {
+    ...rawFooterSettings,
+    followUs: {
+      ...rawFooterSettings.followUs,
+      title: footerSettingsCache.fields.followUsTitle || rawFooterSettings.followUs.title,
+    },
+    newsletter: {
+      ...rawFooterSettings.newsletter,
+      title: footerSettingsCache.fields.newsletterTitle || rawFooterSettings.newsletter.title,
+      placeholder:
+        footerSettingsCache.fields.newsletterPlaceholder ||
+        rawFooterSettings.newsletter.placeholder,
+      buttonText:
+        footerSettingsCache.fields.newsletterButtonText ||
+        rawFooterSettings.newsletter.buttonText,
+      privacyText:
+        footerSettingsCache.fields.newsletterPrivacyText ||
+        rawFooterSettings.newsletter.privacyText,
+      privacyLinkText:
+        footerSettingsCache.fields.newsletterPrivacyLinkText ||
+        rawFooterSettings.newsletter.privacyLinkText,
+    },
+    copyright: {
+      ...rawFooterSettings.copyright,
+      text: footerSettingsCache.fields.copyrightText || rawFooterSettings.copyright.text,
+    },
+    disclaimer: {
+      ...rawFooterSettings.disclaimer,
+      text: footerSettingsCache.fields.disclaimerText || rawFooterSettings.disclaimer.text,
+    },
+  }
 
   const sections: FooterSection[] = [
     {
@@ -395,9 +476,9 @@ export async function Footer() {
                 {section.title}:
               </span>
               <div className="flex items-baseline gap-5 flex-wrap">
-                {section.links.map((link) => (
+                {section.links.map((link, linkIdx) => (
                   <Link
-                    key={link.label}
+                    key={`${section.title}-${linkIdx}-${link.url}`}
                     href={link.url}
                     target={link.openInNewTab ? "_blank" : undefined}
                     rel={link.openInNewTab ? "noopener noreferrer" : undefined}

@@ -1,6 +1,9 @@
 import { prisma } from "@/lib/prisma"
 import Link from "next/link"
 import { auth } from "@/auth"
+import type { AppLocale } from "@/lib/i18n/config"
+import { getRequestLocale } from "@/lib/i18n/server"
+import { getCachedTranslationsBatch, pickBatchTranslation } from "@/lib/i18n/content-translation"
 
 // Icono por defecto (bolsa)
 const DefaultIcon = () => (
@@ -21,7 +24,10 @@ interface TopBarItem {
   openInNewTab: boolean
 }
 
-async function getTopBarItems(userTierLevel: number | null): Promise<TopBarItem[]> {
+async function getTopBarItems(
+  userTierLevel: number | null,
+  locale: AppLocale
+): Promise<TopBarItem[]> {
   try {
     const menu = await prisma.menu.findUnique({
       where: { slug: "topbar" },
@@ -45,10 +51,24 @@ async function getTopBarItems(userTierLevel: number | null): Promise<TopBarItem[
     if (!menu?.items) return []
 
     // Filtrar items por nivel de suscripción del usuario (deslogueado = Visitante, level 0)
-    return menu.items.filter((item) => {
+    const filtered = menu.items.filter((item) => {
       if (item.minTierLevel === null) return true
       return (userTierLevel ?? 0) >= item.minTierLevel
     })
+
+    if (filtered.length === 0) return []
+
+    const translationsMap = await getCachedTranslationsBatch(
+      "MENU_ITEM",
+      filtered.map((item) => item.id),
+      locale,
+      ["label"]
+    )
+
+    return filtered.map((item) => ({
+      ...item,
+      label: pickBatchTranslation(translationsMap, item.id, "label", item.label),
+    }))
   } catch {
     return []
   }
@@ -68,11 +88,11 @@ function TopBarItemIcon({ customIcon }: { customIcon: string | null }) {
 }
 
 export async function TopBar() {
-  // Obtener sesión del usuario para filtrar menús por suscripción
-  const session = await auth()
+  // Obtener sesión del usuario para filtrar menús por suscripción e idioma activo
+  const [session, locale] = await Promise.all([auth(), getRequestLocale()])
   const userTierLevel = session?.user?.SubscriptionPlan?.level ?? null
 
-  const items = await getTopBarItems(userTierLevel)
+  const items = await getTopBarItems(userTierLevel, locale)
 
   // Si no hay items configurados, no mostrar nada
   if (items.length === 0) {

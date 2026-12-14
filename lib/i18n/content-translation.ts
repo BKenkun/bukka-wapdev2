@@ -13,6 +13,7 @@ import {
   translateFieldsWithAi,
   type TranslationFieldInput,
 } from "./ai-provider"
+import { getFooterSettings } from "@/lib/get-footer-settings"
 
 export interface TranslationViewerContext {
   isAdmin?: boolean
@@ -425,6 +426,65 @@ export async function loadAuthoritativeEntityFields(
       })
       if (!row) return null
       return pickNonEmpty({ title: row.title, content: row.content })
+    }
+    case "MENU": {
+      const row = await prisma.menu.findUnique({
+        where: { id: entityId },
+        select: { title: true },
+      })
+      if (!row) return null
+      return pickNonEmpty({ title: row.title })
+    }
+    case "MENU_ITEM": {
+      const row = await prisma.menuItem.findUnique({
+        where: { id: entityId },
+        select: { label: true, isVisible: true },
+      })
+      if (!row) return null
+      if (!isAdmin && !row.isVisible) return null
+      return pickNonEmpty({ label: row.label })
+    }
+    case "MEGAMENU": {
+      const row = await prisma.megamenuConfig.findUnique({
+        where: { id: entityId },
+        select: { linksSectionTitle: true, secondaryVideoTitle: true },
+      })
+      if (!row) return null
+      return pickNonEmpty({
+        linksSectionTitle: row.linksSectionTitle,
+        secondaryVideoTitle: row.secondaryVideoTitle,
+      })
+    }
+    case "MEGAMENU_LINK": {
+      const sepIdx = entityId.indexOf(":")
+      if (sepIdx <= 0) return null
+      const configId = entityId.slice(0, sepIdx)
+      const linkId = entityId.slice(sepIdx + 1)
+      if (!linkId) return null
+      const row = await prisma.megamenuConfig.findUnique({
+        where: { id: configId },
+        select: { links: true },
+      })
+      if (!row || !Array.isArray(row.links)) return null
+      const matched = (row.links as Array<{ id?: string; label?: string }>).find(
+        (l) => l && typeof l === "object" && l.id === linkId
+      )
+      if (!matched) return null
+      return pickNonEmpty({ label: matched.label })
+    }
+    case "FOOTER_SETTINGS": {
+      if (entityId !== "footer_settings") return null
+      const settings = await getFooterSettings()
+      return pickNonEmpty({
+        followUsTitle: settings.followUs.title,
+        newsletterTitle: settings.newsletter.title,
+        newsletterPlaceholder: settings.newsletter.placeholder,
+        newsletterButtonText: settings.newsletter.buttonText,
+        newsletterPrivacyText: settings.newsletter.privacyText,
+        newsletterPrivacyLinkText: settings.newsletter.privacyLinkText,
+        copyrightText: settings.copyright.text,
+        disclaimerText: settings.disclaimer.text,
+      })
     }
     case "FORUM_REPLY": {
       if (!isAdmin && !viewer.canAccessForum) return null

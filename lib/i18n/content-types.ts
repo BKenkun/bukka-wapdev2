@@ -14,6 +14,12 @@ export const TRANSLATABLE_ENTITY_TYPES = [
   "SHOP_CATEGORY",
   "BLOG_CATEGORY",
   "FORUM_CATEGORY",
+  // Navigation & Footer configuration (source language is English by default)
+  "MENU",
+  "MENU_ITEM",
+  "MEGAMENU",
+  "MEGAMENU_LINK",
+  "FOOTER_SETTINGS",
   // User-Generated Content (can be authored in any language)
   "COMMENT",
   "PHOTO_COMMENT",
@@ -71,6 +77,29 @@ export const ENTITY_FIELD_SPECS: Record<
     name: { format: "plain", maxLength: 200 },
     description: { format: "plain", maxLength: 2000 },
   },
+  MENU: {
+    title: { format: "plain", maxLength: 200 },
+  },
+  MENU_ITEM: {
+    label: { format: "plain", maxLength: 200 },
+  },
+  MEGAMENU: {
+    linksSectionTitle: { format: "plain", maxLength: 200 },
+    secondaryVideoTitle: { format: "plain", maxLength: 200 },
+  },
+  MEGAMENU_LINK: {
+    label: { format: "plain", maxLength: 200 },
+  },
+  FOOTER_SETTINGS: {
+    followUsTitle: { format: "plain", maxLength: 200 },
+    newsletterTitle: { format: "plain", maxLength: 200 },
+    newsletterPlaceholder: { format: "plain", maxLength: 200 },
+    newsletterButtonText: { format: "plain", maxLength: 120 },
+    newsletterPrivacyText: { format: "plain", maxLength: 500 },
+    newsletterPrivacyLinkText: { format: "plain", maxLength: 200 },
+    copyrightText: { format: "plain", maxLength: 500 },
+    disclaimerText: { format: "html", maxLength: 8000 },
+  },
   COMMENT: {
     content: { format: "plain", maxLength: 4000 },
   },
@@ -93,6 +122,14 @@ const UGC_ENTITY_SET = new Set<TranslatableEntityType>([
   "FORUM_REPLY",
 ])
 
+const NAVIGATION_ENTITY_SET = new Set<TranslatableEntityType>([
+  "MENU",
+  "MENU_ITEM",
+  "MEGAMENU",
+  "MEGAMENU_LINK",
+  "FOOTER_SETTINGS",
+])
+
 export function isTranslatableEntityType(value: unknown): value is TranslatableEntityType {
   return (
     typeof value === "string" &&
@@ -102,6 +139,10 @@ export function isTranslatableEntityType(value: unknown): value is TranslatableE
 
 export function isUgcEntityType(entityType: TranslatableEntityType): boolean {
   return UGC_ENTITY_SET.has(entityType)
+}
+
+export function isNavigationEntityType(entityType: TranslatableEntityType): boolean {
+  return NAVIGATION_ENTITY_SET.has(entityType)
 }
 
 export function getAllowedFieldsForEntity(entityType: TranslatableEntityType): string[] {

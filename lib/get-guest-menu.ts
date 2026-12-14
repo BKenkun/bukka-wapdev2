@@ -1,4 +1,7 @@
 import { prisma } from "@/lib/prisma"
+import type { AppLocale } from "@/lib/i18n/config"
+import { getRequestLocale } from "@/lib/i18n/server"
+import { getCachedTranslationsBatch, pickBatchTranslation } from "@/lib/i18n/content-translation"
 
 export interface GuestMenuItem {
   id: string
@@ -17,8 +20,9 @@ export interface GuestMenuData {
   listItems: GuestMenuItem[]      // Items with highlight=false (list below)
 }
 
-export async function getGuestMenu(): Promise<GuestMenuData | null> {
+export async function getGuestMenu(locale?: AppLocale): Promise<GuestMenuData | null> {
   try {
+    const activeLocale = locale ?? (await getRequestLocale())
     const menu = await prisma.menu.findUnique({
       where: { slug: "header-guest" },
       include: {
@@ -36,6 +40,13 @@ export async function getGuestMenu(): Promise<GuestMenuData | null> {
       return null
     }
 
+    const translationsMap = await getCachedTranslationsBatch(
+      "MENU_ITEM",
+      menu.items.map((item) => item.id),
+      activeLocale,
+      ["label"]
+    )
+
     const transformedItems: GuestMenuItem[] = await Promise.all(
       menu.items.map(async (item) => {
         // Determine URL
@@ -50,7 +61,7 @@ export async function getGuestMenu(): Promise<GuestMenuData | null> {
 
         return {
           id: item.id,
-          label: item.label,
+          label: pickBatchTranslation(translationsMap, item.id, "label", item.label),
           url,
           icon: item.icon,
           customIcon: item.customIcon,
