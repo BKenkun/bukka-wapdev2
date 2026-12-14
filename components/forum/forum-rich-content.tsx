@@ -185,6 +185,41 @@ function renderAstNode(node: ForumAstNode, key: string): React.ReactNode {
           {children}
         </a>
       )
+    case "table":
+      return (
+        <div key={key} className="my-4 overflow-x-auto">
+          <table className="w-full border-collapse text-sm">{children}</table>
+        </div>
+      )
+    case "thead":
+      return <thead key={key}>{children}</thead>
+    case "tbody":
+      return <tbody key={key}>{children}</tbody>
+    case "tr":
+      return <tr key={key}>{children}</tr>
+    case "th":
+      return (
+        <th
+          key={key}
+          className="px-3 py-2 text-left font-bold"
+          style={{
+            border: "1px solid var(--border-color)",
+            backgroundColor: "var(--card-bg)",
+          }}
+        >
+          {children}
+        </th>
+      )
+    case "td":
+      return (
+        <td
+          key={key}
+          className="px-3 py-2 text-left"
+          style={{ border: "1px solid var(--border-color)" }}
+        >
+          {children}
+        </td>
+      )
     default:
       return <React.Fragment key={key}>{children}</React.Fragment>
   }

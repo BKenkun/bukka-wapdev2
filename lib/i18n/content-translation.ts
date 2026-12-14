@@ -148,7 +148,8 @@ export function sanitizeTranslatedValue(
     const withPreservedLinks = sourceText
       ? preserveSourceHrefs(sourceText, trimmed)
       : trimmed
-    return sanitizeForumHtml(withPreservedLinks)
+    const sanitized = sanitizeForumHtml(withPreservedLinks)
+    return sanitized || trimmed
   }
 
   return trimmed

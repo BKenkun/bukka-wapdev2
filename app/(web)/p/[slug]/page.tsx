@@ -70,7 +70,13 @@ export default async function CmsPage({ params }: PageProps) {
   })
 
   return (
-    <main className="min-h-screen">
+    <main
+      className="min-h-screen"
+      style={{
+        backgroundColor: "var(--global-bg)",
+        color: "var(--text-primary)",
+      }}
+    >
       <div className="container mx-auto px-4 py-12 md:py-16">
         <article className="max-w-4xl mx-auto">
           <header className="mb-12">

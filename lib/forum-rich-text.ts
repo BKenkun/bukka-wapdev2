@@ -26,6 +26,12 @@ export type ForumAllowedTag =
   | "code"
   | "span"
   | "a"
+  | "table"
+  | "thead"
+  | "tbody"
+  | "tr"
+  | "th"
+  | "td"
 
 export interface ForumAstElement {
   type: "element"
@@ -72,6 +78,12 @@ const BLOCK_OR_VOID_TAG_MAP: Record<string, ForumAllowedTag> = {
   code: "code",
   span: "span",
   a: "a",
+  table: "table",
+  thead: "thead",
+  tbody: "tbody",
+  tr: "tr",
+  th: "th",
+  td: "td",
 }
 
 const VOID_TAGS = new Set<ForumAllowedTag>(["br", "hr"])
@@ -235,7 +247,7 @@ function extractSafeStyle(
 }
 
 export function isForumHtmlContent(raw: string): boolean {
-  return /<\/?(?:p|h[1-6]|ul|ol|li|blockquote|hr|pre|br|strong|b|em|i|u|s|del|code|span|a|div)(?:\s[^>]*)?>/i.test(
+  return /<\/?(?:p|h[1-6]|ul|ol|li|blockquote|hr|pre|br|strong|b|em|i|u|s|del|code|span|a|div|table|thead|tbody|tr|th|td)(?:\s[^>]*)?>/i.test(
     raw
   )
 }
@@ -452,7 +464,10 @@ export function stripForumHtmlToText(raw: string): string {
           node.tag === "blockquote" ||
           node.tag === "pre" ||
           node.tag === "br" ||
-          node.tag === "hr"
+          node.tag === "hr" ||
+          node.tag === "tr" ||
+          node.tag === "th" ||
+          node.tag === "td"
 
         if (isBlock && parts.length > 0) parts.push(" ")
         walk(node.children)
