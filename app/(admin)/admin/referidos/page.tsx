@@ -34,6 +34,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Textarea } from "@/components/ui/textarea"
 import { PeriodFilterBar } from "@/components/referrals/period-filter-bar"
 import { ReferralAnalyticsCharts } from "@/components/referrals/referral-analytics-charts"
+import { AffiliateApplicationsTab } from "@/components/admin/affiliate-applications-tab"
 import {
   formatEuro,
   PAYOUT_STATUS_META,
@@ -94,6 +95,7 @@ export default function ReferidosAdminPage() {
   // Settings
   const [minPayoutInput, setMinPayoutInput] = React.useState("50")
   const [savingSettings, setSavingSettings] = React.useState(false)
+  const [pendingApplicationsCount, setPendingApplicationsCount] = React.useState(0)
 
   // Create code modal
   const [isDialogOpen, setIsDialogOpen] = React.useState(false)
@@ -142,6 +144,17 @@ export default function ReferidosAdminPage() {
   React.useEffect(() => {
     fetchDashboard()
   }, [fetchDashboard])
+
+  React.useEffect(() => {
+    fetch("/api/admin/referrals/applications?status=PENDING")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (typeof data?.counts?.PENDING === "number") {
+          setPendingApplicationsCount(data.counts.PENDING)
+        }
+      })
+      .catch(() => null)
+  }, [])
 
   React.useEffect(() => {
     const t = setTimeout(async () => {
@@ -724,6 +737,9 @@ export default function ReferidosAdminPage() {
           <TabsTrigger value="codes">
             Códigos ({dashboard?.codes.length ?? 0})
           </TabsTrigger>
+          <TabsTrigger value="applications">
+            Solicitudes ({pendingApplicationsCount})
+          </TabsTrigger>
           <TabsTrigger value="payouts">
             Liquidaciones ({pendingPayoutsCount} pendientes)
           </TabsTrigger>
@@ -986,6 +1002,13 @@ export default function ReferidosAdminPage() {
               </TableBody>
             </Table>
           </div>
+        </TabsContent>
+
+        <TabsContent value="applications">
+          <AffiliateApplicationsTab
+            onPendingCountChange={setPendingApplicationsCount}
+            onApproved={fetchDashboard}
+          />
         </TabsContent>
 
         <TabsContent value="payouts">

@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/table"
 import { PeriodFilterBar } from "@/components/referrals/period-filter-bar"
 import { ReferralAnalyticsCharts } from "@/components/referrals/referral-analytics-charts"
+import { PartnerPortalCard } from "@/components/admin/partner-portal-card"
 import {
   formatEuro,
   type ConversionRow,
@@ -34,6 +35,7 @@ import {
   IconArrowLeft,
   IconLoader2,
   IconCopy,
+  IconShare,
   IconShoppingBag,
   IconReceipt,
   IconChartBar,
@@ -205,6 +207,19 @@ export default function ReferralDetailPage() {
       .catch(() => toast.error("No se pudo copiar"))
   }
 
+  function copyShareMessage() {
+    if (!code) return
+    const url = `${window.location.origin}/?ref=${encodeURIComponent(code.code)}`
+    const message =
+      code.discountPercent > 0
+        ? `¡Entra a Bukkakery desde mi enlace y llévate un ${code.discountPercent}% de descuento con el código ${code.code}! 👉 ${url}`
+        : `Descubre Bukkakery desde mi enlace exclusivo 👉 ${url}`
+    navigator.clipboard
+      .writeText(message)
+      .then(() => toast.success("Mensaje promocional copiado"))
+      .catch(() => toast.error("No se pudo copiar"))
+  }
+
   if (loading && !code) {
     return (
       <div className="flex items-center justify-center p-12">
@@ -264,6 +279,10 @@ export default function ReferralDetailPage() {
           <Button variant="outline" onClick={copyLink}>
             <IconCopy className="mr-2 size-4" />
             Copiar enlace ?ref=
+          </Button>
+          <Button variant="outline" onClick={copyShareMessage}>
+            <IconShare className="mr-2 size-4" />
+            Copiar mensaje
           </Button>
         </div>
       </div>
@@ -340,6 +359,13 @@ export default function ReferralDetailPage() {
         <ReferralAnalyticsCharts
           series={data.series}
           rangeLabel={data.range.label}
+        />
+      )}
+
+      {code.ownerType === "partner" && (
+        <PartnerPortalCard
+          referralCodeId={code.id}
+          partnerName={code.ownerName}
         />
       )}
 

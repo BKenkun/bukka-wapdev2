@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server"
-import { randomBytes } from "crypto"
 import { hash } from "bcryptjs"
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import { hasPermission, type AdminRole } from "@/lib/admin-permissions"
 import { sendTemplateEmail, CreatorPortalInviteTemplate } from "@/lib/email"
+import { generatePortalInviteToken, isPortalEmailTaken } from "@/lib/creator-auth"
 import { z } from "zod"
 
 function canManagePerformerPortal(role: AdminRole | null | undefined) {
@@ -14,7 +14,7 @@ function canManagePerformerPortal(role: AdminRole | null | undefined) {
 const patchSchema = z.object({
   portalEmail: z.string().email("Email inválido").nullable().optional(),
   portalActive: z.boolean().optional(),
-  password: z.string().min(8, "La contraseña debe tener al menos 8 caracteres").optional(),
+  password: z.string().min(8, "La contraseña debe tener al menos 8 caracteres").max(128).optional(),
 })
 
 const inviteSchema = z.object({
@@ -101,16 +101,10 @@ export async function PATCH(
       ? parsed.data.portalEmail.trim().toLowerCase()
       : null
     if (normalized) {
-      const clash = await prisma.performer.findFirst({
-        where: {
-          portalEmail: { equals: normalized, mode: "insensitive" },
-          NOT: { id },
-        },
-        select: { id: true },
-      })
-      if (clash) {
+      const taken = await isPortalEmailTaken(normalized, { performerId: id })
+      if (taken) {
         return NextResponse.json(
-          { error: "Ese email ya está asignado a otra actriz" },
+          { error: "Ese email ya está asignado a otra cuenta del portal" },
           { status: 400 }
         )
       }
@@ -203,21 +197,15 @@ export async function POST(
     )
   }
 
-  const clash = await prisma.performer.findFirst({
-    where: {
-      portalEmail: { equals: targetEmail, mode: "insensitive" },
-      NOT: { id },
-    },
-    select: { id: true },
-  })
-  if (clash) {
+  const taken = await isPortalEmailTaken(targetEmail, { performerId: id })
+  if (taken) {
     return NextResponse.json(
-      { error: "Ese email ya pertenece al portal de otra actriz" },
+      { error: "Ese email ya pertenece a otra cuenta del portal" },
       { status: 400 }
     )
   }
 
-  const token = randomBytes(32).toString("hex")
+  const { rawToken, tokenHash } = generatePortalInviteToken()
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) // 7 días
 
   await prisma.performer.update({
@@ -225,14 +213,14 @@ export async function POST(
     data: {
       portalEmail: targetEmail,
       portalActive: true,
-      portalInviteToken: token,
+      portalInviteToken: tokenHash,
       portalInviteExpiresAt: expiresAt,
     },
   })
 
   const baseUrl =
     process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin || "https://bukkakery.com"
-  const activateUrl = `${baseUrl.replace(/\/$/, "")}/creadoras/activar?token=${token}`
+  const activateUrl = `${baseUrl.replace(/\/$/, "")}/creadoras/activar?token=${rawToken}`
 
   let emailSent = false
   if (parsed.data.sendEmail) {
@@ -243,6 +231,8 @@ export async function POST(
         performerName: performer.name,
         activateUrl,
         codes: performer.ReferralCode.map((c) => c.code),
+        mode: "invite",
+        isPartner: false,
       }),
       metadata: { performerId: performer.id },
     })

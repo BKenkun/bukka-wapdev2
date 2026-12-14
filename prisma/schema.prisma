@@ -11,6 +11,7 @@ model ReferralCode {
   id                         String    @id @default(cuid())
   code                       String    @unique
   performerId                String?
+  affiliateAccountId         String?
   partnerName                String?
   discountPercent            Decimal   @default(0) @db.Decimal(5, 2)
   // % de comisión para el creador/partner, sobre el importe neto generado
@@ -28,14 +29,16 @@ model ReferralCode {
   createdAt                  DateTime  @default(now())
   updatedAt                  DateTime  @updatedAt
 
-  performer     Performer?            @relation(fields: [performerId], references: [id], onDelete: Cascade)
-  conversions   ReferralConversion[]
-  dailyStats    ReferralDailyStat[]
-  payouts       ReferralPayout[]
-  orders        Order[]
-  subscriptions SubscriptionHistory[]
+  performer        Performer?            @relation(fields: [performerId], references: [id], onDelete: Cascade)
+  affiliateAccount AffiliateAccount?     @relation(fields: [affiliateAccountId], references: [id], onDelete: SetNull)
+  conversions      ReferralConversion[]
+  dailyStats       ReferralDailyStat[]
+  payouts          ReferralPayout[]
+  orders           Order[]
+  subscriptions    SubscriptionHistory[]
 
   @@index([performerId])
+  @@index([affiliateAccountId])
   @@index([isActive])
 }
 
@@ -79,29 +82,85 @@ model ReferralDailyStat {
   @@index([date])
 }
 
-model ReferralPayout {
-  id              String               @id @default(cuid())
-  performerId     String?
-  referralCodeId  String?
-  ownerName       String
-  amount          Decimal              @db.Decimal(10, 2)
-  status          ReferralPayoutStatus @default(REQUESTED)
-  paymentMethod   String?
-  paymentDetails  String?
-  reference       String?
-  rejectionReason String?
-  adminNotes      String?
-  requestedAt     DateTime             @default(now())
-  approvedAt      DateTime?
-  paidAt          DateTime?
-  rejectedAt      DateTime?
-  createdAt       DateTime             @default(now())
-  updatedAt       DateTime             @updatedAt
+model AffiliateAccount {
+  id                    String           @id @default(cuid())
+  name                  String
+  portalEmail           String?          @unique
+  portalPassword        String?
+  portalActive          Boolean          @default(true)
+  portalPayoutMethod    String?
+  portalPayoutDetails   String?
+  portalInviteToken     String?          @unique
+  portalInviteExpiresAt DateTime?
+  portalTermsAcceptedAt DateTime?
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
 
-  performer    Performer?    @relation(fields: [performerId], references: [id], onDelete: SetNull)
-  referralCode ReferralCode? @relation(fields: [referralCodeId], references: [id], onDelete: SetNull)
+  referralCodes ReferralCode[]
+  payouts       ReferralPayout[]
+  applications  AffiliateApplication[]
+
+  @@index([name])
+}
+
+enum AffiliateApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model AffiliateApplication {
+  id                 String                     @id @default(cuid())
+  name               String
+  email              String
+  primaryPlatform    String
+  followerCount      Int                        @default(0)
+  socialLinks        Json
+  country            String?
+  pitch              String
+  status             AffiliateApplicationStatus @default(PENDING)
+  adminNotes         String?
+  rejectionReason    String?
+  reviewedBy         String?
+  reviewedAt         DateTime?
+  affiliateAccountId String?
+  referralCodeId     String?
+  createdAt          DateTime                   @default(now())
+  updatedAt          DateTime                   @updatedAt
+
+  affiliateAccount AffiliateAccount? @relation(fields: [affiliateAccountId], references: [id], onDelete: SetNull)
+
+  @@index([email])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model ReferralPayout {
+  id                 String               @id @default(cuid())
+  performerId        String?
+  affiliateAccountId String?
+  referralCodeId     String?
+  ownerName          String
+  amount             Decimal              @db.Decimal(10, 2)
+  status             ReferralPayoutStatus @default(REQUESTED)
+  paymentMethod      String?
+  paymentDetails     String?
+  reference          String?
+  rejectionReason    String?
+  adminNotes         String?
+  requestedAt        DateTime             @default(now())
+  approvedAt         DateTime?
+  paidAt             DateTime?
+  rejectedAt         DateTime?
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+
+  performer        Performer?        @relation(fields: [performerId], references: [id], onDelete: SetNull)
+  affiliateAccount AffiliateAccount? @relation(fields: [affiliateAccountId], references: [id], onDelete: SetNull)
+  referralCode     ReferralCode?     @relation(fields: [referralCodeId], references: [id], onDelete: SetNull)
 
   @@index([performerId])
+  @@index([affiliateAccountId])
   @@index([referralCodeId])
   @@index([status])
   @@index([requestedAt])
@@ -543,6 +602,7 @@ model Performer {
   portalPayoutDetails   String?
   portalInviteToken     String?            @unique
   portalInviteExpiresAt DateTime?
+  portalTermsAcceptedAt DateTime?
   createdAt             DateTime           @default(now())
   updatedAt             DateTime           @updatedAt
   favorites             Favorite[]

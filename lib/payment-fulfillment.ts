@@ -218,13 +218,22 @@ export async function fulfillOrderPaid(params: {
   })
 
   if (order.referralCodeId) {
+    const subtotalNum = Number(order.subtotal)
+    const discountNum = Number(order.discount)
+    const shippingNum = Number(order.shipping)
+    const totalNum = Number(order.total)
+    const netMerchandiseAmount =
+      subtotalNum > 0
+        ? Math.max(0, Math.round((subtotalNum - discountNum) * 100) / 100)
+        : Math.max(0, Math.round((totalNum - shippingNum) * 100) / 100)
+
     await attributePaymentReferral({
       referralCodeId: order.referralCodeId,
       type: "SHOP_PURCHASE",
       userId: order.userId,
       orderId: order.id,
-      amount: Number(order.total),
-      discountAmount: Number(order.discount),
+      amount: netMerchandiseAmount,
+      discountAmount: discountNum,
     })
   }
 

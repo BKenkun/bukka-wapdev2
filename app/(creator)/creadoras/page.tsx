@@ -13,7 +13,8 @@ export default async function CreatorDashboardPage() {
 
   const initialData = await getReferralDashboardData({
     preset: "30d",
-    performerId: session.performerId,
+    performerId: session.performerId ?? undefined,
+    affiliateAccountId: session.affiliateAccountId ?? undefined,
     anonymizeCustomers: true,
   })
 

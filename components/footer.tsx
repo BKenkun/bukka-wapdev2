@@ -483,7 +483,20 @@ export async function Footer() {
             >
               {copyrightText}
             </p>
-            <LocaleSwitcher />
+            <div className="flex items-center gap-4">
+              <Link
+                href="/creadoras/login"
+                className="font-bold uppercase tracking-wider opacity-60 hover:opacity-100 transition-opacity"
+                style={{
+                  color: "var(--footer-link-color)",
+                  fontFamily: "var(--global-font)",
+                  fontSize: "11px",
+                }}
+              >
+                {tFooter("affiliatePortal")}
+              </Link>
+              <LocaleSwitcher />
+            </div>
           </div>
           <div
             className="[&_a]:underline [&_a]:hover:opacity-80 [&_a]:!text-[var(--footer-link-color)]"

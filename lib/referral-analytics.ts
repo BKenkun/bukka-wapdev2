@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma"
+import { ensureDbSchemaSynced } from "@/lib/db-schema-sync"
 import { getReferralSettings } from "@/lib/referral-settings"
 
 export type DateRangePreset =
@@ -218,6 +219,7 @@ export interface DashboardQueryOptions {
   from?: string | null
   to?: string | null
   performerId?: string | null
+  affiliateAccountId?: string | null
   referralCodeId?: string | null
   ownerType?: "all" | "performer" | "partner"
   conversionType?: "all" | "SHOP_PURCHASE" | "SUBSCRIPTION_NEW" | "SUBSCRIPTION_RENEWAL"
@@ -225,12 +227,16 @@ export interface DashboardQueryOptions {
 }
 
 export async function getReferralDashboardData(options: DashboardQueryOptions) {
+  await ensureDbSchemaSynced()
   const range = resolveDateRange(options.preset, options.from, options.to)
   const settings = await getReferralSettings()
 
   const codeWhere: Record<string, unknown> = {}
   if (options.performerId) {
     codeWhere.performerId = options.performerId
+  }
+  if (options.affiliateAccountId) {
+    codeWhere.affiliateAccountId = options.affiliateAccountId
   }
   if (options.referralCodeId) {
     codeWhere.id = options.referralCodeId
@@ -251,6 +257,16 @@ export async function getReferralDashboardData(options: DashboardQueryOptions) {
           name: true,
           slug: true,
           profileImage: true,
+          portalEmail: true,
+          portalActive: true,
+          portalPayoutMethod: true,
+          portalPayoutDetails: true,
+        },
+      },
+      affiliateAccount: {
+        select: {
+          id: true,
+          name: true,
           portalEmail: true,
           portalActive: true,
           portalPayoutMethod: true,
@@ -291,6 +307,11 @@ export async function getReferralDashboardData(options: DashboardQueryOptions) {
   const payoutWhere: Record<string, unknown> = {}
   if (options.performerId) {
     payoutWhere.performerId = options.performerId
+  } else if (options.affiliateAccountId) {
+    payoutWhere.OR = [
+      { affiliateAccountId: options.affiliateAccountId },
+      ...(codeIds.length > 0 ? [{ referralCodeId: { in: codeIds } }] : []),
+    ]
   } else if (options.referralCodeId) {
     payoutWhere.referralCodeId = options.referralCodeId
   } else if (options.ownerType === "performer") {
@@ -455,6 +476,7 @@ export async function getReferralDashboardData(options: DashboardQueryOptions) {
     const code = codeMap.get(codeId)
     if (!code) return `unknown:${codeId}`
     if (code.performerId) return `performer:${code.performerId}`
+    if (code.affiliateAccountId) return `partner_account:${code.affiliateAccountId}`
     return `partner:${(code.partnerName || code.code).trim().toLowerCase()}`
   }
 
@@ -466,11 +488,11 @@ export async function getReferralDashboardData(options: DashboardQueryOptions) {
         ownerKey,
         ownerType: c.performer ? "performer" : "partner",
         performerId: c.performer?.id ?? null,
-        name: c.performer?.name ?? c.partnerName ?? "Sin asignar",
+        name: c.performer?.name ?? c.affiliateAccount?.name ?? c.partnerName ?? "Sin asignar",
         slug: c.performer?.slug ?? null,
         profileImage: c.performer?.profileImage ?? null,
-        portalEmail: c.performer?.portalEmail ?? null,
-        portalActive: c.performer?.portalActive ?? false,
+        portalEmail: c.performer?.portalEmail ?? c.affiliateAccount?.portalEmail ?? null,
+        portalActive: c.performer?.portalActive ?? c.affiliateAccount?.portalActive ?? false,
         codes: [],
         codeIds: [],
         clicks: 0,
@@ -570,11 +592,13 @@ export async function getReferralDashboardData(options: DashboardQueryOptions) {
     const amt = Number(p.amount)
     let owner = p.performerId
       ? ownerStatsMap.get(`performer:${p.performerId}`)
-      : p.referralCodeId
-        ? ownerStatsMap.get(getOwnerKey(p.referralCodeId))
-        : undefined
-    if (!owner && p.performerId) {
-      owner = ownerStatsMap.get(`performer:${p.performerId}`)
+      : p.affiliateAccountId
+        ? ownerStatsMap.get(`partner_account:${p.affiliateAccountId}`)
+        : p.referralCodeId
+          ? ownerStatsMap.get(getOwnerKey(p.referralCodeId))
+          : undefined
+    if (!owner && p.referralCodeId) {
+      owner = ownerStatsMap.get(getOwnerKey(p.referralCodeId))
     }
 
     if (p.status === "REQUESTED") {

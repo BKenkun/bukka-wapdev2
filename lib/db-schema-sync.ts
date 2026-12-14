@@ -30,6 +30,7 @@ const SCHEMA_SYNC_STATEMENTS: string[] = [
   `ALTER TABLE "Performer" ADD COLUMN IF NOT EXISTS "portalPayoutDetails" TEXT`,
   `ALTER TABLE "Performer" ADD COLUMN IF NOT EXISTS "portalInviteToken" TEXT`,
   `ALTER TABLE "Performer" ADD COLUMN IF NOT EXISTS "portalInviteExpiresAt" TIMESTAMP(3)`,
+  `ALTER TABLE "Performer" ADD COLUMN IF NOT EXISTS "portalTermsAcceptedAt" TIMESTAMP(3)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "Performer_portalEmail_key" ON "Performer"("portalEmail")`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "Performer_portalInviteToken_key" ON "Performer"("portalInviteToken")`,
 
@@ -222,6 +223,79 @@ const SCHEMA_SYNC_STATEMENTS: string[] = [
     ON "ContentTranslation"("entityType", "entityId", "targetLocale")`,
   `CREATE INDEX IF NOT EXISTS "ContentTranslation_targetLocale_updatedAt_idx"
     ON "ContentTranslation"("targetLocale", "updatedAt")`,
+
+  // AffiliateAccount table (external partner portal access)
+  `CREATE TABLE IF NOT EXISTS "AffiliateAccount" (
+    "id" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "portalEmail" TEXT,
+    "portalPassword" TEXT,
+    "portalActive" BOOLEAN NOT NULL DEFAULT true,
+    "portalPayoutMethod" TEXT,
+    "portalPayoutDetails" TEXT,
+    "portalInviteToken" TEXT,
+    "portalInviteExpiresAt" TIMESTAMP(3),
+    "portalTermsAcceptedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "AffiliateAccount_pkey" PRIMARY KEY ("id")
+  )`,
+  `ALTER TABLE "AffiliateAccount" ADD COLUMN IF NOT EXISTS "portalTermsAcceptedAt" TIMESTAMP(3)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "AffiliateAccount_portalEmail_key" ON "AffiliateAccount"("portalEmail")`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "AffiliateAccount_portalInviteToken_key" ON "AffiliateAccount"("portalInviteToken")`,
+  `CREATE INDEX IF NOT EXISTS "AffiliateAccount_name_idx" ON "AffiliateAccount"("name")`,
+  `ALTER TABLE "ReferralCode" ADD COLUMN IF NOT EXISTS "affiliateAccountId" TEXT`,
+  `CREATE INDEX IF NOT EXISTS "ReferralCode_affiliateAccountId_idx" ON "ReferralCode"("affiliateAccountId")`,
+  `DO $$ BEGIN
+    ALTER TABLE "ReferralCode" ADD CONSTRAINT "ReferralCode_affiliateAccountId_fkey"
+      FOREIGN KEY ("affiliateAccountId") REFERENCES "AffiliateAccount"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+  EXCEPTION
+    WHEN duplicate_object THEN NULL;
+  END $$;`,
+  `ALTER TABLE "ReferralPayout" ADD COLUMN IF NOT EXISTS "affiliateAccountId" TEXT`,
+  `CREATE INDEX IF NOT EXISTS "ReferralPayout_affiliateAccountId_idx" ON "ReferralPayout"("affiliateAccountId")`,
+  `DO $$ BEGIN
+    ALTER TABLE "ReferralPayout" ADD CONSTRAINT "ReferralPayout_affiliateAccountId_fkey"
+      FOREIGN KEY ("affiliateAccountId") REFERENCES "AffiliateAccount"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+  EXCEPTION
+    WHEN duplicate_object THEN NULL;
+  END $$;`,
+
+  // AffiliateApplication enum & table (public affiliate program applications)
+  `DO $$ BEGIN
+    CREATE TYPE "AffiliateApplicationStatus" AS ENUM ('PENDING', 'APPROVED', 'REJECTED');
+  EXCEPTION
+    WHEN duplicate_object THEN NULL;
+  END $$;`,
+  `CREATE TABLE IF NOT EXISTS "AffiliateApplication" (
+    "id" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "email" TEXT NOT NULL,
+    "primaryPlatform" TEXT NOT NULL,
+    "followerCount" INTEGER NOT NULL DEFAULT 0,
+    "socialLinks" JSONB NOT NULL,
+    "country" TEXT,
+    "pitch" TEXT NOT NULL,
+    "status" "AffiliateApplicationStatus" NOT NULL DEFAULT 'PENDING',
+    "adminNotes" TEXT,
+    "rejectionReason" TEXT,
+    "reviewedBy" TEXT,
+    "reviewedAt" TIMESTAMP(3),
+    "affiliateAccountId" TEXT,
+    "referralCodeId" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "AffiliateApplication_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "AffiliateApplication_email_idx" ON "AffiliateApplication"("email")`,
+  `CREATE INDEX IF NOT EXISTS "AffiliateApplication_status_idx" ON "AffiliateApplication"("status")`,
+  `CREATE INDEX IF NOT EXISTS "AffiliateApplication_createdAt_idx" ON "AffiliateApplication"("createdAt")`,
+  `DO $$ BEGIN
+    ALTER TABLE "AffiliateApplication" ADD CONSTRAINT "AffiliateApplication_affiliateAccountId_fkey"
+      FOREIGN KEY ("affiliateAccountId") REFERENCES "AffiliateAccount"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+  EXCEPTION
+    WHEN duplicate_object THEN NULL;
+  END $$;`,
 ]
 
 async function isSchemaAlreadySynced(): Promise<boolean> {
@@ -271,6 +345,30 @@ async function isSchemaAlreadySynced(): Promise<boolean> {
         AND EXISTS (
           SELECT 1 FROM information_schema.tables
           WHERE table_schema = 'public' AND table_name = 'ContentTranslation'
+        )
+        AND EXISTS (
+          SELECT 1 FROM information_schema.tables
+          WHERE table_schema = 'public' AND table_name = 'AffiliateAccount'
+        )
+        AND EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'ReferralCode' AND column_name = 'affiliateAccountId'
+        )
+        AND EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'ReferralPayout' AND column_name = 'affiliateAccountId'
+        )
+        AND EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'Performer' AND column_name = 'portalTermsAcceptedAt'
+        )
+        AND EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'AffiliateAccount' AND column_name = 'portalTermsAcceptedAt'
+        )
+        AND EXISTS (
+          SELECT 1 FROM information_schema.tables
+          WHERE table_schema = 'public' AND table_name = 'AffiliateApplication'
         )
       ) AS ok
     `)

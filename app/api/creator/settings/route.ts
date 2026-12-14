@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { compare, hash } from "bcryptjs"
 import { prisma } from "@/lib/prisma"
+import { ensureDbSchemaSynced } from "@/lib/db-schema-sync"
 import { getCreatorSession, verifySameOriginRequest } from "@/lib/creator-auth"
 import { z } from "zod"
 
@@ -24,6 +25,8 @@ export async function PATCH(req: NextRequest) {
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
+
+  await ensureDbSchemaSynced()
 
   let body: unknown
   try {
@@ -49,6 +52,8 @@ export async function PATCH(req: NextRequest) {
     data.portalPayoutDetails = parsed.data.portalPayoutDetails || null
   }
 
+  const isPartner = session.accountType === "partner"
+
   if (parsed.data.newPassword) {
     if (!parsed.data.currentPassword) {
       return NextResponse.json(
@@ -57,19 +62,27 @@ export async function PATCH(req: NextRequest) {
       )
     }
 
-    const perf = await prisma.performer.findUnique({
-      where: { id: session.performerId },
-      select: { portalPassword: true },
-    })
+    const accountRecord =
+      isPartner && session.affiliateAccountId
+        ? await prisma.affiliateAccount.findUnique({
+            where: { id: session.affiliateAccountId },
+            select: { portalPassword: true },
+          })
+        : session.performerId
+          ? await prisma.performer.findUnique({
+              where: { id: session.performerId },
+              select: { portalPassword: true },
+            })
+          : null
 
-    if (!perf?.portalPassword) {
+    if (!accountRecord?.portalPassword) {
       return NextResponse.json(
         { error: "No se pudo verificar tu contraseña actual" },
         { status: 400 }
       )
     }
 
-    const matches = await compare(parsed.data.currentPassword, perf.portalPassword)
+    const matches = await compare(parsed.data.currentPassword, accountRecord.portalPassword)
     if (!matches) {
       return NextResponse.json(
         { error: "La contraseña actual es incorrecta" },
@@ -84,14 +97,24 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ ok: true })
   }
 
-  const updated = await prisma.performer.update({
-    where: { id: session.performerId },
-    data,
-    select: {
-      portalPayoutMethod: true,
-      portalPayoutDetails: true,
-    },
-  })
+  const updated =
+    isPartner && session.affiliateAccountId
+      ? await prisma.affiliateAccount.update({
+          where: { id: session.affiliateAccountId },
+          data,
+          select: {
+            portalPayoutMethod: true,
+            portalPayoutDetails: true,
+          },
+        })
+      : await prisma.performer.update({
+          where: { id: session.performerId! },
+          data,
+          select: {
+            portalPayoutMethod: true,
+            portalPayoutDetails: true,
+          },
+        })
 
   return NextResponse.json({
     ok: true,

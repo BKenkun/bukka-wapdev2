@@ -1,19 +1,10 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Badge } from "@/components/ui/badge"
-import { Progress } from "@/components/ui/progress"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
 import {
   Table,
   TableBody,
@@ -37,12 +28,20 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { PeriodFilterBar } from "@/components/referrals/period-filter-bar"
-import { ReferralAnalyticsCharts } from "@/components/referrals/referral-analytics-charts"
+import { LocaleSwitcher } from "@/components/locale-switcher"
+import { useLocale, useTranslations } from "@/components/locale-provider"
+import {
+  PeriodFilterBar,
+  type PeriodFilterLabels,
+} from "@/components/referrals/period-filter-bar"
+import {
+  ReferralAnalyticsCharts,
+  type ReferralChartLabels,
+} from "@/components/referrals/referral-analytics-charts"
 import {
   formatEuro,
-  PAYOUT_STATUS_META,
   type DatePresetValue,
+  type PayoutRow,
   type ReferralDashboardPayload,
 } from "@/components/referrals/types"
 import {
@@ -59,11 +58,15 @@ import {
   ShieldCheck,
   KeyRound,
   ArrowUpRight,
+  Share2,
 } from "lucide-react"
 import { toast } from "sonner"
 
 export interface CreatorIdentity {
-  performerId: string
+  accountType?: "performer" | "partner"
+  accountId?: string
+  performerId: string | null
+  affiliateAccountId?: string | null
   name: string
   slug: string
   profileImage: string | null
@@ -79,11 +82,31 @@ interface CreatorDashboardClientProps {
 
 type CreatorTab = "overview" | "conversions" | "payouts" | "settings"
 
+const inputStyle: React.CSSProperties = {
+  backgroundColor: "var(--form-input-bg)",
+  borderColor: "var(--form-input-border)",
+  color: "var(--form-input-text)",
+}
+
+const surfaceStyle: React.CSSProperties = {
+  backgroundColor: "var(--surface-bg)",
+  borderColor: "var(--border-color)",
+  color: "var(--text-primary)",
+}
+
+const labelStyle: React.CSSProperties = {
+  color: "var(--form-label-color, var(--text-primary))",
+}
+
 export function CreatorDashboardClient({
   initialPerformer,
   initialData,
 }: CreatorDashboardClientProps) {
   const router = useRouter()
+  const t = useTranslations("affiliatePortal")
+  const { locale } = useLocale()
+  const activeLocale = locale || "en"
+
   const [performer, setPerformer] = React.useState(initialPerformer)
   const [data, setData] = React.useState(initialData)
   const [tab, setTab] = React.useState<CreatorTab>("overview")
@@ -100,11 +123,14 @@ export function CreatorDashboardClient({
 
   // Copy states
   const [copiedCode, setCopiedCode] = React.useState<string | null>(null)
+  const [copiedMessageCode, setCopiedMessageCode] = React.useState<string | null>(
+    null
+  )
 
   // Payout modal
   const [payoutOpen, setPayoutOpen] = React.useState(false)
   const [payoutMethod, setPayoutMethod] = React.useState(
-    initialPerformer.portalPayoutMethod || "Transferencia bancaria (IBAN)"
+    initialPerformer.portalPayoutMethod || ""
   )
   const [payoutDetails, setPayoutDetails] = React.useState(
     initialPerformer.portalPayoutDetails || ""
@@ -114,7 +140,7 @@ export function CreatorDashboardClient({
 
   // Settings tab
   const [settingsMethod, setSettingsMethod] = React.useState(
-    initialPerformer.portalPayoutMethod || "Transferencia bancaria (IBAN)"
+    initialPerformer.portalPayoutMethod || ""
   )
   const [settingsDetails, setSettingsDetails] = React.useState(
     initialPerformer.portalPayoutDetails || ""
@@ -122,6 +148,47 @@ export function CreatorDashboardClient({
   const [currentPassword, setCurrentPassword] = React.useState("")
   const [newPassword, setNewPassword] = React.useState("")
   const [savingSettings, setSavingSettings] = React.useState(false)
+
+  const periodLabels = React.useMemo<PeriodFilterLabels>(
+    () => ({
+      presets: {
+        "7d": t("preset7d"),
+        "30d": t("preset30d"),
+        month: t("presetMonth"),
+        quarter: t("presetQuarter"),
+        year: t("presetYear"),
+        "12m": t("preset12m"),
+        all: t("presetAll"),
+        custom: t("presetCustom"),
+      },
+      typePlaceholder: t("colType"),
+      allTypes: t("filterAllTypes"),
+      newSub: t("filterNewSub"),
+      renewal: t("filterRenewal"),
+      shop: t("filterShop"),
+    }),
+    [t]
+  )
+
+  const chartLabels = React.useMemo<ReferralChartLabels>(
+    () => ({
+      revenueTitle: t("chartRevenueTitle"),
+      revenueLabel: t("chartRevenueLabel"),
+      commissionLabel: t("chartCommissionLabel"),
+      breakdownTitle: t("chartBreakdownTitle"),
+      trafficTitle: t("chartTrafficTitle"),
+      breakdownSub: t("chartBreakdownSub"),
+      trafficSub: t("chartTrafficSub"),
+      tabConversions: t("chartTabConversions"),
+      tabClicks: t("chartTabClicks"),
+      empty: t("chartEmpty"),
+      clicksLegend: t("chartTabClicks"),
+      newSubLegend: t("typeNewSub"),
+      renewalLegend: t("typeRenewal"),
+      shopLegend: t("typeShop"),
+    }),
+    [t]
+  )
 
   const refreshDashboard = React.useCallback(
     async (
@@ -150,12 +217,12 @@ export function CreatorDashboardClient({
         if (json?.performer) setPerformer(json.performer)
         if (json?.summary) setData(json)
       } catch {
-        toast.error("Error al actualizar métricas")
+        toast.error(t("errMetricsFailed"))
       } finally {
         setLoading(false)
       }
     },
-    [router]
+    [router, t]
   )
 
   React.useEffect(() => {
@@ -175,17 +242,35 @@ export function CreatorDashboardClient({
       .writeText(url)
       .then(() => {
         setCopiedCode(code)
-        toast.success(`Enlace de ${code} copiado`)
+        toast.success(t("toastLinkCopied", { code }))
         setTimeout(() => setCopiedCode(null), 2000)
       })
-      .catch(() => toast.error("No se pudo copiar"))
+      .catch(() => toast.error(t("toastCopyFailed")))
+  }
+
+  function copyShareMessage(code: string, discountPercent: number) {
+    const url = `${window.location.origin}/?ref=${encodeURIComponent(code)}`
+    const message =
+      discountPercent > 0
+        ? t("shareMessageWithDiscount", {
+            discount: discountPercent,
+            code,
+            url,
+          })
+        : t("shareMessageNoDiscount", { url })
+    navigator.clipboard
+      .writeText(message)
+      .then(() => {
+        setCopiedMessageCode(code)
+        toast.success(t("toastMessageCopied"))
+        setTimeout(() => setCopiedMessageCode(null), 2000)
+      })
+      .catch(() => toast.error(t("toastCopyFailed")))
   }
 
   function openPayoutModal() {
     setPayoutAmount(data.wallet.availableBalance.toFixed(2))
-    setPayoutMethod(
-      performer.portalPayoutMethod || "Transferencia bancaria (IBAN)"
-    )
+    setPayoutMethod(performer.portalPayoutMethod || "")
     setPayoutDetails(performer.portalPayoutDetails || "")
     setPayoutOpen(true)
   }
@@ -194,7 +279,7 @@ export function CreatorDashboardClient({
     e.preventDefault()
     const numAmount = Number(payoutAmount)
     if (!Number.isFinite(numAmount) || numAmount <= 0) {
-      toast.error("Introduce un importe válido")
+      toast.error(t("errValidAmount"))
       return
     }
     setRequestingPayout(true)
@@ -210,19 +295,17 @@ export function CreatorDashboardClient({
       })
       const json = await res.json().catch(() => null)
       if (!res.ok) {
-        throw new Error(json?.error || "No se pudo solicitar el pago")
+        throw new Error(json?.error || t("errValidAmount"))
       }
 
-      toast.success(
-        "Solicitud enviada. La confirmaremos en 2–3 días y recibirás el pago en máx. 5–7 días."
-      )
+      toast.success(t("toastPayoutRequested"))
       setPayoutOpen(false)
       setSettingsMethod(payoutMethod.trim())
       setSettingsDetails(payoutDetails.trim())
       await refreshDashboard(preset, from, to, conversionType, selectedCodeId)
       setTab("payouts")
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Error al solicitar pago")
+      toast.error(err instanceof Error ? err.message : t("errValidAmount"))
     } finally {
       setRequestingPayout(false)
     }
@@ -241,15 +324,15 @@ export function CreatorDashboardClient({
         }),
       })
       const json = await res.json().catch(() => null)
-      if (!res.ok) throw new Error(json?.error || "Error al guardar")
+      if (!res.ok) throw new Error(json?.error || t("errActivateFailed"))
       setPerformer((prev) => ({
         ...prev,
         portalPayoutMethod: json.portalPayoutMethod ?? null,
         portalPayoutDetails: json.portalPayoutDetails ?? null,
       }))
-      toast.success("Datos de cobro guardados")
+      toast.success(t("toastPayoutSaved"))
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Error al guardar")
+      toast.error(err instanceof Error ? err.message : t("errActivateFailed"))
     } finally {
       setSavingSettings(false)
     }
@@ -258,7 +341,7 @@ export function CreatorDashboardClient({
   async function changePassword(e: React.FormEvent) {
     e.preventDefault()
     if (newPassword.length < 8) {
-      toast.error("La nueva contraseña debe tener al menos 8 caracteres")
+      toast.error(t("errShortPassword"))
       return
     }
     setSavingSettings(true)
@@ -269,16 +352,23 @@ export function CreatorDashboardClient({
         body: JSON.stringify({ currentPassword, newPassword }),
       })
       const json = await res.json().catch(() => null)
-      if (!res.ok) throw new Error(json?.error || "Error al actualizar")
+      if (!res.ok) throw new Error(json?.error || t("errActivateFailed"))
       setCurrentPassword("")
       setNewPassword("")
-      toast.success("Contraseña actualizada")
+      toast.success(t("toastPasswordUpdated"))
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Error al actualizar")
+      toast.error(err instanceof Error ? err.message : t("errActivateFailed"))
     } finally {
       setSavingSettings(false)
     }
   }
+
+  const navItems: { id: CreatorTab; label: string }[] = [
+    { id: "overview", label: t("navOverview") },
+    { id: "conversions", label: t("navActivity") },
+    { id: "payouts", label: t("navPayouts") },
+    { id: "settings", label: t("navSettings") },
+  ]
 
   const minPayout = data.wallet.minPayoutAmount
   const thresholdProgress =
@@ -286,186 +376,301 @@ export function CreatorDashboardClient({
       ? Math.min(100, Math.round((data.wallet.availableBalance / minPayout) * 100))
       : 100
 
+  function getPayoutStatusMeta(status: PayoutRow["status"]) {
+    switch (status) {
+      case "REQUESTED":
+        return { label: t("statusRequested"), color: "#d97706" }
+      case "APPROVED":
+        return { label: t("statusApproved"), color: "#0284c7" }
+      case "PAID":
+        return { label: t("statusPaid"), color: "#16a34a" }
+      case "REJECTED":
+        return { label: t("statusRejected"), color: "#dc2626" }
+    }
+  }
+
   return (
-    <div className="min-h-screen bg-[#09090B] text-zinc-100">
-      {/* Top 3-zone header */}
-      <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-[#09090B]/90 backdrop-blur-md">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+    <div
+      className="min-h-screen flex flex-col"
+      style={{
+        backgroundColor: "var(--global-bg)",
+        color: "var(--text-primary)",
+      }}
+    >
+      {/* Top 3-zone header matching Bukkakery main navigation */}
+      <header
+        className="sticky top-0 z-30"
+        style={{
+          backgroundColor: "var(--global-bg)",
+          borderBottom: "1px solid var(--border-color)",
+        }}
+      >
+        <div className="mx-auto max-w-[1400px] px-4 sm:px-6 md:px-8 h-16 flex items-center justify-between gap-4">
+          {/* Zone 1: Brand + Portal Kicker */}
           <div className="flex items-center gap-3 min-w-0">
-            <span className="font-bold tracking-tight text-white text-base sm:text-lg">
+            <Link
+              href="/"
+              className="font-[900] tracking-tight text-lg sm:text-xl whitespace-nowrap shrink-0"
+              style={{ color: "var(--text-primary)" }}
+            >
               BUKKAKERY
+            </Link>
+            <span
+              className="select-none opacity-40"
+              style={{ color: "var(--text-muted)" }}
+            >
+              /
             </span>
-            <span className="text-zinc-600">/</span>
-            <span className="text-xs font-medium uppercase tracking-wider text-sky-400">
-              Portal Creadoras
+            <span
+              className="text-[11px] font-bold uppercase tracking-[0.16em] whitespace-nowrap truncate"
+              style={{ color: "var(--accent-color, var(--brand-color))" }}
+            >
+              {performer.accountType === "partner"
+                ? t("partnerPortal")
+                : t("creatorPortal")}
             </span>
           </div>
 
-          <nav className="hidden md:flex items-center gap-1">
-            {(
-              [
-                { id: "overview", label: "Resumen" },
-                { id: "conversions", label: "Movimientos" },
-                { id: "payouts", label: "Pagos" },
-                { id: "settings", label: "Ajustes" },
-              ] as const
-            ).map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTab(item.id)}
-                className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
-                  tab === item.id
-                    ? "bg-zinc-800 text-white"
-                    : "text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900"
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
+          {/* Zone 2: Clean underline navigation tabs */}
+          <nav className="hidden md:flex items-center gap-6 h-full">
+            {navItems.map((item) => {
+              const active = tab === item.id
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id)}
+                  className="h-full flex items-center text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap"
+                  style={{
+                    color: active
+                      ? "var(--accent-color, var(--text-primary))"
+                      : "var(--text-muted)",
+                    borderBottom: active
+                      ? "2px solid var(--accent-color, var(--brand-color))"
+                      : "2px solid transparent",
+                  }}
+                >
+                  {item.label}
+                </button>
+              )
+            })}
           </nav>
 
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Avatar className="size-8 border border-zinc-800">
+          {/* Zone 3: Language Switcher + Account + Sign Out */}
+          <div className="flex items-center gap-3 shrink-0">
+            <LocaleSwitcher />
+
+            <div
+              className="flex items-center gap-2.5 min-w-0 pl-3 border-l"
+              style={{ borderColor: "var(--border-color)" }}
+            >
+              <Avatar
+                className="size-8 rounded-none border"
+                style={{ borderColor: "var(--border-color)" }}
+              >
                 <AvatarImage
                   src={performer.profileImage || undefined}
                   alt={performer.name}
                   referrerPolicy="no-referrer"
+                  className="object-cover"
                 />
-                <AvatarFallback className="bg-zinc-800 text-xs">
+                <AvatarFallback
+                  className="rounded-none text-xs font-bold"
+                  style={{
+                    backgroundColor: "var(--btn-primary-bg, #35b1a4)",
+                    color: "var(--btn-primary-text, #FFFFFF)",
+                  }}
+                >
                   {performer.name.slice(0, 2).toUpperCase()}
                 </AvatarFallback>
               </Avatar>
-              <div className="hidden sm:block text-right leading-tight">
-                <p className="text-sm font-medium text-white truncate max-w-[140px]">
+              <div className="hidden lg:block text-right leading-tight">
+                <p
+                  className="text-xs font-bold truncate max-w-[140px]"
+                  style={{ color: "var(--text-primary)" }}
+                >
                   {performer.name}
                 </p>
-                <p className="text-[11px] text-zinc-500 truncate max-w-[140px]">
+                <p
+                  className="text-[11px] truncate max-w-[140px]"
+                  style={{ color: "var(--text-muted)" }}
+                >
                   {performer.portalEmail}
                 </p>
               </div>
             </div>
 
-            <Button
-              variant="ghost"
-              size="sm"
+            <button
+              type="button"
               onClick={handleLogout}
-              className="text-zinc-400 hover:text-white hover:bg-zinc-800"
+              className="h-9 px-3 border text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 hover:opacity-80 transition-opacity cursor-pointer whitespace-nowrap"
+              style={{
+                borderColor: "var(--border-color)",
+                backgroundColor: "var(--surface-bg)",
+                color: "var(--text-primary)",
+              }}
+              title={t("signOut")}
             >
-              <LogOut className="size-4 sm:mr-1.5" />
-              <span className="hidden sm:inline">Salir</span>
-            </Button>
+              <LogOut className="size-3.5" />
+              <span className="hidden sm:inline">{t("signOut")}</span>
+            </button>
           </div>
         </div>
 
         {/* Mobile sub-nav */}
-        <div className="md:hidden border-t border-zinc-800/80 px-4 py-2 flex gap-1 overflow-x-auto">
-          {(
-            [
-              { id: "overview", label: "Resumen" },
-              { id: "conversions", label: "Movimientos" },
-              { id: "payouts", label: "Pagos" },
-              { id: "settings", label: "Ajustes" },
-            ] as const
-          ).map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setTab(item.id)}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors ${
-                tab === item.id
-                  ? "bg-zinc-800 text-white"
-                  : "text-zinc-400 hover:text-zinc-100"
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
+        <div
+          className="md:hidden border-t px-4 flex gap-5 overflow-x-auto"
+          style={{ borderColor: "var(--border-color)" }}
+        >
+          {navItems.map((item) => {
+            const active = tab === item.id
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                className="py-3 text-xs font-bold uppercase tracking-wider whitespace-nowrap transition-colors cursor-pointer"
+                style={{
+                  color: active
+                    ? "var(--accent-color, var(--text-primary))"
+                    : "var(--text-muted)",
+                  borderBottom: active
+                    ? "2px solid var(--accent-color, var(--brand-color))"
+                    : "2px solid transparent",
+                }}
+              >
+                {item.label}
+              </button>
+            )
+          })}
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 py-6 space-y-6">
-        {/* Wallet & Payout Threshold Card */}
-        <Card className="bg-[#111114] border-zinc-800/80 text-zinc-100">
-          <CardContent className="p-5 sm:p-6">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-              <div className="space-y-2">
-                <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-zinc-400">
-                  <Wallet className="size-3.5 text-emerald-400" />
-                  Saldo disponible para retirar
-                </div>
-                <div className="flex items-baseline gap-4 flex-wrap">
-                  <span className="text-3xl sm:text-4xl font-bold tracking-tight tabular-nums text-white">
-                    {formatEuro(data.wallet.availableBalance)}
-                  </span>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-400 tabular-nums">
-                    <span>
-                      Acumulado histórico:{" "}
-                      <strong className="text-zinc-200">
-                        {formatEuro(data.wallet.lifetimeCommission)}
-                      </strong>
-                    </span>
-                    <span>
-                      En revisión / aprobados:{" "}
-                      <strong className="text-amber-400">
-                        {formatEuro(
-                          data.wallet.requestedAmount + data.wallet.approvedAmount
-                        )}
-                      </strong>
-                    </span>
-                    <span>
-                      Ya pagado:{" "}
-                      <strong className="text-emerald-400">
-                        {formatEuro(data.wallet.paidAmount)}
-                      </strong>
-                    </span>
-                  </div>
-                </div>
+      <main className="flex-1 mx-auto w-full max-w-[1400px] px-4 sm:px-6 md:px-8 py-6 sm:py-8 space-y-6">
+        {/* Wallet & Payout Threshold Hero Strip */}
+        <section className="border p-5 sm:p-6" style={surfaceStyle}>
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="space-y-3">
+              <div
+                className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em]"
+                style={{ color: "var(--accent-color, var(--brand-color))" }}
+              >
+                <Wallet className="size-3.5" />
+                {t("availableBalanceLabel")}
+              </div>
 
-                <div className="pt-2 max-w-md space-y-1.5">
-                  <div className="flex items-center justify-between text-xs text-zinc-400 tabular-nums">
-                    <span>Mínimo para solicitar pago: {formatEuro(minPayout)}</span>
-                    <span>{thresholdProgress}%</span>
-                  </div>
-                  <Progress value={thresholdProgress} className="h-1.5 bg-zinc-800" />
+              <div className="flex items-baseline gap-5 flex-wrap">
+                <span
+                  className="text-3xl sm:text-4xl font-extrabold tracking-tight tabular-nums"
+                  style={{ color: "var(--text-primary)" }}
+                >
+                  {formatEuro(data.wallet.availableBalance)}
+                </span>
+
+                <div
+                  className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs tabular-nums"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  <span>
+                    {t("lifetimeEarned")}{" "}
+                    <strong style={{ color: "var(--text-primary)" }}>
+                      {formatEuro(data.wallet.lifetimeCommission)}
+                    </strong>
+                  </span>
+                  <span>
+                    {t("inReviewApproved")}{" "}
+                    <strong className="text-amber-600">
+                      {formatEuro(
+                        data.wallet.requestedAmount + data.wallet.approvedAmount
+                      )}
+                    </strong>
+                  </span>
+                  <span>
+                    {t("alreadyPaid")}{" "}
+                    <strong className="text-emerald-600">
+                      {formatEuro(data.wallet.paidAmount)}
+                    </strong>
+                  </span>
                 </div>
               </div>
 
-              <div className="flex flex-col sm:items-end gap-2 shrink-0">
-                <Button
-                  type="button"
-                  disabled={!data.wallet.canRequestPayout || data.wallet.availableBalance <= 0}
-                  onClick={openPayoutModal}
-                  className="bg-white text-zinc-950 hover:bg-zinc-200 font-semibold disabled:opacity-40"
+              <div className="pt-1 max-w-md space-y-1.5">
+                <div
+                  className="flex items-center justify-between text-xs tabular-nums"
+                  style={{ color: "var(--text-muted)" }}
                 >
-                  <Send className="mr-2 size-4" />
-                  Solicitar pago
-                </Button>
-                <p className="text-xs text-zinc-400 flex items-center gap-1.5">
-                  <Clock className="size-3.5 text-sky-400 shrink-0" />
-                  Confirmamos en 2–3 días · recibes el pago en máx. 5–7 días
-                </p>
+                  <span>
+                    {t("minPayoutProgress", { amount: formatEuro(minPayout) })}
+                  </span>
+                  <span
+                    className="font-semibold"
+                    style={{ color: "var(--text-primary)" }}
+                  >
+                    {thresholdProgress}%
+                  </span>
+                </div>
+                <div
+                  className="h-1.5 w-full overflow-hidden"
+                  style={{ backgroundColor: "var(--border-color)" }}
+                >
+                  <div
+                    className="h-full transition-all duration-300"
+                    style={{
+                      width: `${thresholdProgress}%`,
+                      backgroundColor: "var(--btn-primary-bg, #35b1a4)",
+                    }}
+                  />
+                </div>
               </div>
             </div>
-          </CardContent>
-        </Card>
+
+            <div className="flex flex-col sm:items-end gap-2.5 shrink-0">
+              <button
+                type="button"
+                disabled={
+                  !data.wallet.canRequestPayout || data.wallet.availableBalance <= 0
+                }
+                onClick={openPayoutModal}
+                className="btn-primary uppercase tracking-wider flex items-center justify-center gap-2 px-6 py-3 text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <Send className="size-3.5" />
+                {t("requestPayout")}
+              </button>
+              <p
+                className="text-xs flex items-center gap-1.5"
+                style={{ color: "var(--text-muted)" }}
+              >
+                <Clock
+                  className="size-3.5 shrink-0"
+                  style={{ color: "var(--btn-primary-bg, #35b1a4)" }}
+                />
+                {t("payoutSlaNote")}
+              </p>
+            </div>
+          </div>
+        </section>
 
         {tab === "overview" && (
           <>
-            {/* Active Codes Strip */}
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-zinc-200">
-                  Tus códigos y enlaces de referido
+            {/* Active Referral Links Strip */}
+            <section className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <h2
+                  className="text-xs font-bold uppercase tracking-[0.16em]"
+                  style={{ color: "var(--text-primary)" }}
+                >
+                  {t("yourCodesTitle")}
                 </h2>
                 {data.codes.length > 1 && (
                   <Select value={selectedCodeId} onValueChange={setSelectedCodeId}>
-                    <SelectTrigger className="h-8 w-[190px] text-xs bg-[#111114] border-zinc-800">
-                      <SelectValue placeholder="Filtrar por código" />
+                    <SelectTrigger
+                      className="h-8 w-[190px] rounded-none text-xs"
+                      style={inputStyle}
+                    >
+                      <SelectValue placeholder={t("allCodesFilter")} />
                     </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Todos mis códigos</SelectItem>
+                    <SelectContent className="rounded-none" style={surfaceStyle}>
+                      <SelectItem value="all">{t("allCodesFilter")}</SelectItem>
                       {data.codes.map((c) => (
                         <SelectItem key={c.id} value={c.id}>
                           {c.code}
@@ -477,74 +682,130 @@ export function CreatorDashboardClient({
               </div>
 
               {data.codes.length === 0 ? (
-                <Card className="bg-[#111114] border-zinc-800/80">
-                  <CardContent className="p-6 text-sm text-zinc-400">
-                    Todavía no tienes códigos asignados. Contacta con administración para activar tu primer código.
-                  </CardContent>
-                </Card>
+                <div
+                  className="border p-6 text-sm"
+                  style={{
+                    ...surfaceStyle,
+                    color: "var(--text-muted)",
+                  }}
+                >
+                  {t("noCodesEmpty")}
+                </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                   {data.codes.map((c) => (
-                    <Card
+                    <div
                       key={c.id}
-                      className="bg-[#111114] border-zinc-800/80 text-zinc-100"
+                      className="border p-4 flex flex-col justify-between gap-4"
+                      style={surfaceStyle}
                     >
-                      <CardContent className="p-4 space-y-3">
+                      <div className="space-y-3">
                         <div className="flex items-start justify-between gap-2">
                           <div>
-                            <div className="flex items-center gap-2">
-                              <span className="font-mono text-base font-bold text-white">
+                            <div className="flex items-center gap-2.5">
+                              <span
+                                className="font-mono text-base font-extrabold tracking-wide"
+                                style={{ color: "var(--text-primary)" }}
+                              >
                                 {c.code}
                               </span>
-                              <Badge
-                                variant="outline"
-                                className={
-                                  c.isActive
-                                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-[10px]"
-                                    : "border-zinc-700 text-zinc-400 text-[10px]"
-                                }
+                              <span
+                                className="text-[11px] font-bold uppercase tracking-wider"
+                                style={{
+                                  color: c.isActive
+                                    ? "var(--success-color, #16A34A)"
+                                    : "var(--text-muted)",
+                                }}
                               >
-                                {c.isActive ? "Activo" : "Pausado"}
-                              </Badge>
+                                {c.isActive ? t("codeActive") : t("codePaused")}
+                              </span>
                             </div>
-                            <p className="text-xs text-zinc-400 mt-1">
-                              Descuento fan: <strong className="text-zinc-200">{c.discountPercent}%</strong> · Tu comisión:{" "}
-                              <strong className="text-emerald-400">{c.commissionPercent}%</strong>
+                            <p
+                              className="text-xs mt-1.5"
+                              style={{ color: "var(--text-muted)" }}
+                            >
+                              {t("fanDiscount")}{" "}
+                              <strong style={{ color: "var(--text-primary)" }}>
+                                {c.discountPercent}%
+                              </strong>{" "}
+                              · {t("yourCommission")}{" "}
+                              <strong
+                                style={{
+                                  color: "var(--accent-color, #FA4860)",
+                                }}
+                              >
+                                {c.commissionPercent}%
+                              </strong>
                             </p>
                           </div>
+                        </div>
 
-                          <Button
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
                             type="button"
-                            size="sm"
-                            variant="outline"
                             onClick={() => copyReferralLink(c.code)}
-                            className="h-8 border-zinc-700 bg-zinc-900 hover:bg-zinc-800 text-xs"
+                            className="h-8 px-3 border text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 hover:opacity-80 transition-opacity cursor-pointer"
+                            style={{
+                              borderColor: "var(--border-color)",
+                              backgroundColor: "var(--form-input-bg)",
+                              color: "var(--text-primary)",
+                            }}
                           >
                             {copiedCode === c.code ? (
-                              <Check className="mr-1 size-3.5 text-emerald-400" />
+                              <Check className="size-3.5 text-emerald-600" />
                             ) : (
-                              <Copy className="mr-1 size-3.5" />
+                              <Copy className="size-3.5 opacity-70" />
                             )}
-                            Copiar enlace
-                          </Button>
-                        </div>
+                            {t("copyLink")}
+                          </button>
 
-                        <div className="flex items-center justify-between text-[11px] text-zinc-500 pt-2 border-t border-zinc-800/80">
-                          <span className="tabular-nums">
-                            {c.usedCount} usos · {formatEuro(c.totalRevenue)}
-                          </span>
-                          <span>
-                            {c.continueRecurringOnDisable
-                              ? "Mantiene renovaciones si expira"
-                              : "Renovaciones solo si activo"}
-                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              copyShareMessage(c.code, c.discountPercent)
+                            }
+                            className="h-8 px-3 border text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 hover:opacity-80 transition-opacity cursor-pointer"
+                            style={{
+                              borderColor: "var(--border-color)",
+                              backgroundColor: "var(--form-input-bg)",
+                              color: "var(--text-primary)",
+                            }}
+                          >
+                            {copiedMessageCode === c.code ? (
+                              <Check className="size-3.5 text-emerald-600" />
+                            ) : (
+                              <Share2
+                                className="size-3.5"
+                                style={{ color: "var(--btn-primary-bg, #35b1a4)" }}
+                              />
+                            )}
+                            {t("copyMessage")}
+                          </button>
                         </div>
-                      </CardContent>
-                    </Card>
+                      </div>
+
+                      <div
+                        className="flex items-center justify-between gap-2 text-[11px] pt-3 border-t"
+                        style={{
+                          borderColor: "var(--border-color)",
+                          color: "var(--text-muted)",
+                        }}
+                      >
+                        <span className="tabular-nums">
+                          {t("usesCount", { count: c.usedCount })} ·{" "}
+                          {formatEuro(c.totalRevenue)}
+                        </span>
+                        <span className="truncate">
+                          {c.continueRecurringOnDisable
+                            ? t("keepsRenewals")
+                            : t("renewalsWhileActive")}
+                        </span>
+                      </div>
+                    </div>
                   ))}
                 </div>
               )}
-            </div>
+            </section>
 
             {/* Period Filters */}
             <PeriodFilterBar
@@ -557,40 +818,62 @@ export function CreatorDashboardClient({
               conversionType={conversionType}
               onConversionTypeChange={setConversionType}
               darkSurface
+              labels={periodLabels}
             />
 
-            {/* KPIs */}
+            {/* KPI Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <KpiCard
-                label="Tu comisión (periodo)"
+                label={t("kpiCommission")}
                 value={formatEuro(data.summary.commissionEarned)}
-                sub={`${data.summary.conversions} conversiones confirmadas`}
-                icon={<TrendingUp className="size-4 text-emerald-400" />}
+                sub={t("kpiConversionsSub", { count: data.summary.conversions })}
+                icon={
+                  <TrendingUp
+                    className="size-4"
+                    style={{ color: "var(--accent-color, #FA4860)" }}
+                  />
+                }
                 loading={loading}
               />
               <KpiCard
-                label="Ingresos generados"
+                label={t("kpiRevenue")}
                 value={formatEuro(data.summary.revenue)}
                 sub={
                   data.summary.refundedCount > 0
-                    ? `${data.summary.refundedCount} reembolso(s) descontado(s)`
-                    : "Base comisionable neta"
+                    ? t("kpiRefundsSub", { count: data.summary.refundedCount })
+                    : t("kpiNetBaseSub")
                 }
-                icon={<Wallet className="size-4 text-sky-400" />}
+                icon={
+                  <Wallet
+                    className="size-4"
+                    style={{ color: "var(--btn-primary-bg, #35b1a4)" }}
+                  />
+                }
                 loading={loading}
               />
               <KpiCard
-                label="Suscripciones y renovaciones"
+                label={t("kpiSubs")}
                 value={`${data.summary.newSubCount} + ${data.summary.renewalCount}`}
-                sub={`${data.summary.newSubCount} nuevas · ${data.summary.renewalCount} renov. · ${data.summary.shopCount} tienda`}
-                icon={<Repeat className="size-4 text-cyan-400" />}
+                sub={t("kpiSubsSub", {
+                  newCount: data.summary.newSubCount,
+                  renewCount: data.summary.renewalCount,
+                  shopCount: data.summary.shopCount,
+                })}
+                icon={<Repeat className="size-4 text-emerald-600" />}
                 loading={loading}
               />
               <KpiCard
-                label="Clicks en tu enlace"
-                value={data.summary.clicks.toLocaleString("es-ES")}
-                sub={`Tasa de conversión: ${data.summary.conversionRate.toFixed(1)}%`}
-                icon={<MousePointerClick className="size-4 text-indigo-400" />}
+                label={t("kpiClicks")}
+                value={data.summary.clicks.toLocaleString(activeLocale)}
+                sub={t("kpiConversionRate", {
+                  rate: data.summary.conversionRate.toFixed(1),
+                })}
+                icon={
+                  <MousePointerClick
+                    className="size-4"
+                    style={{ color: "var(--text-muted)" }}
+                  />
+                }
                 loading={loading}
               />
             </div>
@@ -600,31 +883,45 @@ export function CreatorDashboardClient({
               series={data.series}
               rangeLabel={data.range.label}
               darkSurface
+              labels={chartLabels}
             />
 
             {/* Recent Anonymized Conversions Preview */}
-            <Card className="bg-[#111114] border-zinc-800/80 text-zinc-100">
-              <CardHeader className="flex flex-row items-center justify-between pb-3">
+            <section className="border" style={surfaceStyle}>
+              <div
+                className="p-5 border-b flex flex-wrap items-center justify-between gap-3"
+                style={{ borderColor: "var(--border-color)" }}
+              >
                 <div>
-                  <CardTitle className="text-base">Últimos movimientos</CardTitle>
-                  <CardDescription className="text-zinc-400">
-                    Por privacidad de los usuarios, los clientes aparecen anonimizados.
-                  </CardDescription>
+                  <h3
+                    className="text-sm font-bold uppercase tracking-wider"
+                    style={{ color: "var(--text-primary)" }}
+                  >
+                    {t("recentActivityTitle")}
+                  </h3>
+                  <p
+                    className="text-xs mt-1"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    {t("recentActivityDesc")}
+                  </p>
                 </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
+                <button
+                  type="button"
                   onClick={() => setTab("conversions")}
-                  className="text-sky-400 hover:text-sky-300"
+                  className="text-xs font-bold uppercase tracking-wider hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  style={{ color: "var(--accent-color, var(--link-color))" }}
                 >
-                  Ver todos
-                  <ArrowUpRight className="ml-1 size-4" />
-                </Button>
-              </CardHeader>
-              <CardContent className="p-0">
-                <ConversionsTable rows={data.conversions.slice(0, 8)} />
-              </CardContent>
-            </Card>
+                  {t("viewAll")}
+                  <ArrowUpRight className="size-3.5" />
+                </button>
+              </div>
+              <ConversionsTable
+                rows={data.conversions.slice(0, 8)}
+                locale={activeLocale}
+                t={t}
+              />
+            </section>
           </>
         )}
 
@@ -640,109 +937,190 @@ export function CreatorDashboardClient({
               conversionType={conversionType}
               onConversionTypeChange={setConversionType}
               darkSurface
+              labels={periodLabels}
             />
 
-            <Card className="bg-[#111114] border-zinc-800/80 text-zinc-100">
-              <CardHeader>
-                <CardTitle className="text-base">
-                  Historial completo de conversiones ({data.conversions.length})
-                </CardTitle>
-                <CardDescription className="text-zinc-400">
-                  Clientes anonimizados · incluye altas de suscripción, renovaciones mientras sigan activas y pedidos de tienda.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="p-0">
-                <ConversionsTable rows={data.conversions} />
-              </CardContent>
-            </Card>
+            <section className="border" style={surfaceStyle}>
+              <div
+                className="p-5 border-b"
+                style={{ borderColor: "var(--border-color)" }}
+              >
+                <h3
+                  className="text-sm font-bold uppercase tracking-wider"
+                  style={{ color: "var(--text-primary)" }}
+                >
+                  {t("fullHistoryTitle", { count: data.conversions.length })}
+                </h3>
+                <p
+                  className="text-xs mt-1"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  {t("fullHistoryDesc")}
+                </p>
+              </div>
+              <ConversionsTable
+                rows={data.conversions}
+                locale={activeLocale}
+                t={t}
+              />
+            </section>
           </div>
         )}
 
         {tab === "payouts" && (
-          <Card className="bg-[#111114] border-zinc-800/80 text-zinc-100">
-            <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <section className="border" style={surfaceStyle}>
+            <div
+              className="p-5 border-b flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
+              style={{ borderColor: "var(--border-color)" }}
+            >
               <div>
-                <CardTitle className="text-base">Registro de pagos y solicitudes</CardTitle>
-                <CardDescription className="text-zinc-400">
-                  Mínimo actual de retirada: {formatEuro(minPayout)}. Confirmamos en 2–3 días y enviamos el pago en un máximo de 5–7 días.
-                </CardDescription>
+                <h3
+                  className="text-sm font-bold uppercase tracking-wider"
+                  style={{ color: "var(--text-primary)" }}
+                >
+                  {t("payoutHistoryTitle")}
+                </h3>
+                <p
+                  className="text-xs mt-1"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  {t("payoutHistoryDesc", { min: formatEuro(minPayout) })}
+                </p>
               </div>
-              <Button
+              <button
                 type="button"
-                disabled={!data.wallet.canRequestPayout || data.wallet.availableBalance <= 0}
+                disabled={
+                  !data.wallet.canRequestPayout || data.wallet.availableBalance <= 0
+                }
                 onClick={openPayoutModal}
-                className="bg-white text-zinc-950 hover:bg-zinc-200 font-semibold"
+                className="btn-primary uppercase tracking-wider inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
               >
-                <Send className="mr-2 size-4" />
-                Solicitar pago
-              </Button>
-            </CardHeader>
-            <CardContent className="p-0">
+                <Send className="size-3.5" />
+                {t("requestPayout")}
+              </button>
+            </div>
+
+            <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
-                  <TableRow className="border-zinc-800 hover:bg-transparent">
-                    <TableHead className="text-zinc-400">Solicitado</TableHead>
-                    <TableHead className="text-zinc-400">Método</TableHead>
-                    <TableHead className="text-zinc-400">Estado</TableHead>
-                    <TableHead className="text-zinc-400">Referencia / Notas</TableHead>
-                    <TableHead className="text-right text-zinc-400">Importe</TableHead>
+                  <TableRow
+                    className="hover:bg-transparent"
+                    style={{ borderColor: "var(--border-color)" }}
+                  >
+                    <TableHead
+                      className="text-[11px] font-bold uppercase tracking-wider"
+                      style={{ color: "var(--text-muted)" }}
+                    >
+                      {t("colRequested")}
+                    </TableHead>
+                    <TableHead
+                      className="text-[11px] font-bold uppercase tracking-wider"
+                      style={{ color: "var(--text-muted)" }}
+                    >
+                      {t("colMethod")}
+                    </TableHead>
+                    <TableHead
+                      className="text-[11px] font-bold uppercase tracking-wider"
+                      style={{ color: "var(--text-muted)" }}
+                    >
+                      {t("colStatus")}
+                    </TableHead>
+                    <TableHead
+                      className="text-[11px] font-bold uppercase tracking-wider"
+                      style={{ color: "var(--text-muted)" }}
+                    >
+                      {t("colReference")}
+                    </TableHead>
+                    <TableHead
+                      className="text-right text-[11px] font-bold uppercase tracking-wider"
+                      style={{ color: "var(--text-muted)" }}
+                    >
+                      {t("colAmount")}
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {data.payouts.length === 0 ? (
-                    <TableRow className="border-zinc-800">
+                    <TableRow style={{ borderColor: "var(--border-color)" }}>
                       <TableCell
                         colSpan={5}
-                        className="text-center py-10 text-zinc-500 text-sm"
+                        className="text-center py-12 text-sm"
+                        style={{ color: "var(--text-muted)" }}
                       >
-                        Aún no has realizado solicitudes de pago.
+                        {t("emptyPayouts")}
                       </TableCell>
                     </TableRow>
                   ) : (
                     data.payouts.map((p) => {
-                      const meta = PAYOUT_STATUS_META[p.status]
+                      const meta = getPayoutStatusMeta(p.status)
                       return (
-                        <TableRow key={p.id} className="border-zinc-800/80">
-                          <TableCell className="text-sm tabular-nums">
-                            <div>
-                              {new Date(p.requestedAt).toLocaleDateString("es-ES")}
+                        <TableRow
+                          key={p.id}
+                          style={{ borderColor: "var(--border-color)" }}
+                        >
+                          <TableCell className="text-xs tabular-nums">
+                            <div style={{ color: "var(--text-primary)" }}>
+                              {new Date(p.requestedAt).toLocaleDateString(
+                                activeLocale
+                              )}
                             </div>
                             {p.paidAt && (
-                              <div className="text-xs text-emerald-400">
-                                Pagado el{" "}
-                                {new Date(p.paidAt).toLocaleDateString("es-ES")}
+                              <div className="text-[11px] text-emerald-600 mt-0.5">
+                                {t("paidOn", {
+                                  date: new Date(p.paidAt).toLocaleDateString(
+                                    activeLocale
+                                  ),
+                                })}
                               </div>
                             )}
                           </TableCell>
-                          <TableCell className="text-sm">
-                            <div className="font-medium text-zinc-200">
+                          <TableCell className="text-xs">
+                            <div
+                              className="font-semibold"
+                              style={{ color: "var(--text-primary)" }}
+                            >
                               {p.paymentMethod || "—"}
                             </div>
                             {p.paymentDetails && (
-                              <div className="text-xs text-zinc-500 truncate max-w-[220px]">
+                              <div
+                                className="text-[11px] truncate max-w-[240px]"
+                                style={{ color: "var(--text-muted)" }}
+                              >
                                 {p.paymentDetails}
                               </div>
                             )}
                           </TableCell>
                           <TableCell>
-                            <Badge variant="outline" className={meta.tone}>
+                            <span
+                              className="text-xs font-bold uppercase tracking-wider"
+                              style={{ color: meta.color }}
+                            >
                               {meta.label}
-                            </Badge>
+                            </span>
                           </TableCell>
-                          <TableCell className="text-xs text-zinc-400">
+                          <TableCell
+                            className="text-xs"
+                            style={{ color: "var(--text-muted)" }}
+                          >
                             {p.reference ? (
-                              <span className="font-mono text-zinc-200">
+                              <span
+                                className="font-mono"
+                                style={{ color: "var(--text-primary)" }}
+                              >
                                 {p.reference}
                               </span>
                             ) : p.rejectionReason ? (
-                              <span className="text-rose-400">
+                              <span className="text-rose-600">
                                 {p.rejectionReason}
                               </span>
                             ) : (
                               "—"
                             )}
                           </TableCell>
-                          <TableCell className="text-right font-semibold tabular-nums">
+                          <TableCell
+                            className="text-right font-bold tabular-nums"
+                            style={{ color: "var(--text-primary)" }}
+                          >
                             {formatEuro(p.amount)}
                           </TableCell>
                         </TableRow>
@@ -751,132 +1129,194 @@ export function CreatorDashboardClient({
                   )}
                 </TableBody>
               </Table>
-            </CardContent>
-          </Card>
+            </div>
+          </section>
         )}
 
         {tab === "settings" && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Card className="bg-[#111114] border-zinc-800/80 text-zinc-100">
-              <CardHeader>
-                <CardTitle className="text-base">Datos predeterminados de cobro</CardTitle>
-                <CardDescription className="text-zinc-400">
-                  Se rellenarán automáticamente cada vez que solicites un pago.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <form onSubmit={savePayoutSettings} className="space-y-4">
-                  <div className="space-y-1.5">
-                    <label className="text-sm font-medium text-zinc-200">
-                      Método preferido
-                    </label>
-                    <Input
-                      value={settingsMethod}
-                      onChange={(e) => setSettingsMethod(e.target.value)}
-                      placeholder="Transferencia bancaria (IBAN), PayPal, Bizum..."
-                      className="bg-zinc-900 border-zinc-800"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-sm font-medium text-zinc-200">
-                      IBAN / cuenta / destinatario
-                    </label>
-                    <Textarea
-                      rows={3}
-                      value={settingsDetails}
-                      onChange={(e) => setSettingsDetails(e.target.value)}
-                      placeholder="ES00 0000 0000 00 0000000000 · Titular..."
-                      className="bg-zinc-900 border-zinc-800"
-                    />
-                  </div>
-                  <Button
-                    type="submit"
-                    disabled={savingSettings}
-                    className="bg-white text-zinc-950 hover:bg-zinc-200 font-semibold"
-                  >
-                    {savingSettings && (
-                      <Loader2 className="mr-2 size-4 animate-spin" />
-                    )}
-                    Guardar método de cobro
-                  </Button>
-                </form>
-              </CardContent>
-            </Card>
+            <section className="border p-6 space-y-5" style={surfaceStyle}>
+              <div>
+                <h3
+                  className="text-sm font-bold uppercase tracking-wider"
+                  style={{ color: "var(--text-primary)" }}
+                >
+                  {t("settingsPayoutTitle")}
+                </h3>
+                <p
+                  className="text-xs mt-1"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  {t("settingsPayoutDesc")}
+                </p>
+              </div>
 
-            <Card className="bg-[#111114] border-zinc-800/80 text-zinc-100">
-              <CardHeader>
-                <CardTitle className="text-base flex items-center gap-2">
-                  <KeyRound className="size-4 text-sky-400" />
-                  Seguridad y contraseña
-                </CardTitle>
-                <CardDescription className="text-zinc-400">
-                  Cambia la contraseña de acceso a tu Portal de Creadoras.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <form onSubmit={changePassword} className="space-y-4">
-                  <div className="space-y-1.5">
-                    <label className="text-sm font-medium text-zinc-200">
-                      Contraseña actual
-                    </label>
-                    <Input
-                      type="password"
-                      value={currentPassword}
-                      onChange={(e) => setCurrentPassword(e.target.value)}
-                      className="bg-zinc-900 border-zinc-800"
-                      required
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-sm font-medium text-zinc-200">
-                      Nueva contraseña
-                    </label>
-                    <Input
-                      type="password"
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="Mínimo 8 caracteres"
-                      className="bg-zinc-900 border-zinc-800"
-                      required
-                      minLength={8}
-                    />
-                  </div>
-                  <Button
-                    type="submit"
-                    variant="outline"
-                    disabled={savingSettings}
-                    className="border-zinc-700 hover:bg-zinc-800"
+              <form onSubmit={savePayoutSettings} className="space-y-4">
+                <div className="space-y-2">
+                  <label
+                    className="block text-xs font-bold uppercase tracking-wider"
+                    style={labelStyle}
                   >
-                    Actualizar contraseña
-                  </Button>
-                </form>
-              </CardContent>
-            </Card>
+                    {t("preferredMethodLabel")}
+                  </label>
+                  <Input
+                    value={settingsMethod}
+                    onChange={(e) => setSettingsMethod(e.target.value)}
+                    placeholder={t("preferredMethodPlaceholder")}
+                    className="rounded-none h-11"
+                    style={inputStyle}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label
+                    className="block text-xs font-bold uppercase tracking-wider"
+                    style={labelStyle}
+                  >
+                    {t("payoutDetailsLabel")}
+                  </label>
+                  <Textarea
+                    rows={3}
+                    value={settingsDetails}
+                    onChange={(e) => setSettingsDetails(e.target.value)}
+                    placeholder={t("payoutDetailsPlaceholder")}
+                    className="rounded-none"
+                    style={inputStyle}
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={savingSettings}
+                  className="btn-primary uppercase tracking-wider inline-flex items-center justify-center gap-2 px-6 py-3 text-xs font-bold disabled:opacity-50"
+                >
+                  {savingSettings && <Loader2 className="size-4 animate-spin" />}
+                  {t("savePayoutBtn")}
+                </button>
+              </form>
+            </section>
+
+            <section className="border p-6 space-y-5" style={surfaceStyle}>
+              <div>
+                <h3
+                  className="text-sm font-bold uppercase tracking-wider flex items-center gap-2"
+                  style={{ color: "var(--text-primary)" }}
+                >
+                  <KeyRound
+                    className="size-4"
+                    style={{ color: "var(--accent-color, #FA4860)" }}
+                  />
+                  {t("settingsSecurityTitle")}
+                </h3>
+                <p
+                  className="text-xs mt-1"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  {t("settingsSecurityDesc")}
+                </p>
+              </div>
+
+              <form onSubmit={changePassword} className="space-y-4">
+                <div className="space-y-2">
+                  <label
+                    className="block text-xs font-bold uppercase tracking-wider"
+                    style={labelStyle}
+                  >
+                    {t("currentPasswordLabel")}
+                  </label>
+                  <Input
+                    type="password"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    className="rounded-none h-11"
+                    style={inputStyle}
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label
+                    className="block text-xs font-bold uppercase tracking-wider"
+                    style={labelStyle}
+                  >
+                    {t("newPasswordLabel")}
+                  </label>
+                  <Input
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder={t("newPasswordPlaceholder")}
+                    className="rounded-none h-11"
+                    style={inputStyle}
+                    required
+                    minLength={8}
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={savingSettings}
+                  className="px-6 py-3 border text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 hover:opacity-80 transition-opacity cursor-pointer disabled:opacity-50"
+                  style={{
+                    borderColor: "var(--border-color)",
+                    backgroundColor: "var(--form-input-bg)",
+                    color: "var(--text-primary)",
+                  }}
+                >
+                  {savingSettings && <Loader2 className="size-4 animate-spin" />}
+                  {t("updatePasswordBtn")}
+                </button>
+              </form>
+            </section>
           </div>
         )}
 
-        <footer className="pt-4 border-t border-zinc-900 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
+        <footer
+          className="pt-6 border-t flex flex-wrap items-center justify-between gap-2 text-xs"
+          style={{
+            borderColor: "var(--border-color)",
+            color: "var(--text-muted)",
+          }}
+        >
           <span className="flex items-center gap-1.5">
-            <ShieldCheck className="size-3.5 text-zinc-400" />
-            Portal privado aislado · tus datos y los de los compradores están protegidos.
+            <ShieldCheck
+              className="size-3.5"
+              style={{ color: "var(--accent-color, #FA4860)" }}
+            />
+            {t("footerPrivacyNote")}
           </span>
-          <span>Mínimo actual de cobro: {formatEuro(minPayout)}</span>
+          <span className="tabular-nums">
+            {t("footerMinPayout", { amount: formatEuro(minPayout) })}
+          </span>
         </footer>
       </main>
 
       {/* Payout Request Modal */}
       <Dialog open={payoutOpen} onOpenChange={setPayoutOpen}>
-        <DialogContent className="bg-[#111114] border-zinc-800 text-zinc-100 max-w-md">
+        <DialogContent
+          className="rounded-none max-w-md"
+          style={surfaceStyle}
+        >
           <DialogHeader>
-            <DialogTitle>Solicitar liquidación</DialogTitle>
-            <DialogDescription className="text-zinc-400">
-              Saldo disponible: {formatEuro(data.wallet.availableBalance)}. Confirmaremos
-              tu solicitud en 2–3 días y enviaremos el pago en máx. 5–7 días.
+            <DialogTitle
+              className="text-base font-bold uppercase tracking-wider"
+              style={{ color: "var(--text-primary)" }}
+            >
+              {t("modalPayoutTitle")}
+            </DialogTitle>
+            <DialogDescription
+              className="text-xs leading-relaxed"
+              style={{ color: "var(--text-muted)" }}
+            >
+              {t("modalPayoutDesc", {
+                balance: formatEuro(data.wallet.availableBalance),
+              })}
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={submitPayoutRequest} className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium">Importe a solicitar (€)</label>
+          <form onSubmit={submitPayoutRequest} className="space-y-4 pt-2">
+            <div className="space-y-2">
+              <label
+                className="block text-xs font-bold uppercase tracking-wider"
+                style={labelStyle}
+              >
+                {t("modalAmountLabel")}
+              </label>
               <Input
                 type="number"
                 step="0.01"
@@ -884,53 +1324,70 @@ export function CreatorDashboardClient({
                 max={data.wallet.availableBalance}
                 value={payoutAmount}
                 onChange={(e) => setPayoutAmount(e.target.value)}
-                className="bg-zinc-900 border-zinc-800 tabular-nums"
+                className="rounded-none h-11 tabular-nums"
+                style={inputStyle}
                 required
               />
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium">Método de cobro</label>
+            <div className="space-y-2">
+              <label
+                className="block text-xs font-bold uppercase tracking-wider"
+                style={labelStyle}
+              >
+                {t("modalMethodLabel")}
+              </label>
               <Input
                 value={payoutMethod}
                 onChange={(e) => setPayoutMethod(e.target.value)}
-                placeholder="Transferencia bancaria (IBAN), PayPal, Bizum..."
-                className="bg-zinc-900 border-zinc-800"
+                placeholder={t("preferredMethodPlaceholder")}
+                className="rounded-none h-11"
+                style={inputStyle}
                 required
               />
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium">Datos para recibir el pago</label>
+            <div className="space-y-2">
+              <label
+                className="block text-xs font-bold uppercase tracking-wider"
+                style={labelStyle}
+              >
+                {t("modalDetailsLabel")}
+              </label>
               <Textarea
                 rows={3}
                 value={payoutDetails}
                 onChange={(e) => setPayoutDetails(e.target.value)}
-                placeholder="Número de cuenta IBAN / email PayPal / teléfono Bizum y titular"
-                className="bg-zinc-900 border-zinc-800"
+                placeholder={t("modalDetailsPlaceholder")}
+                className="rounded-none"
+                style={inputStyle}
                 required
               />
             </div>
 
-            <div className="flex justify-end gap-2">
-              <Button
+            <div className="flex justify-end gap-2 pt-2">
+              <button
                 type="button"
-                variant="outline"
                 onClick={() => setPayoutOpen(false)}
-                className="border-zinc-700"
+                className="px-4 py-2.5 border text-xs font-bold uppercase tracking-wider hover:opacity-80 transition-opacity cursor-pointer"
+                style={{
+                  borderColor: "var(--border-color)",
+                  backgroundColor: "var(--form-input-bg)",
+                  color: "var(--text-primary)",
+                }}
               >
-                Cancelar
-              </Button>
-              <Button
+                {t("cancelBtn")}
+              </button>
+              <button
                 type="submit"
                 disabled={requestingPayout}
-                className="bg-white text-zinc-950 hover:bg-zinc-200 font-semibold"
+                className="btn-primary px-5 py-2.5 text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 {requestingPayout && (
-                  <Loader2 className="mr-2 size-4 animate-spin" />
+                  <Loader2 className="size-3.5 animate-spin" />
                 )}
-                Confirmar solicitud
-              </Button>
+                {t("confirmRequestBtn")}
+              </button>
             </div>
           </form>
         </DialogContent>
@@ -953,117 +1410,169 @@ function KpiCard({
   loading?: boolean
 }) {
   return (
-    <Card className="bg-[#111114] border-zinc-800/80 text-zinc-100">
-      <CardContent className="p-4 space-y-2">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-medium uppercase tracking-wide text-zinc-400">
-            {label}
-          </span>
-          {icon}
-        </div>
-        <div className="text-2xl font-bold tracking-tight tabular-nums text-white">
-          {loading ? "..." : value}
-        </div>
-        <p className="text-xs text-zinc-500">{sub}</p>
-      </CardContent>
-    </Card>
+    <div className="border p-4 sm:p-5 space-y-2.5" style={surfaceStyle}>
+      <div className="flex items-center justify-between gap-2">
+        <span
+          className="text-[11px] font-bold uppercase tracking-wider"
+          style={{ color: "var(--text-muted)" }}
+        >
+          {label}
+        </span>
+        {icon}
+      </div>
+      <div
+        className="text-2xl font-extrabold tracking-tight tabular-nums"
+        style={{ color: "var(--text-primary)" }}
+      >
+        {loading ? "..." : value}
+      </div>
+      <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+        {sub}
+      </p>
+    </div>
   )
 }
 
 function ConversionsTable({
   rows,
+  locale,
+  t,
 }: {
   rows: ReferralDashboardPayload["conversions"]
+  locale: string
+  t: (key: string, values?: Record<string, string | number>) => string
 }) {
   return (
-    <Table>
-      <TableHeader>
-        <TableRow className="border-zinc-800 hover:bg-transparent">
-          <TableHead className="text-zinc-400">Fecha</TableHead>
-          <TableHead className="text-zinc-400">Código</TableHead>
-          <TableHead className="text-zinc-400">Tipo</TableHead>
-          <TableHead className="text-zinc-400">Fan</TableHead>
-          <TableHead className="text-zinc-400">Concepto</TableHead>
-          <TableHead className="text-right text-zinc-400">Importe</TableHead>
-          <TableHead className="text-right text-zinc-400">Comisión</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.length === 0 ? (
-          <TableRow className="border-zinc-800">
-            <TableCell
-              colSpan={7}
-              className="text-center py-10 text-zinc-500 text-sm"
+    <div className="overflow-x-auto">
+      <Table>
+        <TableHeader>
+          <TableRow
+            className="hover:bg-transparent"
+            style={{ borderColor: "var(--border-color)" }}
+          >
+            <TableHead
+              className="text-[11px] font-bold uppercase tracking-wider"
+              style={{ color: "var(--text-muted)" }}
             >
-              No hay movimientos registrados en este periodo.
-            </TableCell>
+              {t("colDate")}
+            </TableHead>
+            <TableHead
+              className="text-[11px] font-bold uppercase tracking-wider"
+              style={{ color: "var(--text-muted)" }}
+            >
+              {t("colCode")}
+            </TableHead>
+            <TableHead
+              className="text-[11px] font-bold uppercase tracking-wider"
+              style={{ color: "var(--text-muted)" }}
+            >
+              {t("colType")}
+            </TableHead>
+            <TableHead
+              className="text-[11px] font-bold uppercase tracking-wider"
+              style={{ color: "var(--text-muted)" }}
+            >
+              {t("colFan")}
+            </TableHead>
+            <TableHead
+              className="text-[11px] font-bold uppercase tracking-wider"
+              style={{ color: "var(--text-muted)" }}
+            >
+              {t("colDetail")}
+            </TableHead>
+            <TableHead
+              className="text-right text-[11px] font-bold uppercase tracking-wider"
+              style={{ color: "var(--text-muted)" }}
+            >
+              {t("colAmount")}
+            </TableHead>
+            <TableHead
+              className="text-right text-[11px] font-bold uppercase tracking-wider"
+              style={{ color: "var(--text-muted)" }}
+            >
+              {t("colCommission")}
+            </TableHead>
           </TableRow>
-        ) : (
-          rows.map((c) => {
-            const refunded = c.status === "REFUNDED"
-            return (
-              <TableRow
-                key={c.id}
-                className={`border-zinc-800/80 ${refunded ? "opacity-60" : ""}`}
+        </TableHeader>
+        <TableBody>
+          {rows.length === 0 ? (
+            <TableRow style={{ borderColor: "var(--border-color)" }}>
+              <TableCell
+                colSpan={7}
+                className="text-center py-12 text-sm"
+                style={{ color: "var(--text-muted)" }}
               >
-                <TableCell className="text-xs text-zinc-400 tabular-nums whitespace-nowrap">
-                  {new Date(c.createdAt).toLocaleDateString("es-ES")}
-                </TableCell>
-                <TableCell className="font-mono text-xs font-semibold text-zinc-200">
-                  {c.code}
-                </TableCell>
-                <TableCell>
-                  {refunded ? (
-                    <Badge
-                      variant="outline"
-                      className="border-rose-500/30 bg-rose-500/10 text-rose-400 text-[11px]"
-                    >
-                      Reembolsado
-                    </Badge>
-                  ) : c.type === "SHOP_PURCHASE" ? (
-                    <Badge
-                      variant="outline"
-                      className="border-amber-500/30 bg-amber-500/10 text-amber-400 text-[11px]"
-                    >
-                      Tienda
-                    </Badge>
-                  ) : c.isRenewal ? (
-                    <Badge
-                      variant="outline"
-                      className="border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-[11px]"
-                    >
-                      Renovación
-                    </Badge>
-                  ) : (
-                    <Badge
-                      variant="outline"
-                      className="border-sky-500/30 bg-sky-500/10 text-sky-400 text-[11px]"
-                    >
-                      Nueva sub
-                    </Badge>
-                  )}
-                </TableCell>
-                <TableCell className="text-xs font-mono text-zinc-300">
-                  {c.customerLabel}
-                </TableCell>
-                <TableCell className="text-xs text-zinc-400">
-                  {c.detailLabel}
-                </TableCell>
-                <TableCell className="text-right text-sm tabular-nums text-zinc-300">
-                  {refunded ? `-${formatEuro(c.amount)}` : formatEuro(c.amount)}
-                </TableCell>
-                <TableCell
-                  className={`text-right text-sm font-semibold tabular-nums ${
-                    refunded ? "text-rose-400 line-through" : "text-emerald-400"
-                  }`}
+                {t("emptyConversions")}
+              </TableCell>
+            </TableRow>
+          ) : (
+            rows.map((c) => {
+              const refunded = c.status === "REFUNDED"
+              const typeMeta = refunded
+                ? { label: t("typeRefunded"), color: "#dc2626" }
+                : c.type === "SHOP_PURCHASE"
+                  ? { label: t("typeShop"), color: "#16a34a" }
+                  : c.isRenewal
+                    ? { label: t("typeRenewal"), color: "#0284c7" }
+                    : { label: t("typeNewSub"), color: "var(--accent-color, #FA4860)" }
+
+              return (
+                <TableRow
+                  key={c.id}
+                  className={refunded ? "opacity-60" : ""}
+                  style={{ borderColor: "var(--border-color)" }}
                 >
-                  {formatEuro(c.commissionAmount)}
-                </TableCell>
-              </TableRow>
-            )
-          })
-        )}
-      </TableBody>
-    </Table>
+                  <TableCell
+                    className="text-xs tabular-nums whitespace-nowrap"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    {new Date(c.createdAt).toLocaleDateString(locale)}
+                  </TableCell>
+                  <TableCell
+                    className="font-mono text-xs font-bold"
+                    style={{ color: "var(--text-primary)" }}
+                  >
+                    {c.code}
+                  </TableCell>
+                  <TableCell>
+                    <span
+                      className="text-[11px] font-bold uppercase tracking-wider whitespace-nowrap"
+                      style={{ color: typeMeta.color }}
+                    >
+                      {typeMeta.label}
+                    </span>
+                  </TableCell>
+                  <TableCell
+                    className="text-xs font-mono"
+                    style={{ color: "var(--text-primary)" }}
+                  >
+                    {c.customerLabel}
+                  </TableCell>
+                  <TableCell
+                    className="text-xs"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    {c.detailLabel}
+                  </TableCell>
+                  <TableCell
+                    className="text-right text-sm tabular-nums"
+                    style={{ color: "var(--text-primary)" }}
+                  >
+                    {refunded ? `-${formatEuro(c.amount)}` : formatEuro(c.amount)}
+                  </TableCell>
+                  <TableCell
+                    className={`text-right text-sm font-bold tabular-nums ${
+                      refunded ? "text-rose-600 line-through" : "text-emerald-600"
+                    }`}
+                  >
+                    {formatEuro(c.commissionAmount)}
+                  </TableCell>
+                </TableRow>
+              )
+            })
+          )}
+        </TableBody>
+      </Table>
+    </div>
   )
 }

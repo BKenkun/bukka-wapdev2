@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
+import { ensureDbSchemaSynced } from "@/lib/db-schema-sync"
 import { getCreatorSession, verifySameOriginRequest } from "@/lib/creator-auth"
 import { getReferralSettings } from "@/lib/referral-settings"
 import { createAdminNotification } from "@/lib/admin-notifications"
@@ -33,6 +34,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
 
+  await ensureDbSchemaSynced()
+
   let body: unknown
   try {
     body = await req.json()
@@ -49,10 +52,13 @@ export async function POST(req: NextRequest) {
   }
 
   const settings = await getReferralSettings()
+  const isPartner = session.accountType === "partner"
 
   const result = await prisma.$transaction(async (tx) => {
     const codes = await tx.referralCode.findMany({
-      where: { performerId: session.performerId },
+      where: isPartner
+        ? { affiliateAccountId: session.affiliateAccountId }
+        : { performerId: session.performerId },
       select: { id: true, commissionPercent: true },
     })
 
@@ -92,10 +98,18 @@ export async function POST(req: NextRequest) {
     }
 
     const activePayouts = await tx.referralPayout.findMany({
-      where: {
-        performerId: session.performerId,
-        status: { in: ["REQUESTED", "APPROVED", "PAID"] },
-      },
+      where: isPartner
+        ? {
+            OR: [
+              { affiliateAccountId: session.affiliateAccountId },
+              ...(codeIds.length > 0 ? [{ referralCodeId: { in: codeIds } }] : []),
+            ],
+            status: { in: ["REQUESTED", "APPROVED", "PAID"] },
+          }
+        : {
+            performerId: session.performerId,
+            status: { in: ["REQUESTED", "APPROVED", "PAID"] },
+          },
       select: { amount: true },
     })
 
@@ -138,17 +152,29 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    await tx.performer.update({
-      where: { id: session.performerId },
-      data: {
-        portalPayoutMethod: parsed.data.paymentMethod,
-        portalPayoutDetails: parsed.data.paymentDetails,
-      },
-    })
+    if (isPartner && session.affiliateAccountId) {
+      await tx.affiliateAccount.update({
+        where: { id: session.affiliateAccountId },
+        data: {
+          portalPayoutMethod: parsed.data.paymentMethod,
+          portalPayoutDetails: parsed.data.paymentDetails,
+        },
+      })
+    } else if (session.performerId) {
+      await tx.performer.update({
+        where: { id: session.performerId },
+        data: {
+          portalPayoutMethod: parsed.data.paymentMethod,
+          portalPayoutDetails: parsed.data.paymentDetails,
+        },
+      })
+    }
 
     const payout = await tx.referralPayout.create({
       data: {
-        performerId: session.performerId,
+        performerId: isPartner ? null : session.performerId,
+        affiliateAccountId: isPartner ? session.affiliateAccountId : null,
+        referralCodeId: isPartner ? codeIds[0] ?? null : null,
         ownerName: session.name,
         amount: requestedAmount,
         status: "REQUESTED",
@@ -177,7 +203,9 @@ export async function POST(req: NextRequest) {
     type: "SYSTEM",
     title: `Solicitud de pago · ${session.name}`,
     message: `Solicitó ${result.payout.amount.toFixed(2)} € por ${parsed.data.paymentMethod}. Confirmar en 2–3 días.`,
-    relatedUrl: `/admin/referidos/actrices/${session.performerId}`,
+    relatedUrl: session.performerId
+      ? `/admin/referidos/actrices/${session.performerId}`
+      : "/admin/referidos",
   })
 
   return NextResponse.json(result)

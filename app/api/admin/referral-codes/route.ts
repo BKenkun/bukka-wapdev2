@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
+import { ensureDbSchemaSynced } from "@/lib/db-schema-sync"
 import { hasPermission, type AdminRole } from "@/lib/admin-permissions"
 import { normalizeCode } from "@/lib/referral-codes"
 import { z } from "zod"
@@ -115,10 +116,21 @@ export async function POST(request: Request) {
   }
   const partnerName = performerId ? null : parsed.data.partnerName?.trim() || null
 
+  let affiliateAccountId: string | null = null
+  if (!performerId && partnerName) {
+    await ensureDbSchemaSynced()
+    const existingPartner = await prisma.affiliateAccount.findFirst({
+      where: { name: { equals: partnerName, mode: "insensitive" } },
+      select: { id: true },
+    })
+    affiliateAccountId = existingPartner?.id ?? null
+  }
+
   const created = await prisma.referralCode.create({
     data: {
       code,
       performerId,
+      affiliateAccountId,
       partnerName,
       discountPercent: parsed.data.discountPercent,
       commissionPercent: parsed.data.commissionPercent ?? 0,

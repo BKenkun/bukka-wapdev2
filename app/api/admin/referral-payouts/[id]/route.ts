@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
+import { ensureDbSchemaSynced } from "@/lib/db-schema-sync"
 import { hasPermission, type AdminRole } from "@/lib/admin-permissions"
 import { sendTemplateEmail, CreatorPayoutUpdateTemplate } from "@/lib/email"
 import { z } from "zod"
@@ -38,10 +39,15 @@ export async function PATCH(
     )
   }
 
+  await ensureDbSchemaSynced()
+
   const existing = await prisma.referralPayout.findUnique({
     where: { id },
     include: {
       performer: {
+        select: { id: true, name: true, portalEmail: true },
+      },
+      affiliateAccount: {
         select: { id: true, name: true, portalEmail: true },
       },
     },
@@ -83,7 +89,8 @@ export async function PATCH(
     },
   })
 
-  const portalEmail = existing.performer?.portalEmail
+  const portalEmail =
+    existing.performer?.portalEmail || existing.affiliateAccount?.portalEmail
   if (portalEmail) {
     const appUrl =
       process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin || "https://bukkakery.com"
@@ -91,7 +98,8 @@ export async function PATCH(
       to: portalEmail,
       template: "performer/payout-update",
       react: CreatorPayoutUpdateTemplate({
-        performerName: existing.performer?.name || existing.ownerName,
+        performerName:
+          existing.performer?.name || existing.affiliateAccount?.name || existing.ownerName,
         amount: Number(updated.amount),
         status: nextStatus,
         portalUrl: `${appUrl.replace(/\/$/, "")}/creadoras`,
