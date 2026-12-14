@@ -22,12 +22,46 @@ const DISABLED_BANNER: BannerSettings = {
   backgroundColor: "",
 }
 
+const BANNER_CACHE_TTL_MS = 60_000
+const bannerCache = new Map<string, { data: BannerSettings; fetchedAt: number }>()
+const bannerInflight = new Map<string, Promise<BannerSettings>>()
+
+async function fetchCachedBanner(planId: string): Promise<BannerSettings> {
+  const cached = bannerCache.get(planId)
+  if (cached && Date.now() - cached.fetchedAt < BANNER_CACHE_TTL_MS) {
+    return cached.data
+  }
+  const existing = bannerInflight.get(planId)
+  if (existing) return existing
+
+  const req = (async () => {
+    try {
+      const response = await fetch(
+        `/api/settings/discount-banner?planId=${encodeURIComponent(planId)}`,
+        { headers: { Accept: "application/json" } }
+      )
+      if (!response.ok) return DISABLED_BANNER
+      const data = await safeParseJson<BannerSettings>(response)
+      const resolved = data ?? DISABLED_BANNER
+      bannerCache.set(planId, { data: resolved, fetchedAt: Date.now() })
+      return resolved
+    } catch {
+      return DISABLED_BANNER
+    } finally {
+      bannerInflight.delete(planId)
+    }
+  })()
+
+  bannerInflight.set(planId, req)
+  return req
+}
+
 export function DiscountBanner() {
   const { data: session, status } = useSession()
-  const [settings, setSettings] = useState<BannerSettings | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
-
   const planId = session?.user?.SubscriptionPlan?.id || "guest"
+  const cachedInitial = bannerCache.get(planId)
+  const [settings, setSettings] = useState<BannerSettings | null>(() => cachedInitial?.data ?? null)
+  const [isLoading, setIsLoading] = useState<boolean>(() => !cachedInitial)
 
   useEffect(() => {
     // Wait until session status is resolved
@@ -35,32 +69,13 @@ export function DiscountBanner() {
 
     let cancelled = false
 
-    const fetchSettings = async () => {
-      try {
-        const response = await fetch(
-          `/api/settings/discount-banner?planId=${encodeURIComponent(planId)}`,
-          { headers: { Accept: "application/json" } }
-        )
-        if (!response.ok) {
-          if (!cancelled) setSettings(DISABLED_BANNER)
-          return
-        }
-        const data = await safeParseJson<BannerSettings>(response)
-        if (!cancelled) {
-          setSettings(data ?? DISABLED_BANNER)
-        }
-      } catch {
-        if (!cancelled) {
-          setSettings(DISABLED_BANNER)
-        }
-      } finally {
-        if (!cancelled) {
-          setIsLoading(false)
-        }
+    fetchCachedBanner(planId).then((resolved) => {
+      if (!cancelled) {
+        setSettings(resolved)
+        setIsLoading(false)
       }
-    }
+    })
 
-    fetchSettings()
     return () => {
       cancelled = true
     }

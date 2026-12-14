@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
+import { useSession } from "next-auth/react"
 import { Bell, Calendar, Check, Loader2 } from "lucide-react"
 import { useCountdown } from "@/components/coming-soon-card"
 import { useAuthModal } from "@/components/auth/auth-modal-provider"
@@ -39,6 +40,7 @@ export function VideoComingSoonCard({
   onExpire,
 }: VideoComingSoonCardProps) {
   const router = useRouter()
+  const { status: sessionStatus } = useSession()
   const { locale } = useLocale()
   const t = useTranslations("videos")
   const tCommon = useTranslations("common")
@@ -65,7 +67,10 @@ export function VideoComingSoonCard({
   }
 
   useEffect(() => {
-    if (!notifyIdentifier) return
+    if (!notifyIdentifier || sessionStatus !== "authenticated") {
+      setSubscribed(false)
+      return
+    }
     let active = true
     fetch(`/api/videos/${encodeURIComponent(notifyIdentifier)}/notify`, {
       credentials: "include",
@@ -78,7 +83,7 @@ export function VideoComingSoonCard({
     return () => {
       active = false
     }
-  }, [notifyIdentifier])
+  }, [notifyIdentifier, sessionStatus])
 
   const handleNotify = async (e: React.MouseEvent) => {
     e.preventDefault()

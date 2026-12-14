@@ -1,6 +1,7 @@
 "use client"
 
 import { Suspense, useEffect } from "react"
+import type { Session } from "next-auth"
 import { SessionProvider } from "next-auth/react"
 import { Toaster } from "@/components/ui/sonner"
 import { SubscriptionProvider } from "@/components/subscription-provider"
@@ -16,12 +17,14 @@ interface ProvidersProps {
   children: React.ReactNode
   initialLocale?: AppLocale
   initialMessages?: Messages
+  initialSession?: Session | null
 }
 
 export function Providers({
   children,
   initialLocale = DEFAULT_LOCALE,
   initialMessages = FALLBACK_MESSAGES,
+  initialSession = null,
 }: ProvidersProps) {
   useEffect(() => {
     const handleResizeObserverLoopError = (event: ErrorEvent) => {
@@ -41,7 +44,12 @@ export function Providers({
   }, [])
 
   return (
-    <SessionProvider>
+    <SessionProvider
+      session={initialSession}
+      refetchInterval={0}
+      refetchOnWindowFocus={false}
+      refetchWhenOffline={false}
+    >
       <LocaleProvider initialLocale={initialLocale} initialMessages={initialMessages}>
         <SubscriptionProvider>
           <AuthModalProvider>

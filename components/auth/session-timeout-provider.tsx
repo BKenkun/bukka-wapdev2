@@ -109,7 +109,7 @@ export function SessionTimeoutProvider({ children }: { children: React.ReactNode
     }
   }, [])
 
-  // Initial client-side hydration of cached timeout & expired notice, plus live server policy fetch
+  // Initial client-side hydration of cached timeout & expired notice; only fetch live policy when authenticated
   useEffect(() => {
     const cached = readCachedTimeoutMinutes()
     sessionTimeoutMinutesRef.current = cached
@@ -119,8 +119,12 @@ export function SessionTimeoutProvider({ children }: { children: React.ReactNode
       setSessionExpiredByInactivity(true)
     }
 
-    fetchPolicyFromServer(true)
-  }, [fetchPolicyFromServer])
+    if (isAuthenticated) {
+      fetchPolicyFromServer(true)
+    } else {
+      setIsPolicyLoaded(true)
+    }
+  }, [fetchPolicyFromServer, isAuthenticated])
 
   const dismissSessionExpiredNotice = useCallback(() => {
     markSessionExpiredNotice(null)

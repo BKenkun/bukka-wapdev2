@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
+import { useSession } from "next-auth/react"
 import { useAuthModal } from "@/components/auth/auth-modal-provider"
 import { safeParseJson } from "@/lib/safe-json"
 import { useTranslations } from "@/components/locale-provider"
@@ -93,6 +94,7 @@ export function ComingSoonCard({
   onExpire,
 }: ComingSoonCardProps) {
   const router = useRouter()
+  const { status: sessionStatus } = useSession()
   const { openAuthModal } = useAuthModal()
   const t = useTranslations("performers")
   const tVideos = useTranslations("videos")
@@ -118,7 +120,10 @@ export function ComingSoonCard({
   }
 
   useEffect(() => {
-    if (!performerId) return
+    if (!performerId || sessionStatus !== "authenticated") {
+      setSubscribed(false)
+      return
+    }
     let active = true
     fetch(`/api/performers/${encodeURIComponent(performerId)}/notify`, {
       credentials: "include",
@@ -131,7 +136,7 @@ export function ComingSoonCard({
     return () => {
       active = false
     }
-  }, [performerId])
+  }, [performerId, sessionStatus])
 
   const handleNotify = async (e: React.MouseEvent) => {
     e.preventDefault()

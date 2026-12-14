@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react"
 import Link from "next/link"
 import Image from "next/image"
+import { safeParseJson } from "@/lib/safe-json"
 
 interface CartItem {
   id: string
@@ -30,36 +31,64 @@ interface CartData {
   total: number
 }
 
+let cachedCartData: CartData | null | undefined = undefined
+let cachedCartFetchedAt = 0
+let inflightCartRequest: Promise<CartData | null> | null = null
+const CART_CACHE_TTL_MS = 5000
+
+async function fetchSharedCart(force = false): Promise<CartData | null> {
+  const now = Date.now()
+  if (!force && cachedCartData !== undefined && now - cachedCartFetchedAt < CART_CACHE_TTL_MS) {
+    return cachedCartData
+  }
+  if (!force && inflightCartRequest) {
+    return inflightCartRequest
+  }
+
+  inflightCartRequest = (async () => {
+    try {
+      const res = await fetch("/api/cart", {
+        cache: "no-store",
+        credentials: "include",
+        headers: { Accept: "application/json" },
+      })
+      if (!res.ok) return cachedCartData ?? null
+      const data = await safeParseJson<{ cart?: CartData | null }>(res)
+      const nextCart = data?.cart ?? null
+      cachedCartData = nextCart
+      cachedCartFetchedAt = Date.now()
+      return nextCart
+    } catch {
+      return cachedCartData ?? null
+    } finally {
+      inflightCartRequest = null
+    }
+  })()
+
+  return inflightCartRequest
+}
+
 export function CartButton() {
-  const [cart, setCart] = useState<CartData | null>(null)
+  const [cart, setCart] = useState<CartData | null>(() => cachedCartData ?? null)
   const [isOpen, setIsOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const timeoutRef = useRef<NodeJS.Timeout | null>(null)
 
   const isEmpty = !cart || cart.items.length === 0
 
-  const fetchCart = async () => {
-    try {
-      const res = await fetch("/api/cart", {
-        cache: "no-store",
-        credentials: "include",
-      })
-      if (res.ok) {
-        const data = await res.json()
-        setCart(data.cart)
-      }
-    } catch (error) {
-      console.error("Error fetching cart:", error)
-    }
+  const fetchCart = async (force = false) => {
+    const nextCart = await fetchSharedCart(force)
+    setCart(nextCart)
   }
 
   useEffect(() => {
-    fetchCart()
+    fetchCart(false)
   }, [])
 
   useEffect(() => {
     const handleCartUpdate = () => {
-      fetchCart()
+      cachedCartFetchedAt = 0
+      fetchCart(true)
     }
 
     window.addEventListener("cart-updated", handleCartUpdate)
@@ -73,6 +102,7 @@ export function CartButton() {
         method: "DELETE",
       })
       if (res.ok) {
+        cachedCartFetchedAt = 0
         setCart((prev) =>
           prev
             ? {

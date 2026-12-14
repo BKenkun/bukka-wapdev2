@@ -6,6 +6,7 @@ import { Providers } from "./providers"
 import { getSeoMetadata } from "@/lib/get-site-settings"
 import { ClarityScript } from "@/components/clarity-script"
 import { getRequestLocale, getRequestMessages } from "@/lib/i18n/server"
+import { auth } from "@/auth"
 
 const Analytics = () => null
 
@@ -54,13 +55,20 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode
 }>) {
-  const locale = await getRequestLocale()
+  const [locale, initialSession] = await Promise.all([
+    getRequestLocale(),
+    auth().catch(() => null),
+  ])
   const messages = await getRequestMessages(locale)
 
   return (
     <html lang={locale} suppressHydrationWarning>
       <body className={`${montserrat.variable} font-sans antialiased bg-black text-white`} suppressHydrationWarning>
-        <Providers initialLocale={locale} initialMessages={messages}>
+        <Providers
+          initialLocale={locale}
+          initialMessages={messages}
+          initialSession={initialSession}
+        >
           {children}
         </Providers>
         <Analytics />
