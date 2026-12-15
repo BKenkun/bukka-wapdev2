@@ -3,31 +3,68 @@
 import * as React from "react"
 import { ArrowRight, Check, Loader2, Mail, ShieldCheck } from "lucide-react"
 import { useTranslations } from "@/components/locale-provider"
+import { LocaleSwitcher } from "@/components/locale-switcher"
+
+function normalizeStockText(value: string): string {
+  return value
+    .replace(/[\u2013\u2014]/g, "-")
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase()
+    .replace(/[.!]+$/, "")
+}
 
 const STOCK_ENGLISH_TITLES = new Set([
   "this is an adult website",
+  "this website contains age-restricted content",
+  "this website contains adult content",
   "warning: this website is for adults only",
+  "warning: adult content",
+  "notice: adult content",
   "age verification required",
   "age verification",
+  "adults only",
+  "este sitio web contiene contenido para adultos",
+  "este sitio web contiene contenido restringido por edad",
+  "verificación de edad",
+  "verificación de edad requerida",
 ])
 
 const STOCK_ENGLISH_DESCRIPTIONS = new Set([
-  "this website contains age-restricted material, including nudity and explicit depictions of sexual activity. by entering, you affirm that you are at least 18 years of age or the age of majority in the jurisdiction from which you are accessing the website, and that you consent to viewing sexually explicit content.",
-  "this website contains age-restricted adult content. by entering, you confirm that you are at least 18 years old.",
+  "this website contains age-restricted material, including nudity and explicit depictions of sexual activity. by entering, you affirm that you are at least 18 years of age or the age of majority in the jurisdiction from which you are accessing the website, and that you consent to viewing sexually explicit content",
+  "this website contains age-restricted adult content. by entering, you confirm that you are at least 18 years old",
+  "this website contains age-restricted content",
 ])
 
 const STOCK_ENGLISH_ENTER = new Set([
   "yes, i'm older than 18",
+  "yes, i am older than 18",
+  "yes, i am 18 or older",
   "i am 18 or older - enter",
-  "i am 18 or older — enter",
+  "i am 18 years or older - enter",
+  "i'm 18 or older - enter",
+  "i'm 18 years or older - enter",
+  "i am 18+ - enter",
+  "i am over 18 - enter",
   "enter",
+  "enter site",
+  "sí, soy mayor de 18",
+  "soy mayor de 18 años - entrar",
+  "tengo 18 años o más - entrar",
+  "entrar",
 ])
 
 const STOCK_ENGLISH_EXIT = new Set([
   "i am under 18 - exit",
-  "i am under 18 — exit",
+  "i am under 18 years old - exit",
+  "i'm under 18 - exit",
+  "i am under 18 - leave",
   "exit",
   "leave",
+  "soy menor de 18 - salir",
+  "soy menor de 18 años - salir",
+  "salir",
 ])
 
 interface AgeVerificationModalProps {
@@ -127,30 +164,30 @@ export function AgeVerificationModal({
 
   const trimmedTitle = title?.trim() || ""
   const resolvedSimpleTitle =
-    !trimmedTitle || STOCK_ENGLISH_TITLES.has(trimmedTitle.toLowerCase())
+    !trimmedTitle || STOCK_ENGLISH_TITLES.has(normalizeStockText(trimmedTitle))
       ? t("simpleWarningTitle")
       : trimmedTitle
 
   const resolvedOkyTitle =
-    !trimmedTitle || STOCK_ENGLISH_TITLES.has(trimmedTitle.toLowerCase())
+    !trimmedTitle || STOCK_ENGLISH_TITLES.has(normalizeStockText(trimmedTitle))
       ? t("defaultTitle")
       : trimmedTitle
 
   const trimmedDesc = description?.trim() || ""
   const resolvedDescription =
-    !trimmedDesc || STOCK_ENGLISH_DESCRIPTIONS.has(trimmedDesc.toLowerCase())
+    !trimmedDesc || STOCK_ENGLISH_DESCRIPTIONS.has(normalizeStockText(trimmedDesc))
       ? t("defaultDescription")
       : trimmedDesc
 
   const trimmedEnter = enterButtonText?.trim() || ""
   const resolvedEnterLabel =
-    !trimmedEnter || STOCK_ENGLISH_ENTER.has(trimmedEnter.toLowerCase())
+    !trimmedEnter || STOCK_ENGLISH_ENTER.has(normalizeStockText(trimmedEnter))
       ? t("defaultEnterButton")
       : trimmedEnter
 
   const trimmedExit = exitButtonText?.trim() || ""
   const resolvedExitLabel =
-    !trimmedExit || STOCK_ENGLISH_EXIT.has(trimmedExit.toLowerCase())
+    !trimmedExit || STOCK_ENGLISH_EXIT.has(normalizeStockText(trimmedExit))
       ? t("defaultExitButton")
       : trimmedExit
 
@@ -193,6 +230,11 @@ export function AgeVerificationModal({
           />
 
           <div className="p-6 sm:p-9 md:p-10">
+            {/* Language Selector — allows visitors to pick their preferred language before entering */}
+            <div className="flex justify-end mb-3 sm:mb-2">
+              <LocaleSwitcher align="end" variant="modal" />
+            </div>
+
             {/* Brand Wordmark + Editorial Kicker */}
             <div className="flex flex-col items-center text-center">
               <p

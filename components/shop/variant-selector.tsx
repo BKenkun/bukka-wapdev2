@@ -3,6 +3,8 @@
 import * as React from "react"
 import { Label } from "@/components/ui/label"
 import { cn } from "@/lib/utils"
+import { useLocale, useTranslations } from "@/components/locale-provider"
+import { translateBuiltinContent } from "@/lib/i18n/builtin-content-translations"
 
 interface AttributeValue {
   id: string
@@ -45,6 +47,8 @@ export function VariantSelector({
   onVariantChange,
   className,
 }: VariantSelectorProps) {
+  const { locale } = useLocale()
+  const tShop = useTranslations("shop")
   const [selectedValues, setSelectedValues] = React.useState<Record<string, string>>({})
   const [currentVariant, setCurrentVariant] = React.useState<VariantInfo | null>(null)
   const [isLoading, setIsLoading] = React.useState(false)
@@ -111,7 +115,7 @@ export function VariantSelector({
     <div className={cn("space-y-4", className)}>
       {attributes.map((attr) => (
         <div key={attr.id} className="space-y-2">
-          <Label className="text-sm font-medium">{attr.name}</Label>
+          <Label className="text-sm font-medium">{translateBuiltinContent(attr.name, locale)}</Label>
 
           {attr.type === "SELECT" && (
             <div className="flex flex-wrap gap-2">
@@ -202,7 +206,7 @@ export function VariantSelector({
 
       {/* Variant Info Display */}
       {!isLoading && currentVariant && !currentVariant.isAvailable && (
-        <p className="text-sm font-medium pt-2" style={{ color: "var(--error-color)" }}>Sold Out</p>
+        <p className="text-sm font-medium pt-2" style={{ color: "var(--error-color)" }}>{tShop("soldOut")}</p>
       )}
     </div>
   )

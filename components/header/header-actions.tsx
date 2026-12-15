@@ -83,11 +83,16 @@ function AuthQueryParamsHandler() {
 }
 
 export function HeaderActions({ guestMenu }: HeaderActionsProps) {
+  const [mounted, setMounted] = useState(false)
   const [isSearchOpen, setIsSearchOpen] = useState(false)
   const [isSigningOut, setIsSigningOut] = useState(false)
   const { data: session, status } = useSession()
   const { openAuthModal } = useAuthModal()
   const t = useTranslations("nav")
+
+  useEffect(() => {
+    setMounted(true)
+  }, [])
 
   const handleSignOut = async () => {
     if (isSigningOut) return
@@ -111,7 +116,7 @@ export function HeaderActions({ guestMenu }: HeaderActionsProps) {
           <Search className="w-[17px] h-[17px] sm:w-5 sm:h-5" />
         </button>
 
-        {status === "loading" ? (
+        {!mounted || status === "loading" ? (
           <div className="w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-zinc-400/40 animate-pulse" />
         ) : session?.user ? (
           <DropdownMenu>

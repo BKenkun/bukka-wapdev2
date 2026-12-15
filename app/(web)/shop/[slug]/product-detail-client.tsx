@@ -12,6 +12,7 @@ import {
   TranslationStatusToggle,
 } from "@/components/i18n/entity-translation-provider"
 import type { ShopSettingsTrustBadge, ShopSettingsCareInstruction, SectionStyles } from "@/lib/get-shop-settings"
+import { useTranslations } from "@/components/locale-provider"
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string; style?: React.CSSProperties }>> = {
   Package, Shield, Lock, RotateCcw, Truck, ShieldCheck,
@@ -71,6 +72,8 @@ export function ProductDetailClient({
   trustBadges = [],
   trustBadgesStyles,
 }: ProductDetailClientProps) {
+  const tShop = useTranslations("shop")
+  const tCommon = useTranslations("common")
 
   // Image state
   const [currentImageIndex, setCurrentImageIndex] = React.useState(0)
@@ -169,7 +172,7 @@ export function ProductDetailClient({
   // Add to cart
   const handleAddToCart = async () => {
     if (isVariable && !selectedVariant) {
-      toast.error("Please select a variant")
+      toast.error(tShop("selectVariantError"))
       return
     }
 
@@ -187,15 +190,15 @@ export function ProductDetailClient({
       })
 
       if (res.ok) {
-        toast.success("Added to cart")
+        toast.success(tShop("addedToCart"))
         window.dispatchEvent(new CustomEvent("cart-updated"))
       } else {
         const error = await res.json()
-        toast.error(error.error || "Error adding to cart")
+        toast.error(error.error || tShop("addToCartError"))
       }
     } catch (error) {
       console.error("Error adding to cart:", error)
-      toast.error("Error adding to cart")
+      toast.error(tShop("addToCartError"))
     } finally {
       setLoading(false)
     }
@@ -209,7 +212,7 @@ export function ProductDetailClient({
       })
     } catch {
       await navigator.clipboard.writeText(window.location.href)
-      toast.success("Link copied")
+      toast.success(tShop("linkCopied"))
     }
   }
 
@@ -242,7 +245,7 @@ export function ProductDetailClient({
                 className="absolute top-4 left-4 z-10 text-xs font-bold px-3 py-1.5 text-white"
                 style={{ backgroundColor: "var(--brand-color, #E03E54)" }}
               >
-                -{discountPercent}% OFF
+                {tShop("discountOffBadge", { percent: discountPercent })}
               </span>
             )}
 
@@ -255,7 +258,7 @@ export function ProductDetailClient({
                 borderColor: "var(--border-color, #e5e7eb)",
                 color: "var(--text-primary, #000)",
               }}
-              aria-label="Share"
+              aria-label={tShop("share")}
             >
               <Share2 className="w-4 h-4" />
             </button>
@@ -267,7 +270,7 @@ export function ProductDetailClient({
                   onClick={(e) => { e.stopPropagation(); prevImage() }}
                   className="absolute left-3 top-1/2 -translate-y-1/2 p-2.5 transition-all hover:scale-110"
                   style={{ backgroundColor: "rgba(0,0,0,0.5)", color: "#fff" }}
-                  aria-label="Previous image"
+                  aria-label={tShop("prevImage")}
                 >
                   <ChevronLeft className="w-5 h-5" />
                 </button>
@@ -275,7 +278,7 @@ export function ProductDetailClient({
                   onClick={(e) => { e.stopPropagation(); nextImage() }}
                   className="absolute right-3 top-1/2 -translate-y-1/2 p-2.5 transition-all hover:scale-110"
                   style={{ backgroundColor: "rgba(0,0,0,0.5)", color: "#fff" }}
-                  aria-label="Next image"
+                  aria-label={tShop("nextImage")}
                 >
                   <ChevronRight className="w-5 h-5" />
                 </button>
@@ -374,7 +377,7 @@ export function ProductDetailClient({
                     color: "var(--brand-color, #E03E54)",
                   }}
                 >
-                  SAVE {discountPercent}%
+                  {tShop("savePercent", { percent: discountPercent })}
                 </span>
               </>
             )}
@@ -399,9 +402,9 @@ export function ProductDetailClient({
               )}
               {currentStock > 0
                 ? currentStock <= 5
-                  ? `In stock — Only ${currentStock} left!`
-                  : "In stock"
-                : "Sold Out"}
+                  ? tShop("inStockLow", { count: currentStock })
+                  : tShop("inStock")
+                : tShop("soldOut")}
             </div>
           )}
 
@@ -446,7 +449,7 @@ export function ProductDetailClient({
                 className="text-sm font-medium"
                 style={{ color: "var(--text-primary, #000)" }}
               >
-                Quantity
+                {tShop("quantity")}
               </span>
               <div
                 className="flex items-center overflow-hidden"
@@ -467,7 +470,7 @@ export function ProductDetailClient({
                     e.currentTarget.style.backgroundColor = "transparent"
                     e.currentTarget.style.color = "var(--text-primary, #000)"
                   }}
-                  aria-label="Decrease quantity"
+                  aria-label={tShop("decreaseQuantity")}
                 >
                   <Minus className="w-4 h-4" />
                 </button>
@@ -497,7 +500,7 @@ export function ProductDetailClient({
                     e.currentTarget.style.backgroundColor = "transparent"
                     e.currentTarget.style.color = "var(--text-primary, #000)"
                   }}
-                  aria-label="Increase quantity"
+                  aria-label={tShop("increaseQuantity")}
                 >
                   <Plus className="w-4 h-4" />
                 </button>
@@ -518,12 +521,12 @@ export function ProductDetailClient({
                 }}
               >
                 {loading
-                  ? "Adding..."
+                  ? tShop("adding")
                   : isOutOfStock
                     ? isVariable && !selectedVariant
-                      ? "Select Options"
-                      : "Sold Out"
-                    : `Add to Cart — ${(currentPrice * quantity).toFixed(2)}€`}
+                      ? tShop("selectVariants")
+                      : tShop("soldOut")
+                    : tShop("addToCartWithPrice", { price: `${(currentPrice * quantity).toFixed(2)}€` })}
               </button>
 
               {/* Buy Now */}
@@ -545,7 +548,7 @@ export function ProductDetailClient({
                     e.currentTarget.style.color = "var(--text-primary, #000)"
                   }}
                 >
-                  Buy Now
+                  {tShop("buyNow")}
                 </button>
               )}
             </div>
@@ -605,7 +608,7 @@ export function ProductDetailClient({
             onClick={() => setLightboxOpen(false)}
             className="absolute top-4 right-4 p-3 transition-colors z-10"
             style={{ color: "#FFFFFF", backgroundColor: "rgba(255,255,255,0.1)" }}
-            aria-label="Close"
+            aria-label={tCommon("close")}
           >
             <X className="w-6 h-6" />
           </button>
@@ -615,7 +618,7 @@ export function ProductDetailClient({
               onClick={(e) => { e.stopPropagation(); setLightboxIndex((prev) => (prev - 1 + displayImages.length) % displayImages.length) }}
               className="absolute left-4 top-1/2 -translate-y-1/2 p-3 transition-colors z-10"
               style={{ color: "#FFFFFF", backgroundColor: "rgba(255,255,255,0.1)" }}
-              aria-label="Previous"
+              aria-label={tCommon("previous")}
             >
               <ChevronLeft className="w-8 h-8" />
             </button>
@@ -639,7 +642,7 @@ export function ProductDetailClient({
               onClick={(e) => { e.stopPropagation(); setLightboxIndex((prev) => (prev + 1) % displayImages.length) }}
               className="absolute right-4 top-1/2 -translate-y-1/2 p-3 transition-colors z-10"
               style={{ color: "#FFFFFF", backgroundColor: "rgba(255,255,255,0.1)" }}
-              aria-label="Next"
+              aria-label={tCommon("next")}
             >
               <ChevronRight className="w-8 h-8" />
             </button>

@@ -15,12 +15,13 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb"
 import type { Metadata } from "next"
-import { getRequestLocale } from "@/lib/i18n/server"
+import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
 import {
   getCachedTranslations,
   getCachedTranslationsBatch,
   pickBatchTranslation,
 } from "@/lib/i18n/content-translation"
+import { translateBuiltinContent } from "@/lib/i18n/builtin-content-translations"
 import {
   EntityTranslationProvider,
   TranslatedHtml,
@@ -41,7 +42,10 @@ export async function generateMetadata({ params }: ProductDetailPageProps): Prom
     select: { id: true, name: true, description: true, images: true },
   })
 
-  if (!product) return { title: "Product not found" }
+  if (!product) {
+    const tShop = await getTranslations("shop", locale)
+    return { title: tShop("productNotFound") }
+  }
 
   const cached = await getCachedTranslations("PRODUCT", product.id, locale, {
     name: product.name,
@@ -64,6 +68,7 @@ export async function generateMetadata({ params }: ProductDetailPageProps): Prom
 
 export default async function ProductDetailPage({ params }: ProductDetailPageProps) {
   const [{ slug }, locale] = await Promise.all([params, getRequestLocale()])
+  const tShop = await getTranslations("shop", locale)
 
   const [product, shopSettings] = await Promise.all([
     prisma.product.findUnique({
@@ -239,8 +244,30 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
   ])
 
   const localizedFirstCategoryName = firstCategory
-    ? pickBatchTranslation(shopCategoryNameCache, firstCategory.id, "name", firstCategory.name)
+    ? pickBatchTranslation(
+        shopCategoryNameCache,
+        firstCategory.id,
+        "name",
+        translateBuiltinContent(firstCategory.name, locale)
+      )
     : null
+
+  const localizedTrustBadges = shopSettings.productDetail.trustBadges.map((badge) => ({
+    ...badge,
+    label: translateBuiltinContent(badge.label, locale),
+  }))
+
+  const localizedCareInstructions = shopSettings.productDetail.careInstructions.map((item) => ({
+    ...item,
+    title: translateBuiltinContent(item.title, locale),
+    description: translateBuiltinContent(item.description, locale),
+  }))
+
+  const localizedFaqItems = shopSettings.productDetail.faq.items.map((item) => ({
+    ...item,
+    question: translateBuiltinContent(item.question, locale),
+    answer: translateBuiltinContent(item.answer, locale),
+  }))
 
   return (
     <main className="flex-1 flex flex-col">
@@ -260,7 +287,7 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
             <BreadcrumbList>
               <BreadcrumbItem>
                 <BreadcrumbLink asChild>
-                  <Link href="/shop" style={{ color: "var(--text-muted)" }}>Shop</Link>
+                  <Link href="/shop" style={{ color: "var(--text-muted)" }}>{tShop("breadcrumbShop")}</Link>
                 </BreadcrumbLink>
               </BreadcrumbItem>
               {firstCategory && (
@@ -305,9 +332,9 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
               productType: product.productType as "SIMPLE" | "VARIABLE",
             }}
             attributes={productAttributes}
-            trustBadges={shopSettings.productDetail.trustBadges}
+            trustBadges={localizedTrustBadges}
             trustBadgesStyles={shopSettings.productDetail.trustBadgesStyles}
-            careInstructions={shopSettings.productDetail.careInstructions}
+            careInstructions={localizedCareInstructions}
           />
         </div>
 
@@ -316,15 +343,21 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
           // Per-product metadata takes priority over global settings
           const productMeta = product.metadata as { customSectionTitle?: string; blocks?: Array<{ title: string; description: string }> } | null
           const hasProductBlocks = productMeta?.blocks && productMeta.blocks.length > 0
-          const hasGlobalCare = shopSettings.productDetail.careInstructions.length > 0
+          const hasGlobalCare = localizedCareInstructions.length > 0
 
           const customTitle = hasProductBlocks
-            ? (productMeta?.customSectionTitle || "Product Details")
-            : "Care Instructions"
+            ? (productMeta?.customSectionTitle
+                ? translateBuiltinContent(productMeta.customSectionTitle, locale)
+                : tShop("productDetails"))
+            : tShop("careInstructions")
           const contentBlocks = hasProductBlocks
-            ? productMeta!.blocks!
+            ? productMeta!.blocks!.map((block) => ({
+                ...block,
+                title: translateBuiltinContent(block.title, locale),
+                description: translateBuiltinContent(block.description, locale),
+              }))
             : hasGlobalCare
-              ? shopSettings.productDetail.careInstructions
+              ? localizedCareInstructions
               : []
 
           const careStyles = shopSettings.productDetail.careInstructionsStyles
@@ -346,7 +379,7 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
                           className="text-2xl font-bold"
                           style={{ color: careStyles?.titleColor || "var(--text-primary, #000)" }}
                         >
-                          Product Description
+                          {tShop("productDescription")}
                         </h2>
                         <TranslationStatusToggle />
                       </div>
@@ -411,7 +444,7 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
               className="text-2xl font-bold mb-8"
               style={{ color: "var(--text-primary, #000)", fontFamily: "var(--global-font)" }}
             >
-              Aparece en estos videos
+              {tShop("featuredInVideos")}
             </h2>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
               {product.VideoProduct.map(({ video }) => {
@@ -475,7 +508,7 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
               className="text-2xl md:text-3xl font-bold mb-8"
               style={{ color: shopSettings.productDetail.relatedProductsStyles?.titleColor || "var(--text-primary, #000)", fontFamily: "var(--global-font)" }}
             >
-              You May Also Like
+              {tShop("youMayAlsoLike")}
             </h2>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
               {relatedProducts.map((relProduct) => {
@@ -510,8 +543,8 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
       {/* Product FAQ */}
       <ShopFaq
         enabled={shopSettings.productDetail.faq.enabled}
-        title="Frequently Asked Questions"
-        items={shopSettings.productDetail.faq.items}
+        title={tShop("faqTitle")}
+        items={localizedFaqItems}
         bgColor={shopSettings.productDetail.faq.styles?.bgColor || undefined}
         titleColor={shopSettings.productDetail.faq.styles?.titleColor || undefined}
       />
