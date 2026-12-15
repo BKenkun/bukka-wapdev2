@@ -136,6 +136,10 @@ const NAVIGATION_ENTITY_SET = new Set<TranslatableEntityType>([
   "FOOTER_SETTINGS",
   "HOME_SECTION",
   "SHOP_SECTION",
+  "VIDEO_CATEGORY",
+  "SHOP_CATEGORY",
+  "BLOG_CATEGORY",
+  "FORUM_CATEGORY",
 ])
 
 export function isTranslatableEntityType(value: unknown): value is TranslatableEntityType {

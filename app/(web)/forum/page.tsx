@@ -15,6 +15,7 @@ import { ForumAccessDenied } from "./forum-access-denied"
 import { stripForumHtmlToText } from "@/lib/forum-rich-text"
 import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
 import { formatLocaleNumber } from "@/lib/i18n/format"
+import { getCachedTranslationsBatch, pickBatchTranslation } from "@/lib/i18n/content-translation"
 import type { Translator } from "@/lib/i18n/translate"
 
 interface ForoPageProps {
@@ -119,6 +120,22 @@ export default async function ForoPage({ searchParams }: ForoPageProps) {
   const [totalTopics, activeUsers, newToday] = stats
   const totalPages = Math.ceil(totalCount / pageSize)
 
+  const forumCategoryIds = Array.from(
+    new Set([
+      ...categories.map((c) => c.id),
+      ...posts.map((p) => p.ForumCategory.id),
+      ...(selectedCategory ? [selectedCategory.id] : []),
+    ])
+  )
+  const forumCategoryCache = await getCachedTranslationsBatch(
+    "FORUM_CATEGORY",
+    forumCategoryIds,
+    locale,
+    ["name"]
+  )
+  const localizeForumCategory = (id: string, name: string) =>
+    pickBatchTranslation(forumCategoryCache, id, "name", name)
+
   return (
     <div
       className="flex-1 flex flex-col font-sans"
@@ -168,7 +185,7 @@ export default async function ForoPage({ searchParams }: ForoPageProps) {
                       : "1px solid var(--border-color)",
                   }}
                 >
-                  {category.name} ({category._count.ForumPost})
+                  {localizeForumCategory(category.id, category.name)} ({category._count.ForumPost})
                 </Link>
               )
             })}
@@ -239,7 +256,7 @@ export default async function ForoPage({ searchParams }: ForoPageProps) {
                       }}
                     >
                       <span className="font-montserrat text-[14px] font-medium truncate pr-2">
-                        {category.name}
+                        {localizeForumCategory(category.id, category.name)}
                       </span>
                       <span
                         className="font-montserrat text-[12px] font-semibold tabular-nums flex-shrink-0"
@@ -336,7 +353,9 @@ export default async function ForoPage({ searchParams }: ForoPageProps) {
                   className="font-montserrat text-[20px] md:text-[22px] font-bold leading-tight"
                   style={{ color: "var(--text-primary)" }}
                 >
-                  {selectedCategory ? selectedCategory.name : t("allDiscussions")}
+                  {selectedCategory
+                    ? localizeForumCategory(selectedCategory.id, selectedCategory.name)
+                    : t("allDiscussions")}
                 </h1>
                 <span
                   className="font-montserrat text-[13px] tabular-nums"
@@ -379,7 +398,10 @@ export default async function ForoPage({ searchParams }: ForoPageProps) {
                   <ForumTopicCard
                     key={post.id}
                     id={post.id}
-                    categoryName={post.ForumCategory.name}
+                    categoryName={localizeForumCategory(
+                      post.ForumCategory.id,
+                      post.ForumCategory.name
+                    )}
                     title={post.title}
                     description={
                       plainPreview.length > 200

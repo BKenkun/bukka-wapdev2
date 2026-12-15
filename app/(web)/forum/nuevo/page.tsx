@@ -13,6 +13,7 @@ import { NewTopicForm } from "./new-topic-form"
 import { ForumAccessDenied } from "../forum-access-denied"
 import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
 import { formatLocaleNumber } from "@/lib/i18n/format"
+import { getCachedTranslationsBatch, pickBatchTranslation } from "@/lib/i18n/content-translation"
 
 export default async function NuevoTemaPage() {
   await ensureDbSchemaSynced()
@@ -77,6 +78,27 @@ export default async function NuevoTemaPage() {
 
   const [totalTopics, activeUsers, newToday] = stats
 
+  const forumCategoryIds = Array.from(
+    new Set([...categories.map((c) => c.id), ...allCategories.map((c) => c.id)])
+  )
+  const forumCategoryCache = await getCachedTranslationsBatch(
+    "FORUM_CATEGORY",
+    forumCategoryIds,
+    locale,
+    ["name", "description"]
+  )
+  const localizedCategories = categories.map((c) => ({
+    ...c,
+    name: pickBatchTranslation(forumCategoryCache, c.id, "name", c.name),
+    description: c.description
+      ? pickBatchTranslation(forumCategoryCache, c.id, "description", c.description)
+      : c.description,
+  }))
+  const localizedAllCategories = allCategories.map((c) => ({
+    ...c,
+    name: pickBatchTranslation(forumCategoryCache, c.id, "name", c.name),
+  }))
+
   return (
     <div
       className="flex-1 flex flex-col font-sans"
@@ -131,7 +153,7 @@ export default async function NuevoTemaPage() {
                     {totalTopics}
                   </span>
                 </Link>
-                {allCategories.map((category) => (
+                {localizedAllCategories.map((category) => (
                   <Link
                     key={category.id}
                     href={`/forum?categoria=${category.slug}`}
@@ -246,7 +268,7 @@ export default async function NuevoTemaPage() {
                 }}
               >
                 <NewTopicForm
-                  categories={categories}
+                  categories={localizedCategories}
                   author={user ? serializeCommunityAuthor(user) : null}
                   userName={user?.name ?? t("memberFallback")}
                 />

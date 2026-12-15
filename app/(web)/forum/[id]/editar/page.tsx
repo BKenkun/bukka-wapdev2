@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma"
 import { auth } from "@/auth"
 import { SectionHeader } from "@/components/section-header"
 import { EditPostForm } from "./edit-post-form"
+import { getRequestLocale } from "@/lib/i18n/server"
+import { getCachedTranslationsBatch, pickBatchTranslation } from "@/lib/i18n/content-translation"
 
 interface Props {
   params: Promise<{ id: string }>
@@ -12,7 +14,7 @@ interface Props {
 
 export default async function EditarTemaPage({ params }: Props) {
   const { id } = await params
-  const session = await auth()
+  const [session, locale] = await Promise.all([auth(), getRequestLocale()])
 
   if (!session?.user?.id) {
     redirect(`/login?callbackUrl=/forum/${id}/editar`)
@@ -133,7 +135,7 @@ export default async function EditarTemaPage({ params }: Props) {
   }
 
   const userLevel = user?.SubscriptionPlan?.level ?? 0
-  const categories = await prisma.forumCategory.findMany({
+  const rawCategories = await prisma.forumCategory.findMany({
     where: {
       OR: [
         { minTierPlanId: null },
@@ -151,6 +153,17 @@ export default async function EditarTemaPage({ params }: Props) {
       name: true,
     },
   })
+
+  const forumCategoryCache = await getCachedTranslationsBatch(
+    "FORUM_CATEGORY",
+    rawCategories.map((c) => c.id),
+    locale,
+    ["name"]
+  )
+  const categories = rawCategories.map((c) => ({
+    ...c,
+    name: pickBatchTranslation(forumCategoryCache, c.id, "name", c.name),
+  }))
 
   return (
     <div

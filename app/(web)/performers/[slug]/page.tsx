@@ -390,6 +390,8 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
       category: video.categories[0]?.category.name
         ? translateBuiltinContent(video.categories[0].category.name, locale)
         : undefined,
+      primaryCategoryId: video.categories[0]?.category.id ?? null,
+      primaryCategoryName: video.categories[0]?.category.name ?? null,
       performersList,
       subtitle: performersList[0]?.name || (isOwnVideo ? performer.name : undefined),
       isVerified: videoIsVerified,
@@ -406,12 +408,24 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
     ])
   )
 
+  const videoCategoryIdsForCache = Array.from(
+    new Set(
+      [
+        ...(latestRelease ? [latestRelease] : []),
+        ...combinedRelatedVideos,
+      ]
+        .map((v) => v.categories[0]?.category.id)
+        .filter((id): id is string => Boolean(id))
+    )
+  )
+
   const [
     latestReleaseWithPreviewRaw,
     videosWithPreviewsRaw,
     cachedPerformer,
     videoTitleCache,
     productNameCache,
+    videoCategoryCache,
   ] = await Promise.all([
     latestRelease ? enrichVideo(latestRelease, true) : Promise.resolve(null),
     Promise.all(combinedRelatedVideos.map((v) => enrichVideo(v, ownVideoIdSet.has(v.id)))),
@@ -425,7 +439,14 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
       locale,
       ["name"]
     ),
+    getCachedTranslationsBatch("VIDEO_CATEGORY", videoCategoryIdsForCache, locale, ["name"]),
   ])
+
+  const resolveVideoCategoryName = (catId: string | null, rawName: string | null): string | undefined => {
+    if (!rawName) return undefined
+    const fallback = translateBuiltinContent(rawName, locale)
+    return catId ? pickBatchTranslation(videoCategoryCache, catId, "name", fallback) : fallback
+  }
 
   const latestReleaseWithPreview = latestReleaseWithPreviewRaw
     ? {
@@ -436,12 +457,17 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
           "title",
           latestReleaseWithPreviewRaw.title
         ),
+        category: resolveVideoCategoryName(
+          latestReleaseWithPreviewRaw.primaryCategoryId,
+          latestReleaseWithPreviewRaw.primaryCategoryName
+        ),
       }
     : null
 
   const videosWithPreviews = videosWithPreviewsRaw.map((v) => ({
     ...v,
     title: pickBatchTranslation(videoTitleCache, v.id, "title", v.title),
+    category: resolveVideoCategoryName(v.primaryCategoryId, v.primaryCategoryName),
   }))
 
   // Format follower count

@@ -8,6 +8,8 @@ import { useAuthModal } from "@/components/auth/auth-modal-provider"
 import { VideoComingSoonCard } from "@/components/video-coming-soon-card"
 import { shouldApplyTrailerLimit } from "@/lib/video-access"
 import { getOptimizedImageUrl } from "@/lib/cloudflare-image-loader"
+import { useLocale, useTranslations } from "@/components/locale-provider"
+import { formatLocaleDate } from "@/lib/i18n/format"
 
 // Play icon SVG component
 function PlayIcon({ className }: { className?: string }) {
@@ -23,17 +25,13 @@ function PlayIcon({ className }: { className?: string }) {
   )
 }
 
-// Format date to Spanish format "13 de noviembre de 2025"
-function formatPublishDate(date: Date | string): string {
-  const d = new Date(date)
-  const months = [
-    "enero", "febrero", "marzo", "abril", "mayo", "junio",
-    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"
-  ]
-  const day = d.getUTCDate()
-  const month = months[d.getUTCMonth()]
-  const year = d.getUTCFullYear()
-  return `${day} de ${month} de ${year}`
+function formatPublishDate(date: Date | string, locale: string): string {
+  return formatLocaleDate(date, locale, {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    timeZone: "UTC",
+  })
 }
 
 interface Performer {
@@ -95,6 +93,8 @@ export function VideoCard({
   featured = false,
 }: VideoCardProps) {
   const router = useRouter()
+  const { locale } = useLocale()
+  const tCommon = useTranslations("common")
   const [isHovering, setIsHovering] = useState(false)
   const [isPreviewLoaded, setIsPreviewLoaded] = useState(false)
   const [hasActivatedPreview, setHasActivatedPreview] = useState(false)
@@ -463,7 +463,7 @@ export function VideoCard({
               className="absolute top-3 right-3 z-20 px-2.5 py-1 text-[10px] font-bold tracking-widest uppercase"
               style={{ backgroundColor: "var(--brand-color, #FA4860)", color: "#FFFFFF" }}
             >
-              NEW
+              {tCommon("new")}
             </span>
           )}
           {/* Trailer limit overlay */}
@@ -522,7 +522,7 @@ export function VideoCard({
             {publishedAt && (
               <div className="flex items-center gap-1.5">
                 <Calendar className="w-4 h-4" />
-                <span>{formatPublishDate(publishedAt)}</span>
+                <span>{formatPublishDate(publishedAt, locale)}</span>
               </div>
             )}
           </div>
@@ -545,7 +545,7 @@ export function VideoCard({
             className="absolute top-3 right-3 z-20 px-2.5 py-1 text-[10px] font-bold tracking-widest uppercase"
             style={{ backgroundColor: "var(--brand-color, #FA4860)", color: "#FFFFFF" }}
           >
-            NEW
+            {tCommon("new")}
           </span>
         )}
         {/* Trailer limit overlay */}
@@ -611,7 +611,7 @@ export function VideoCard({
             {publishedAt && (
               <div className="flex items-center gap-1.5">
                 <Calendar className="w-4 h-4" />
-                <span>{formatPublishDate(publishedAt)}</span>
+                <span>{formatPublishDate(publishedAt, locale)}</span>
               </div>
             )}
           </div>

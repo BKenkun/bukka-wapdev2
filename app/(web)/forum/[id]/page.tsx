@@ -18,6 +18,7 @@ import { TranslatableForumPost } from "@/components/forum/translatable-forum-pos
 import { stripForumHtmlToText } from "@/lib/forum-rich-text"
 import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
 import { formatLocaleNumber } from "@/lib/i18n/format"
+import { getCachedTranslationsBatch, pickBatchTranslation } from "@/lib/i18n/content-translation"
 import type { Translator } from "@/lib/i18n/translate"
 
 interface ForoTopicPageProps {
@@ -150,6 +151,18 @@ export default async function ForoTopicPage({ params }: ForoTopicPageProps) {
   const likedReplyIds = new Set(replyLikes?.map((l) => l.replyId) || [])
   const [totalTopics, activeUsers, newToday] = stats
 
+  const forumCategoryIds = Array.from(
+    new Set([post.ForumCategory.id, ...categories.map((c) => c.id)])
+  )
+  const forumCategoryCache = await getCachedTranslationsBatch(
+    "FORUM_CATEGORY",
+    forumCategoryIds,
+    locale,
+    ["name"]
+  )
+  const localizeForumCategory = (id: string, name: string) =>
+    pickBatchTranslation(forumCategoryCache, id, "name", name)
+
   const now = new Date()
   const postAuthorData = serializeCommunityAuthor(post.user, now)
 
@@ -235,7 +248,7 @@ export default async function ForoTopicPage({ params }: ForoTopicPageProps) {
                       }}
                     >
                       <span className="font-montserrat text-[14px] font-medium truncate pr-2">
-                        {category.name}
+                        {localizeForumCategory(category.id, category.name)}
                       </span>
                       <span
                         className="font-montserrat text-[12px] font-semibold tabular-nums flex-shrink-0"
@@ -345,7 +358,7 @@ export default async function ForoTopicPage({ params }: ForoTopicPageProps) {
                     className="font-semibold hover:opacity-75 transition-opacity"
                     style={{ color: "var(--text-muted)" }}
                   >
-                    {post.ForumCategory.name}
+                    {localizeForumCategory(post.ForumCategory.id, post.ForumCategory.name)}
                   </Link>
                   {post.isLocked && (
                     <>
