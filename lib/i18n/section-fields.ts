@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto"
+import { DEFAULT_LOCALE, type AppLocale } from "./config"
 import type { TranslatableFieldSpec } from "./content-types"
+import { translateBuiltinContent } from "./builtin-content-translations"
 
 function computeHash(sourceText: string): string {
   return createHash("sha256").update(sourceText.trim(), "utf8").digest("hex").slice(0, 32)
@@ -53,6 +55,7 @@ for (let i = 0; i < MAX_TRANSLATABLE_ITEMS; i++) {
   SHOP_ITEM_FIELD_SPECS[`item.${i}.question`] = { format: "plain", maxLength: 400 }
   SHOP_ITEM_FIELD_SPECS[`item.${i}.answer`] = { format: "plain", maxLength: 4000 }
   SHOP_ITEM_FIELD_SPECS[`item.${i}.quote`] = { format: "plain", maxLength: 1000 }
+  SHOP_ITEM_FIELD_SPECS[`item.${i}.badge`] = { format: "plain", maxLength: 120 }
 }
 
 export const SHOP_SECTION_FIELD_SPECS: Record<string, TranslatableFieldSpec> = {
@@ -69,15 +72,22 @@ function asRecord(value: unknown): Record<string, unknown> {
 }
 
 function pickEntry(
-  entries: Record<string, BatchTranslatedEntry> | undefined,
+  entries: Record<string, BatchTranslatedEntry | string> | undefined,
   field: string,
-  original: string
+  original: string,
+  locale?: AppLocale
 ): string {
-  if (!entries || !original.trim()) return original
-  const entry = entries[field]
-  if (!entry) return original
-  if (entry.isManualOverride || entry.sourceHash === computeHash(original)) {
+  if (!original.trim()) return original
+  const entry = entries?.[field]
+  if (typeof entry === "string") {
+    if (entry.trim() && entry !== original) {
+      return entry
+    }
+  } else if (entry && (entry.isManualOverride || entry.sourceHash === computeHash(original))) {
     return entry.text
+  }
+  if (locale && locale !== DEFAULT_LOCALE) {
+    return translateBuiltinContent(original, locale)
   }
   return original
 }
@@ -107,13 +117,16 @@ export function applyHomeSectionTranslations<
   T extends { title: string | null; config: unknown },
 >(
   section: T,
-  entries: Record<string, BatchTranslatedEntry> | undefined
+  entries: Record<string, BatchTranslatedEntry | string> | undefined,
+  locale?: AppLocale
 ): T {
-  if (!entries || Object.keys(entries).length === 0) return section
+  const hasEntries = Boolean(entries && Object.keys(entries).length > 0)
+  const hasBuiltinFallback = Boolean(locale && locale !== DEFAULT_LOCALE)
+  if (!hasEntries && !hasBuiltinFallback) return section
 
   const nextTitle =
     typeof section.title === "string" && section.title.trim()
-      ? pickEntry(entries, "title", section.title)
+      ? pickEntry(entries, "title", section.title, locale)
       : section.title
 
   const cfg = asRecord(section.config)
@@ -124,7 +137,7 @@ export function applyHomeSectionTranslations<
     const prop = fieldKey.slice("config.".length)
     const val = cfg[prop]
     if (typeof val === "string" && val.trim()) {
-      const translated = pickEntry(entries, fieldKey, val)
+      const translated = pickEntry(entries, fieldKey, val, locale)
       if (translated !== val) {
         nextCfg[prop] = translated
         configChanged = true
@@ -161,7 +174,7 @@ export function extractShopSectionSourceMap(row: {
   }
 
   if (Array.isArray(cfg.items)) {
-    const itemProps = ["label", "text", "question", "answer", "quote"] as const
+    const itemProps = ["label", "text", "question", "answer", "quote", "badge"] as const
     cfg.items.slice(0, MAX_TRANSLATABLE_ITEMS).forEach((rawItem, idx) => {
       const item = asRecord(rawItem)
       for (const prop of itemProps) {
@@ -180,13 +193,16 @@ export function applyShopSectionTranslations<
   T extends { type?: string; title: string | null; config: unknown },
 >(
   section: T,
-  entries: Record<string, BatchTranslatedEntry> | undefined
+  entries: Record<string, BatchTranslatedEntry | string> | undefined,
+  locale?: AppLocale
 ): T {
-  if (!entries || Object.keys(entries).length === 0) return section
+  const hasEntries = Boolean(entries && Object.keys(entries).length > 0)
+  const hasBuiltinFallback = Boolean(locale && locale !== DEFAULT_LOCALE)
+  if (!hasEntries && !hasBuiltinFallback) return section
 
   const nextTitle =
     typeof section.title === "string" && section.title.trim()
-      ? pickEntry(entries, "title", section.title)
+      ? pickEntry(entries, "title", section.title, locale)
       : section.title
 
   const cfg = asRecord(section.config)
@@ -197,7 +213,7 @@ export function applyShopSectionTranslations<
     const prop = fieldKey.slice("config.".length)
     const val = cfg[prop]
     if (typeof val === "string" && val.trim()) {
-      const translated = pickEntry(entries, fieldKey, val)
+      const translated = pickEntry(entries, fieldKey, val, locale)
       if (translated !== val) {
         nextCfg[prop] = translated
         configChanged = true
@@ -206,7 +222,7 @@ export function applyShopSectionTranslations<
   }
 
   if (Array.isArray(cfg.items)) {
-    const itemProps = ["label", "text", "question", "answer", "quote"] as const
+    const itemProps = ["label", "text", "question", "answer", "quote", "badge"] as const
     let itemsChanged = false
     const nextItems = cfg.items.map((rawItem, idx) => {
       if (idx >= MAX_TRANSLATABLE_ITEMS) return rawItem
@@ -216,7 +232,7 @@ export function applyShopSectionTranslations<
       for (const prop of itemProps) {
         const val = item[prop]
         if (typeof val === "string" && val.trim()) {
-          const translated = pickEntry(entries, `item.${idx}.${prop}`, val)
+          const translated = pickEntry(entries, `item.${idx}.${prop}`, val, locale)
           if (translated !== val) {
             cloned[prop] = translated
             itemChanged = true

@@ -6,6 +6,11 @@ import {
   ensureCartSessionId,
   getCartSessionId,
 } from "@/lib/cart-session"
+import { getRequestLocale } from "@/lib/i18n/server"
+import {
+  getCachedTranslationsBatch,
+  pickBatchTranslation,
+} from "@/lib/i18n/content-translation"
 
 export const dynamic = "force-dynamic"
 
@@ -129,6 +134,14 @@ export async function GET() {
       )
     }
 
+    const locale = await getRequestLocale()
+    const productCache = await getCachedTranslationsBatch(
+      "PRODUCT",
+      cart.items.map((item) => item.product.id),
+      locale,
+      ["name"]
+    )
+
     const items = cart.items.map((item) => {
       const hasVariant = item.variant !== null
       const variant = item.variant
@@ -164,7 +177,7 @@ export async function GET() {
         product: {
           id: item.product.id,
           slug: item.product.slug,
-          name: item.product.name,
+          name: pickBatchTranslation(productCache, item.product.id, "name", item.product.name, locale),
           price,
           compareAtPrice,
           imageUrl,

@@ -4,6 +4,7 @@ import * as React from "react"
 import { useSession } from "next-auth/react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
+import { useTranslations } from "@/components/locale-provider"
 
 interface FollowButtonProps {
   performerId: string
@@ -11,6 +12,7 @@ interface FollowButtonProps {
 }
 
 export function FollowButton({ performerId, initialIsFollowing = false }: FollowButtonProps) {
+  const t = useTranslations("performers")
   const { data: session } = useSession()
   const router = useRouter()
   const [isFollowing, setIsFollowing] = React.useState(initialIsFollowing)
@@ -57,9 +59,9 @@ export function FollowButton({ performerId, initialIsFollowing = false }: Follow
         })
         if (res.ok) {
           setIsFollowing(false)
-          toast.success("Unfollowed successfully")
+          toast.success(t("unfollowedToast"))
         } else {
-          toast.error("Error unfollowing")
+          toast.error(t("unfollowError"))
         }
       } else {
         // Follow
@@ -70,16 +72,16 @@ export function FollowButton({ performerId, initialIsFollowing = false }: Follow
         })
         if (res.ok) {
           setIsFollowing(true)
-          toast.success("Now following this performer")
+          toast.success(t("followedToast"))
         } else if (res.status === 409) {
           setIsFollowing(true)
         } else {
-          toast.error("Error following")
+          toast.error(t("followError"))
         }
       }
     } catch (error) {
       console.error("Error toggling follow:", error)
-      toast.error("Error processing request")
+      toast.error(t("followRequestError"))
     } finally {
       setLoading(false)
     }
@@ -123,7 +125,7 @@ export function FollowButton({ performerId, initialIsFollowing = false }: Follow
         />
       </svg>
       <span>
-        {loading ? "..." : isFollowing ? "Following" : "Follow"}
+        {loading ? "..." : isFollowing ? t("following") : t("follow")}
       </span>
     </button>
   )

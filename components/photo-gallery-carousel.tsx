@@ -10,6 +10,7 @@ import {
   InteractiveGalleryLightbox,
   type GalleryLightboxItem,
 } from "@/components/interactive-gallery-lightbox"
+import { useTranslations } from "@/components/locale-provider"
 
 interface PhotoGalleryCarouselProps {
   items: GalleryLightboxItem[]
@@ -17,6 +18,8 @@ interface PhotoGalleryCarouselProps {
 }
 
 export function PhotoGalleryCarousel({ items, performerName }: PhotoGalleryCarouselProps) {
+  const tVideos = useTranslations("videos")
+  const tPerformers = useTranslations("performers")
   const { isAuthenticated, isLoading: authLoading } = useSubscription()
   const { openAuthModal } = useAuthModal()
 
@@ -209,7 +212,7 @@ export function PhotoGalleryCarousel({ items, performerName }: PhotoGalleryCarou
     if (!clicked) return
 
     if (!isAuthenticated) {
-      toast.info("Create a free account or sign in to view the full gallery")
+      toast.info(tVideos("galleryAuthToast"))
       openAuthModal({
         view: "register",
         callbackUrl:
@@ -257,7 +260,7 @@ export function PhotoGalleryCarousel({ items, performerName }: PhotoGalleryCarou
                 color: sourceFilter === "all" ? "#FFFFFF" : "var(--text-muted, #999999)",
               }}
             >
-              All ({items.length})
+              {tVideos("allCount", { count: items.length })}
             </button>
             <button
               type="button"
@@ -269,7 +272,7 @@ export function PhotoGalleryCarousel({ items, performerName }: PhotoGalleryCarou
                 color: sourceFilter === "performer" ? "#FFFFFF" : "var(--text-muted, #999999)",
               }}
             >
-              Portfolio ({performerPhotosCount})
+              {tVideos("portfolioCount", { count: performerPhotosCount })}
             </button>
             <button
               type="button"
@@ -281,7 +284,7 @@ export function PhotoGalleryCarousel({ items, performerName }: PhotoGalleryCarou
                 color: sourceFilter === "video" ? "#FFFFFF" : "var(--text-muted, #999999)",
               }}
             >
-              From Videos ({videoPhotosCount})
+              {tPerformers("fromVideosCount", { count: videoPhotosCount })}
             </button>
           </div>
 
@@ -290,8 +293,8 @@ export function PhotoGalleryCarousel({ items, performerName }: PhotoGalleryCarou
             style={{ color: "var(--text-muted, #999999)" }}
           >
             {isAuthenticated
-              ? "Click any photo to view, comment & share"
-              : "Sign in to open full-resolution gallery"}
+              ? tVideos("galleryZoomHint")
+              : tVideos("gallerySignInHint")}
           </span>
         </div>
       )}
@@ -310,7 +313,7 @@ export function PhotoGalleryCarousel({ items, performerName }: PhotoGalleryCarou
             onMouseLeave={(e) => {
               e.currentTarget.style.backgroundColor = "var(--carousel-arrow-bg, #1A1A1A)"
             }}
-            aria-label="Previous photos"
+            aria-label={tPerformers("prevPhotosAria")}
           >
             <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6" />
           </button>
@@ -329,7 +332,7 @@ export function PhotoGalleryCarousel({ items, performerName }: PhotoGalleryCarou
             onMouseLeave={(e) => {
               e.currentTarget.style.backgroundColor = "var(--carousel-arrow-bg, #1A1A1A)"
             }}
-            aria-label="Next photos"
+            aria-label={tPerformers("nextPhotosAria")}
           >
             <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6" />
           </button>
@@ -391,7 +394,7 @@ export function PhotoGalleryCarousel({ items, performerName }: PhotoGalleryCarou
                       {!isAuthenticated && (
                         <span className="inline-flex items-center gap-1 px-2 py-1 bg-black/75 text-white text-[11px] font-medium">
                           <Lock className="w-3 h-3" />
-                          Members
+                          {tVideos("membersBadge")}
                         </span>
                       )}
                     </div>
@@ -440,7 +443,7 @@ export function PhotoGalleryCarousel({ items, performerName }: PhotoGalleryCarou
               className="text-xs font-medium tabular-nums flex-shrink-0"
               style={{ color: "var(--text-muted, #999999)" }}
             >
-              {photoCount} photos
+              {tPerformers("photosCount", { count: photoCount })}
             </span>
           </div>
         )}

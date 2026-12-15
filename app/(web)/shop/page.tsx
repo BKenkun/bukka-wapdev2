@@ -8,7 +8,6 @@ import { getCachedTranslationsBatch, pickBatchTranslation } from "@/lib/i18n/con
 import {
   SHOP_SECTION_FIELD_SPECS,
   applyShopSectionTranslations,
-  extractShopSectionSourceMap,
 } from "@/lib/i18n/section-fields"
 
 interface SearchParams {
@@ -97,14 +96,9 @@ export default async function TiendaPage({
   ])
 
   const localizedSections = sections
-    ? sections.map((section) => {
-        const sourceMap = extractShopSectionSourceMap(section)
-        const translatedFields: Record<string, string> = {}
-        for (const [field, sourceVal] of Object.entries(sourceMap)) {
-          translatedFields[field] = pickBatchTranslation(sectionCache, section.id, field, sourceVal)
-        }
-        return applyShopSectionTranslations(section, translatedFields)
-      })
+    ? sections.map((section) =>
+        applyShopSectionTranslations(section, sectionCache.get(section.id), locale)
+      )
     : null
 
   const products = productsRaw.map((p) => {

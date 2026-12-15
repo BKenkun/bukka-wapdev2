@@ -18,6 +18,7 @@ import {
   extractHomeSectionSourceMap,
   extractShopSectionSourceMap,
 } from "./section-fields"
+import { translateBuiltinContent } from "./builtin-content-translations"
 
 export interface TranslationViewerContext {
   isAdmin?: boolean
@@ -218,8 +219,16 @@ export async function getCachedTranslations(
         cachedFields.push(key)
         provider = provider || row.provider
       } else {
-        fields[key] = sourceText
-        missingFields.push(key)
+        const builtinFallback =
+          !isUgcEntityType(entityType) && targetLocale !== DEFAULT_LOCALE
+            ? translateBuiltinContent(sourceText, targetLocale)
+            : sourceText
+        fields[key] = builtinFallback
+        if (builtinFallback !== sourceText) {
+          cachedFields.push(key)
+        } else {
+          missingFields.push(key)
+        }
       }
     }
 
@@ -228,7 +237,10 @@ export async function getCachedTranslations(
     console.warn("[i18n-cache] Failed to read cached translations:", error)
     const fields: Record<string, string> = {}
     for (const [k, v] of nonEmptyEntries) {
-      fields[k] = v
+      fields[k] =
+        !isUgcEntityType(entityType) && targetLocale !== DEFAULT_LOCALE
+          ? translateBuiltinContent(v, targetLocale)
+          : v
     }
     return {
       fields,
@@ -236,6 +248,15 @@ export async function getCachedTranslations(
       missingFields: nonEmptyEntries.map(([k]) => k),
     }
   }
+}
+
+const BATCH_LOCALE_SYMBOL = Symbol("batchTargetLocale")
+
+type BatchCacheMapInternal = Map<
+  string,
+  Record<string, { text: string; sourceHash: string; isManualOverride: boolean }>
+> & {
+  [BATCH_LOCALE_SYMBOL]?: AppLocale
 }
 
 /**
@@ -248,10 +269,11 @@ export async function getCachedTranslationsBatch(
   targetLocale: AppLocale,
   fields: string[]
 ): Promise<Map<string, Record<string, { text: string; sourceHash: string; isManualOverride: boolean }>>> {
-  const result = new Map<
+  const result: BatchCacheMapInternal = new Map<
     string,
     Record<string, { text: string; sourceHash: string; isManualOverride: boolean }>
   >()
+  result[BATCH_LOCALE_SYMBOL] = targetLocale
 
   if (
     entityIds.length === 0 ||
@@ -302,31 +324,37 @@ export type CachedTranslationBatchMap = Map<
 
 /**
  * Picks a validated cached translation for a single entity field from a batch map.
- * Falls back to the original source text if missing or stale (unless marked as manual override).
+ * Priority: PostgreSQL ContentTranslation -> built-in dictionary fallback -> original source text.
  */
 export function pickBatchTranslation(
   cacheMap: CachedTranslationBatchMap,
   entityId: string,
   field: string,
-  sourceText: string
+  sourceText: string,
+  localeOverride?: AppLocale
 ): string
 export function pickBatchTranslation(
   cacheMap: CachedTranslationBatchMap,
   entityId: string,
   field: string,
-  sourceText: string | null | undefined
+  sourceText: string | null | undefined,
+  localeOverride?: AppLocale
 ): string | null
 export function pickBatchTranslation(
   cacheMap: CachedTranslationBatchMap,
   entityId: string,
   field: string,
-  sourceText: string | null | undefined
+  sourceText: string | null | undefined,
+  localeOverride?: AppLocale
 ): string | null {
   if (!sourceText || !sourceText.trim()) return sourceText ?? null
   const entry = cacheMap.get(entityId)?.[field]
-  if (!entry) return sourceText
-  if (entry.isManualOverride || entry.sourceHash === computeSourceHash(sourceText)) {
+  if (entry && (entry.isManualOverride || entry.sourceHash === computeSourceHash(sourceText))) {
     return entry.text
+  }
+  const locale = localeOverride ?? (cacheMap as BatchCacheMapInternal)[BATCH_LOCALE_SYMBOL]
+  if (locale && locale !== DEFAULT_LOCALE) {
+    return translateBuiltinContent(sourceText, locale)
   }
   return sourceText
 }

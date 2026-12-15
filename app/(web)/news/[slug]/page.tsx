@@ -5,7 +5,7 @@ import { notFound } from "next/navigation"
 import { Heart, MessageCircle, ArrowLeft } from "lucide-react"
 import { prisma } from "@/lib/prisma"
 import { NewsShareButton } from "./news-share-button"
-import { getRequestLocale } from "@/lib/i18n/server"
+import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
 import { formatLocaleDate, formatLocaleNumber } from "@/lib/i18n/format"
 import {
   getCachedTranslations,
@@ -30,7 +30,10 @@ export async function generateMetadata({ params }: BlogDetailPageProps) {
     select: { id: true, title: true, excerpt: true, featuredImage: true },
   })
 
-  if (!post) return { title: "News not found" }
+  if (!post) {
+    const tNews = await getTranslations("news", locale)
+    return { title: tNews("newsNotFound") }
+  }
 
   const cached = await getCachedTranslations("BLOG_POST", post.id, locale, {
     title: post.title,
@@ -52,6 +55,10 @@ export async function generateMetadata({ params }: BlogDetailPageProps) {
 
 export default async function BlogDetailPage({ params }: BlogDetailPageProps) {
   const [{ slug }, locale] = await Promise.all([params, getRequestLocale()])
+  const [tNews, tCommon] = await Promise.all([
+    getTranslations("news", locale),
+    getTranslations("common", locale),
+  ])
 
   const post = await prisma.blogPost.findUnique({
     where: { slug, status: "PUBLISHED" },
@@ -146,7 +153,7 @@ export default async function BlogDetailPage({ params }: BlogDetailPageProps) {
     const plainText = content.replace(/<[^>]+>/g, " ").trim()
     const words = plainText ? plainText.split(/\s+/).length : 1
     const minutes = Math.max(1, Math.ceil(words / wordsPerMinute))
-    return `${minutes} min read`
+    return tNews("minRead", { minutes })
   }
 
   const fontStack = "var(--global-font, var(--font-montserrat, Montserrat, sans-serif))"
@@ -190,7 +197,7 @@ export default async function BlogDetailPage({ params }: BlogDetailPageProps) {
             style={{ color: "var(--text-muted)" }}
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to News</span>
+            <span>{tNews("backToNews")}</span>
           </Link>
         </div>
       </div>
@@ -247,7 +254,7 @@ export default async function BlogDetailPage({ params }: BlogDetailPageProps) {
                 {post.publishedAt && <span aria-hidden="true">·</span>}
                 <span>{getReadingTime(post.content)}</span>
                 <span aria-hidden="true">·</span>
-                <span>{formatLocaleNumber(post.viewCount, locale)} views</span>
+                <span>{formatLocaleNumber(post.viewCount, locale)} {tCommon("views")}</span>
               </div>
 
               {/* Stats & Actions */}
@@ -315,9 +322,17 @@ export default async function BlogDetailPage({ params }: BlogDetailPageProps) {
                 className="mt-10 pt-6 border-t flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em]"
                 style={{ borderColor: "var(--border-color)", color: "var(--text-muted)" }}
               >
-                <span>Type</span>
+                <span>{tNews("typeLabel")}</span>
                 <span aria-hidden="true">·</span>
-                <span style={{ color: "var(--brand-color, #FA4860)" }}>{post.type}</span>
+                <span style={{ color: "var(--brand-color, #FA4860)" }}>
+                  {post.type === "ANNOUNCEMENT"
+                    ? tNews("typeAnnouncement")
+                    : post.type === "ARTICLE"
+                      ? tNews("typeArticle")
+                      : post.type === "NEWS"
+                        ? tNews("typeNews")
+                        : post.type}
+                </span>
               </div>
             )}
           </div>
@@ -335,7 +350,7 @@ export default async function BlogDetailPage({ params }: BlogDetailPageProps) {
               className="font-black uppercase tracking-[-0.02em] text-xl sm:text-2xl mb-8"
               style={{ color: "var(--text-primary)", fontFamily: fontStack }}
             >
-              Related News
+              {tNews("relatedNews")}
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               {localizedRelatedPosts.map((relatedPost) => (

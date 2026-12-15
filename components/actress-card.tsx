@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import { ComingSoonCard } from "@/components/coming-soon-card"
+import { useTranslations } from "@/components/locale-provider"
 
 // Verified badge SVG component
 function VerifiedBadge({ className }: { className?: string }) {
@@ -71,6 +72,8 @@ export function ActressCard({
   comingSoonDate,
   isNew = false,
 }: ActressCardProps) {
+  const t = useTranslations("performers")
+  const tCommon = useTranslations("common")
   const [liveUnlocked, setLiveUnlocked] = useState(false)
 
   useEffect(() => {
@@ -120,12 +123,12 @@ export function ActressCard({
               className="absolute top-3 left-3 z-10 px-2.5 py-1 text-[10px] font-bold tracking-widest uppercase"
               style={{ backgroundColor: "var(--brand-color, #FA4860)", color: "#FFFFFF" }}
             >
-              NEW
+              {tCommon("new")}
             </span>
           )}
           {/* Hover overlay */}
           <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center">
-            <span className="text-white font-montserrat font-bold text-lg tracking-wider">VIEW</span>
+            <span className="text-white font-montserrat font-bold text-lg tracking-wider uppercase">{t("viewCta")}</span>
           </div>
         </div>
         <div className="flex flex-col justify-center py-4 pr-4 flex-1">
@@ -145,13 +148,17 @@ export function ActressCard({
           {(videoCount !== undefined || totalViews !== undefined) && (
             <div className="flex items-center gap-2 mt-1 text-sm font-montserrat" style={{ color: "var(--pc-stats-color)" }}>
               {videoCount !== undefined && (
-                <span>{videoCount} {videoCount === 1 ? "Video" : "Videos"}</span>
+                <span>
+                  {videoCount === 1
+                    ? t("videoSingular", { count: videoCount })
+                    : t("videoPlural", { count: videoCount })}
+                </span>
               )}
               {videoCount !== undefined && totalViews !== undefined && (
                 <span className="text-white/40">·</span>
               )}
               {totalViews !== undefined && (
-                <span>{formatViews(totalViews)} Views</span>
+                <span>{t("viewsCount", { count: formatViews(totalViews) })}</span>
               )}
             </div>
           )}
@@ -178,16 +185,16 @@ export function ActressCard({
           className="absolute top-3 left-3 z-10 px-2.5 py-1 text-[10px] font-bold tracking-widest uppercase"
           style={{ backgroundColor: "var(--brand-color, #FA4860)", color: "#FFFFFF" }}
         >
-          NEW
+          {tCommon("new")}
         </span>
       )}
 
       {/* Default gradient */}
       <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-80" />
 
-      {/* Hover overlay with "VIEW" */}
+      {/* Hover overlay with localized VIEW */}
       <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center">
-        <span className="text-white font-montserrat font-bold text-2xl tracking-wider">VIEW</span>
+        <span className="text-white font-montserrat font-bold text-2xl tracking-wider uppercase">{t("viewCta")}</span>
       </div>
 
       <div className="absolute bottom-6 left-5 z-10">
@@ -207,13 +214,17 @@ export function ActressCard({
         {(videoCount !== undefined || totalViews !== undefined) && (
           <div className="flex items-center gap-2 mt-1 text-sm font-montserrat" style={{ color: "var(--pc-stats-color)" }}>
             {videoCount !== undefined && (
-              <span>{videoCount} {videoCount === 1 ? "Video" : "Videos"}</span>
+              <span>
+                {videoCount === 1
+                  ? t("videoSingular", { count: videoCount })
+                  : t("videoPlural", { count: videoCount })}
+              </span>
             )}
             {videoCount !== undefined && totalViews !== undefined && (
               <span className="text-white/40">·</span>
             )}
             {totalViews !== undefined && (
-              <span>{formatViews(totalViews)} Views</span>
+              <span>{t("viewsCount", { count: formatViews(totalViews) })}</span>
             )}
           </div>
         )}

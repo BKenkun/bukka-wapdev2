@@ -5,6 +5,7 @@ import Link from "next/link"
 import { ComingSoonCard } from "@/components/coming-soon-card"
 import type { MegamenuPerformer } from "@/types/megamenu"
 import { getOptimizedImageUrl } from "@/lib/cloudflare-image-loader"
+import { useTranslations } from "@/components/locale-provider"
 
 interface MegamenuPerformerCardProps {
   performer: MegamenuPerformer
@@ -48,6 +49,8 @@ function formatViews(views: number): string {
 }
 
 export function MegamenuPerformerCard({ performer }: MegamenuPerformerCardProps) {
+  const t = useTranslations("performers")
+  const tCommon = useTranslations("common")
   const [liveUnlocked, setLiveUnlocked] = useState(false)
 
   useEffect(() => {
@@ -104,16 +107,16 @@ export function MegamenuPerformerCard({ performer }: MegamenuPerformerCardProps)
             className="absolute top-2 left-2 z-10 px-2 py-0.5 text-[9px] font-bold tracking-widest uppercase"
             style={{ backgroundColor: "var(--brand-color, #FA4860)", color: "#FFFFFF" }}
           >
-            NEW
+            {tCommon("new")}
           </span>
         )}
 
         {/* Default gradient */}
         <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-80" />
 
-        {/* Hover overlay with "VIEW" - same as home page */}
+        {/* Hover overlay with localized VIEW - same as home page */}
         <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center">
-          <span className="text-white font-montserrat font-bold text-xl tracking-wider">VIEW</span>
+          <span className="text-white font-montserrat font-bold text-xl tracking-wider uppercase">{t("viewCta")}</span>
         </div>
 
         {/* Name at bottom */}
@@ -128,13 +131,17 @@ export function MegamenuPerformerCard({ performer }: MegamenuPerformerCardProps)
               style={{ color: "var(--pc-stats-color, #FFFFFF)" }}
             >
               {performer.videoCount !== undefined && (
-                <span>{performer.videoCount} {performer.videoCount === 1 ? "Video" : "Videos"}</span>
+                <span>
+                  {performer.videoCount === 1
+                    ? t("videoSingular", { count: performer.videoCount })
+                    : t("videoPlural", { count: performer.videoCount })}
+                </span>
               )}
               {performer.videoCount !== undefined && performer.totalViews !== undefined && (
                 <span style={{ opacity: 0.6 }}>·</span>
               )}
               {performer.totalViews !== undefined && (
-                <span>{formatViews(performer.totalViews)} Views</span>
+                <span>{t("viewsCount", { count: formatViews(performer.totalViews) })}</span>
               )}
             </div>
           )}

@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { useTranslations } from "@/components/locale-provider"
 
 interface BlogCategoryFilterProps {
   categories: { slug: string; name: string }[]
@@ -8,6 +9,8 @@ interface BlogCategoryFilterProps {
 }
 
 export function BlogCategoryFilter({ categories, currentCategory }: BlogCategoryFilterProps) {
+  const tCommon = useTranslations("common")
+
   return (
     <div className="mb-8">
       <div className="flex flex-wrap gap-2">
@@ -28,7 +31,7 @@ export function BlogCategoryFilter({ categories, currentCategory }: BlogCategory
                 }
           }
         >
-          All
+          {tCommon("all")}
         </Link>
         {categories.map((category) => {
           const isActive = currentCategory === category.slug

@@ -2,12 +2,14 @@
 
 import { useState } from "react"
 import { Check, Share2 } from "lucide-react"
+import { useTranslations } from "@/components/locale-provider"
 
 interface NewsShareButtonProps {
   title: string
 }
 
 export function NewsShareButton({ title }: NewsShareButtonProps) {
+  const t = useTranslations("news")
   const [copied, setCopied] = useState(false)
 
   const handleShare = async () => {
@@ -43,7 +45,7 @@ export function NewsShareButton({ title }: NewsShareButtonProps) {
       }}
     >
       {copied ? <Check className="w-4 h-4" /> : <Share2 className="w-4 h-4" />}
-      <span>{copied ? "Link Copied" : "Share"}</span>
+      <span>{copied ? t("linkCopied") : t("share")}</span>
     </button>
   )
 }

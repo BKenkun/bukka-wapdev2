@@ -21,13 +21,14 @@ import Image from "next/image"
 import Link from "next/link"
 import { ArrowRight } from "lucide-react"
 import type { Metadata } from "next"
-import { getRequestLocale } from "@/lib/i18n/server"
+import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
 import { formatLocaleNumber } from "@/lib/i18n/format"
 import {
   getCachedTranslations,
   getCachedTranslationsBatch,
   pickBatchTranslation,
 } from "@/lib/i18n/content-translation"
+import { translateBuiltinContent } from "@/lib/i18n/builtin-content-translations"
 import {
   EntityTranslationProvider,
   TranslatedText,
@@ -49,7 +50,10 @@ export async function generateMetadata({ params }: ModelDetailPageProps): Promis
     select: { id: true, name: true, bio: true, profileImage: true },
   })
 
-  if (!performer) return { title: "Performer not found" }
+  if (!performer) {
+    const tPerformers = await getTranslations("performers", locale)
+    return { title: tPerformers("performerNotFound") }
+  }
 
   const cached = performer.bio
     ? await getCachedTranslations("PERFORMER", performer.id, locale, { bio: performer.bio })
@@ -71,6 +75,11 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
   await ensureDbSchemaSynced()
   await Promise.all([releaseDuePerformers(), releaseDueVideos()])
   const locale = await getRequestLocale()
+  const [tPerformers, tCommon, tShop] = await Promise.all([
+    getTranslations("performers", locale),
+    getTranslations("common", locale),
+    getTranslations("shop", locale),
+  ])
   const now = new Date()
   const nowMs = now.getTime()
   const { slug } = await params
@@ -378,7 +387,9 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
       previewUrl,
       comingSoon: scheduled,
       isNew: isVideoNew(video, nowMs),
-      category: video.categories[0]?.category.name,
+      category: video.categories[0]?.category.name
+        ? translateBuiltinContent(video.categories[0].category.name, locale)
+        : undefined,
       performersList,
       subtitle: performersList[0]?.name || (isOwnVideo ? performer.name : undefined),
       isVerified: videoIsVerified,
@@ -494,7 +505,7 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
                         className="px-2.5 py-1 text-xs font-bold tracking-widest uppercase"
                         style={{ backgroundColor: "var(--brand-color, #FA4860)", color: "#FFFFFF" }}
                       >
-                        NEW
+                        {tCommon("new")}
                       </span>
                     )}
                     {performer.verified && (
@@ -570,7 +581,7 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
                         lineHeight: "normal",
                       }}
                     >
-                      Photos
+                      {tPerformers("photosLabel")}
                     </div>
                   </div>
                   <div className="text-center">
@@ -596,7 +607,7 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
                         lineHeight: "normal",
                       }}
                     >
-                      Videos
+                      {tPerformers("videosLabel")}
                     </div>
                   </div>
                   <div className="text-center">
@@ -622,7 +633,7 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
                         lineHeight: "normal",
                       }}
                     >
-                      Followers
+                      {tPerformers("followersLabel")}
                     </div>
                   </div>
                 </div>
@@ -647,7 +658,7 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
                             lineHeight: "32px",
                           }}
                         >
-                          Biography
+                          {tPerformers("biography")}
                         </h2>
                         <TranslationStatusToggle />
                       </div>
@@ -676,7 +687,7 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
       {performer.products.length > 0 && (
         <div className="px-4 md:px-8 mt-8">
           <div className="w-full">
-            <SectionHeader title="PRODUCTS" />
+            <SectionHeader title={tPerformers("relatedProductsSection")} />
             <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4 mt-6">
               {performer.products.map(({ product }) => {
                 const localizedProductName = pickBatchTranslation(
@@ -724,7 +735,7 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
                       {Number(product.price).toFixed(2)} €
                     </p>
                     <button className="btn-primary">
-                      Add to Cart
+                      {tShop("addToCart")}
                     </button>
                   </div>
                 </Link>
@@ -738,7 +749,7 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
       {hybridGalleryItems.length > 0 && (
         <div className="px-4 md:px-8 mt-8">
           <div className="w-full">
-            <SectionHeader title="PHOTO GALLERY" />
+            <SectionHeader title={tPerformers("photoGallerySection")} />
             <div className="mt-6">
               <PhotoGalleryCarousel
                 items={hybridGalleryItems}
@@ -753,7 +764,7 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
       {latestReleaseWithPreview && (
         <div className="px-4 md:px-8 mt-8">
           <div className="w-full">
-            <SectionHeader title="LATEST RELEASE" />
+            <SectionHeader title={tPerformers("latestReleaseSection")} />
             <div className="mt-6">
               <VideoCard
                 title={latestReleaseWithPreview.title}
@@ -790,7 +801,7 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
       {videosWithPreviews.length > 0 && (
         <div className="px-4 md:px-8 mt-8">
           <div className="w-full">
-            <SectionHeader title="RELATED VIDEOS" />
+            <SectionHeader title={tPerformers("relatedVideosSection")} />
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mt-6">
               {videosWithPreviews.map((video) => (
                 <VideoCard
@@ -825,7 +836,7 @@ export default async function ModelDetailPage({ params }: ModelDetailPageProps) 
                 href="/videos"
                 className="btn-primary inline-flex items-center gap-2 transition-colors"
               >
-                <span>View More</span>
+                <span>{tCommon("seeMore")}</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
             </div>

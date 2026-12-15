@@ -14,9 +14,16 @@ interface ShopFeaturedCollectionsProps {
   title: string
   subtitle: string
   categories: FeaturedCategory[]
+  viewCollectionLabel?: string
 }
 
-export function ShopFeaturedCollections({ enabled, title, subtitle, categories }: ShopFeaturedCollectionsProps) {
+export function ShopFeaturedCollections({
+  enabled,
+  title,
+  subtitle,
+  categories,
+  viewCollectionLabel = "View Collection",
+}: ShopFeaturedCollectionsProps) {
   if (!enabled || categories.length === 0) return null
 
   return (
@@ -66,7 +73,7 @@ export function ShopFeaturedCollections({ enabled, title, subtitle, categories }
                   className="inline-flex items-center text-sm font-bold px-4 py-2 text-white transition-all group-hover:scale-105"
                   style={{ backgroundColor: "var(--brand-color, #E03E54)" }}
                 >
-                  View Collection
+                  {viewCollectionLabel}
                 </span>
               </div>
             </Link>

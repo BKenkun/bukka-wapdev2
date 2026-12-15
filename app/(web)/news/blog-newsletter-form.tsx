@@ -2,8 +2,10 @@
 
 import { useState } from "react"
 import { Loader2 } from "lucide-react"
+import { useTranslations } from "@/components/locale-provider"
 
 export function BlogNewsletterForm() {
+  const t = useTranslations("news")
   const [email, setEmail] = useState("")
   const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle")
   const [message, setMessage] = useState("")
@@ -21,15 +23,15 @@ export function BlogNewsletterForm() {
       const data = await response.json()
       if (!response.ok) {
         setStatus("error")
-        setMessage(data.error || "Something went wrong. Please try again.")
+        setMessage(data.error || t("subscribeError"))
         return
       }
       setStatus("success")
-      setMessage(data.message || "You're subscribed!")
+      setMessage(data.message || t("subscribedSuccess"))
       setEmail("")
     } catch {
       setStatus("error")
-      setMessage("Something went wrong. Please try again.")
+      setMessage(t("subscribeError"))
     }
   }
 
@@ -40,7 +42,7 @@ export function BlogNewsletterForm() {
         required
         value={email}
         onChange={(e) => setEmail(e.target.value)}
-        placeholder="Your email"
+        placeholder={t("newsletterEmailPlaceholder")}
         disabled={status === "loading"}
         className="w-full border-0 font-['Montserrat'] text-base px-4 py-2 mb-3"
         style={{
@@ -51,10 +53,10 @@ export function BlogNewsletterForm() {
       <button type="submit" disabled={status === "loading"} className="w-full btn-primary disabled:opacity-50">
         {status === "loading" ? (
           <span className="flex items-center justify-center gap-2">
-            <Loader2 className="w-4 h-4 animate-spin" /> Subscribing...
+            <Loader2 className="w-4 h-4 animate-spin" /> {t("subscribing")}
           </span>
         ) : (
-          "Subscribe"
+          t("subscribe")
         )}
       </button>
       {message && (

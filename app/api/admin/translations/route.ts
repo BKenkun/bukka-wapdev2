@@ -649,6 +649,90 @@ export async function GET(request: NextRequest) {
           }))
           break
         }
+        case "VIDEO_CATEGORY": {
+          const rows = await prisma.videoCategory.findMany({
+            where: catalogQuery
+              ? {
+                  OR: [
+                    { name: { contains: catalogQuery, mode: "insensitive" } },
+                    { slug: { contains: catalogQuery, mode: "insensitive" } },
+                  ],
+                }
+              : undefined,
+            orderBy: { order: "asc" },
+            take: 50,
+            select: { id: true, name: true, slug: true },
+          })
+          items = rows.map((r) => ({
+            id: r.id,
+            label: r.name,
+            secondary: `/${r.slug}`,
+          }))
+          break
+        }
+        case "SHOP_CATEGORY": {
+          const rows = await prisma.shopCategory.findMany({
+            where: catalogQuery
+              ? {
+                  OR: [
+                    { name: { contains: catalogQuery, mode: "insensitive" } },
+                    { slug: { contains: catalogQuery, mode: "insensitive" } },
+                  ],
+                }
+              : undefined,
+            orderBy: { order: "asc" },
+            take: 50,
+            select: { id: true, name: true, slug: true },
+          })
+          items = rows.map((r) => ({
+            id: r.id,
+            label: r.name,
+            secondary: `/${r.slug}`,
+          }))
+          break
+        }
+        case "BLOG_CATEGORY": {
+          const rows = await prisma.blogCategory.findMany({
+            where: catalogQuery
+              ? {
+                  OR: [
+                    { name: { contains: catalogQuery, mode: "insensitive" } },
+                    { slug: { contains: catalogQuery, mode: "insensitive" } },
+                  ],
+                }
+              : undefined,
+            orderBy: { order: "asc" },
+            take: 50,
+            select: { id: true, name: true, slug: true },
+          })
+          items = rows.map((r) => ({
+            id: r.id,
+            label: r.name,
+            secondary: `/news?categoria=${r.slug}`,
+          }))
+          break
+        }
+        case "FORUM_CATEGORY": {
+          const rows = await prisma.forumCategory.findMany({
+            where: catalogQuery
+              ? {
+                  OR: [
+                    { name: { contains: catalogQuery, mode: "insensitive" } },
+                    { slug: { contains: catalogQuery, mode: "insensitive" } },
+                  ],
+                }
+              : undefined,
+            orderBy: { order: "asc" },
+            take: 50,
+            select: { id: true, name: true, slug: true },
+          })
+          items = rows.map((r) => ({
+            id: r.id,
+            label: r.name,
+            secondary: `/${r.slug}`,
+          }))
+          break
+        }
         default:
           return NextResponse.json({ error: "Unsupported catalogEntityType" }, { status: 400 })
       }

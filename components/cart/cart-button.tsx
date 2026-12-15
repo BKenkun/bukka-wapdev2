@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react"
 import Link from "next/link"
 import Image from "next/image"
 import { safeParseJson } from "@/lib/safe-json"
+import { useLocale, useTranslations } from "@/components/locale-provider"
 
 interface CartItem {
   id: string
@@ -33,15 +34,22 @@ interface CartData {
 
 let cachedCartData: CartData | null | undefined = undefined
 let cachedCartFetchedAt = 0
+let cachedCartLocale: string | null = null
 let inflightCartRequest: Promise<CartData | null> | null = null
 const CART_CACHE_TTL_MS = 5000
 
-async function fetchSharedCart(force = false): Promise<CartData | null> {
+async function fetchSharedCart(force = false, locale?: string): Promise<CartData | null> {
   const now = Date.now()
-  if (!force && cachedCartData !== undefined && now - cachedCartFetchedAt < CART_CACHE_TTL_MS) {
+  const localeChanged = Boolean(locale && cachedCartLocale && cachedCartLocale !== locale)
+  if (
+    !force &&
+    !localeChanged &&
+    cachedCartData !== undefined &&
+    now - cachedCartFetchedAt < CART_CACHE_TTL_MS
+  ) {
     return cachedCartData
   }
-  if (!force && inflightCartRequest) {
+  if (!force && !localeChanged && inflightCartRequest) {
     return inflightCartRequest
   }
 
@@ -57,6 +65,7 @@ async function fetchSharedCart(force = false): Promise<CartData | null> {
       const nextCart = data?.cart ?? null
       cachedCartData = nextCart
       cachedCartFetchedAt = Date.now()
+      cachedCartLocale = locale ?? cachedCartLocale
       return nextCart
     } catch {
       return cachedCartData ?? null
@@ -69,6 +78,8 @@ async function fetchSharedCart(force = false): Promise<CartData | null> {
 }
 
 export function CartButton() {
+  const t = useTranslations("cart")
+  const locale = useLocale()
   const [cart, setCart] = useState<CartData | null>(() => cachedCartData ?? null)
   const [isOpen, setIsOpen] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -77,13 +88,13 @@ export function CartButton() {
   const isEmpty = !cart || cart.items.length === 0
 
   const fetchCart = async (force = false) => {
-    const nextCart = await fetchSharedCart(force)
+    const nextCart = await fetchSharedCart(force, locale)
     setCart(nextCart)
   }
 
   useEffect(() => {
     fetchCart(false)
-  }, [])
+  }, [locale])
 
   useEffect(() => {
     const handleCartUpdate = () => {
@@ -150,7 +161,7 @@ export function CartButton() {
         onClick={handleClick}
         className={`relative p-0.5 sm:p-1 hover:opacity-80 transition-opacity ${isEmpty ? "cursor-default" : "cursor-pointer"}`}
         style={{ color: "var(--header-nav-text)" }}
-        aria-label="Shopping cart"
+        aria-label={t("shoppingCartAria")}
       >
         <svg
           xmlns="http://www.w3.org/2000/svg"
@@ -196,13 +207,13 @@ export function CartButton() {
               {isEmpty ? (
                 // Empty cart state - simple message
                 <div className="text-center py-2">
-                  <p className="text-sm" style={{ color: "var(--text-muted)" }}>Your cart is empty</p>
+                  <p className="text-sm" style={{ color: "var(--text-muted)" }}>{t("empty")}</p>
                 </div>
               ) : (
                 // Cart with items
                 <>
                   <h3 className="font-semibold text-lg mb-4" style={{ color: "var(--text-primary)" }}>
-                    Your Cart ({cart?.itemCount || 0})
+                    {t("yourCartCount", { count: cart?.itemCount || 0 })}
                   </h3>
 
                   <div className="max-h-[300px] overflow-y-auto space-y-4">
@@ -229,12 +240,13 @@ export function CartButton() {
                             {item.quantity} x {item.product.price.toFixed(2)} €
                           </p>
                           {!item.product.available && (
-                            <p className="text-xs" style={{ color: "var(--error-color)" }}>Not available</p>
+                            <p className="text-xs" style={{ color: "var(--error-color)" }}>{t("notAvailable")}</p>
                           )}
                         </div>
                         <button
                           onClick={() => handleRemoveItem(item.id)}
                           disabled={loading}
+                          aria-label={t("removeItemAria")}
                           className="p-1 transition-colors"
                           style={{ color: "var(--cart-remove-btn)" }}
                           onMouseEnter={(e) => e.currentTarget.style.color = "var(--cart-remove-btn-hover)"}
@@ -260,7 +272,7 @@ export function CartButton() {
                     {cart.discountPercent > 0 && (
                       <div className="flex justify-between text-sm mb-2">
                         <span style={{ color: "var(--cart-summary-label)" }}>
-                          Discount ({cart.discountPercent}%)
+                          {t("discountPercent", { percent: cart.discountPercent })}
                         </span>
                         <span style={{ color: "var(--success-color)" }}>
                           -{cart.discount.toFixed(2)} €
@@ -268,7 +280,7 @@ export function CartButton() {
                       </div>
                     )}
                     <div className="flex justify-between font-semibold mb-4" style={{ color: "var(--text-primary)" }}>
-                      <span>Total</span>
+                      <span>{t("total")}</span>
                       <span>{cart.total.toFixed(2)} €</span>
                     </div>
 
@@ -278,14 +290,14 @@ export function CartButton() {
                         onClick={() => setIsOpen(false)}
                         className="btn-secondary block w-full text-center"
                       >
-                        View Cart
+                        {t("viewCart")}
                       </Link>
                       <Link
                         href="/checkout"
                         onClick={() => setIsOpen(false)}
                         className="btn-primary block w-full text-center"
                       >
-                        Checkout
+                        {t("checkoutCta")}
                       </Link>
                     </div>
                   </div>
