@@ -148,7 +148,7 @@ export function CartButton() {
     >
       <button
         onClick={handleClick}
-        className={`relative p-1 hover:opacity-80 transition-opacity ${isEmpty ? "cursor-default" : "cursor-pointer"}`}
+        className={`relative p-0.5 sm:p-1 hover:opacity-80 transition-opacity ${isEmpty ? "cursor-default" : "cursor-pointer"}`}
         style={{ color: "var(--header-nav-text)" }}
         aria-label="Shopping cart"
       >
@@ -162,7 +162,7 @@ export function CartButton() {
           strokeWidth="2"
           strokeLinecap="round"
           strokeLinejoin="round"
-          className="w-5 h-5"
+          className="w-[17px] h-[17px] sm:w-5 sm:h-5"
         >
           <circle cx="9" cy="21" r="1" />
           <circle cx="20" cy="21" r="1" />

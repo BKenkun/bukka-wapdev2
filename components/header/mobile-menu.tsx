@@ -29,10 +29,10 @@ export function MobileMenu({ links }: MobileMenuProps) {
         <Button
           variant="ghost"
           size="icon"
-          className="lg:hidden hover:opacity-80"
+          className="lg:hidden h-8 w-8 sm:h-9 sm:w-9 shrink-0 hover:opacity-80"
           style={{ color: "var(--header-nav-text)" }}
         >
-          <IconMenu2 className="size-6" />
+          <IconMenu2 className="size-5 sm:size-6" />
           <span className="sr-only">{t("openMenu")}</span>
         </Button>
       </SheetTrigger>

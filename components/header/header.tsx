@@ -26,9 +26,9 @@ export async function Header() {
 
   return (
     <header className="sticky top-0 z-50" style={{ backgroundColor: "var(--global-bg)" }}>
-      <div className="flex items-center justify-between px-4 md:px-8 py-4">
+      <div className="flex items-center justify-between gap-2 px-3 sm:px-4 md:px-8 py-3 sm:py-4">
         {/* Mobile Menu + Logo */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
           <MobileMenu links={links} />
           <HeaderLogo />
         </div>

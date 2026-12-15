@@ -30,16 +30,16 @@ export function LocaleSwitcher({ align = "end", variant = "default" }: LocaleSwi
             disabled={isUpdating}
             title={current.nativeName}
             aria-label={`${t("languageAria")}: ${current.nativeName}`}
-            className="inline-flex items-center gap-1 px-1.5 py-1 text-xs font-bold uppercase tracking-wider transition-opacity hover:opacity-80 disabled:opacity-60 cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-0.5 sm:gap-1 px-1 sm:px-1.5 py-0.5 sm:py-1 text-[11px] sm:text-xs font-bold uppercase tracking-wide sm:tracking-wider transition-opacity hover:opacity-80 disabled:opacity-60 cursor-pointer whitespace-nowrap shrink-0"
             style={{
               color: "var(--header-nav-text, var(--text-primary))",
               backgroundColor: "transparent",
               fontFamily: "var(--global-font)",
             }}
           >
-            <Globe className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
+            <Globe className="w-3.5 h-3.5 sm:w-[18px] sm:h-[18px] shrink-0" aria-hidden="true" />
             <span>{current.shortLabel}</span>
-            <ChevronDown className="w-3 h-3 shrink-0 opacity-70" aria-hidden="true" />
+            <ChevronDown className="hidden sm:inline-block w-3 h-3 shrink-0 opacity-70" aria-hidden="true" />
           </button>
         ) : (
           <button
