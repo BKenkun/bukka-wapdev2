@@ -392,7 +392,12 @@
       "billingHistory": "請求履歴",
       "noBillingHistory": "請求履歴はありません",
       "joinPlan": "{name} に加入",
-      "paidOn": "{date} に支払い済み"
+      "paidOn": "{date} に支払い済み",
+      "perQuarterly": "/ 90日",
+      "perYearly": "/ 年",
+      "billingOneTimeDesc": "アクセスパスは{date}に終了します。自動課金は行われません。いつでも手動で更新できます。",
+      "redirectingToGateway": "決済ページへリダイレクトしています...",
+      "subscribeError": "サブスクリプションの処理中にエラーが発生しました"
     },
     "overview": {
       "helloUser": "こんにちは、{name}さん",
@@ -1187,7 +1192,18 @@
       "fullAccessTitle": "{plan} でフルアクセスを体験",
       "catalogUpgradeDesc": "{quality} での無制限ストリーミング、完全版ギャラリー、限定会員特典をアンロックしましょう。",
       "joinPlan": "{plan} に参加"
-    }
+    },
+    "cycleMonthly": "月額",
+    "cycleQuarterly": "3か月",
+    "cycleYearly": "年額",
+    "perQuarterShort": "/ 90日",
+    "perYearShort": "/ 年",
+    "savePercent": "{percent}%お得",
+    "equivalentPerMonth": "{price} €/月",
+    "autoRenewsMonthly": "毎月自動更新",
+    "autoRenewsYearly": "毎年自動更新",
+    "oneTimePassDays": "買い切りパス · {days}日間アクセス",
+    "recommendedBadge": "おすすめ"
   },
   "contact": {
     "title": "お問い合わせ・サポート",

@@ -4,6 +4,10 @@ import { prisma } from "@/lib/prisma"
 import { getEasierPayConfig, initTransaction, generateTransactionId, stringToNumericId } from "@/lib/easierpay"
 import { headers } from "next/headers"
 import { validateReferralCode } from "@/lib/referral-codes"
+import {
+  getPlanBillingConfig,
+  resolveCheckoutBilling,
+} from "@/lib/subscription-billing"
 
 export async function POST(request: NextRequest) {
   try {
@@ -12,7 +16,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
-    const { planId, referralCode } = await request.json()
+    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
+    const planId = typeof body?.planId === "string" ? body.planId.trim() : ""
+    const referralCode =
+      typeof body?.referralCode === "string" ? body.referralCode.trim() : ""
+    const requestedInterval = body?.billingInterval
 
     if (!planId) {
       return NextResponse.json(
@@ -21,10 +29,13 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Load the subscription plan
-    const plan = await prisma.subscriptionPlan.findUnique({
-      where: { id: planId },
-    })
+    // Load the subscription plan and billing cycle configuration
+    const [plan, planBillingConfig] = await Promise.all([
+      prisma.subscriptionPlan.findUnique({
+        where: { id: planId },
+      }),
+      getPlanBillingConfig(planId),
+    ])
 
     if (!plan) {
       return NextResponse.json(
@@ -47,8 +58,14 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const monthlyPrice = Number(plan.monthlyPrice)
-    if (monthlyPrice <= 0) {
+    const billing = resolveCheckoutBilling(
+      plan,
+      planBillingConfig,
+      requestedInterval,
+      "easierpay"
+    )
+
+    if (!Number.isFinite(billing.basePrice) || billing.basePrice <= 0) {
       return NextResponse.json(
         { error: "Invalid plan price" },
         { status: 400 }
@@ -58,19 +75,26 @@ export async function POST(request: NextRequest) {
     // Validar código de referido (si se envía) y aplicar descuento al primer pago
     let referralCodeId: string | null = null
     let referralDiscountPercent = 0
-    let chargeAmount = monthlyPrice
-    if (typeof referralCode === "string" && referralCode.trim()) {
-      const refResult = await validateReferralCode(referralCode, "subscription", monthlyPrice)
+    let chargeAmount = billing.basePrice
+    if (referralCode) {
+      const refResult = await validateReferralCode(referralCode, "subscription", billing.basePrice)
       if (refResult.ok && refResult.referral) {
         referralCodeId = refResult.referral.id
         referralDiscountPercent = refResult.referral.discountPercent
         if (referralDiscountPercent > 0) {
           chargeAmount = Math.max(
             0,
-            Math.round((monthlyPrice * (1 - referralDiscountPercent / 100)) * 100) / 100,
+            Math.round((billing.basePrice * (1 - referralDiscountPercent / 100)) * 100) / 100,
           )
         }
       }
+    }
+
+    if (!Number.isFinite(chargeAmount) || chargeAmount <= 0) {
+      return NextResponse.json(
+        { error: "Invalid subscription amount" },
+        { status: 400 }
+      )
     }
 
     // Load user data
@@ -92,15 +116,23 @@ export async function POST(request: NextRequest) {
 
     const config = getEasierPayConfig()
 
-    // Call EasierPay with rebill_amount for recurring subscription
-    // id must be integer, user.id must be numeric per API docs
+    const productDescription =
+      billing.interval === "quarterly"
+        ? `${plan.name} Pass - 90 Days`
+        : billing.interval === "yearly"
+          ? `${plan.name} Pass - 365 Days`
+          : `${plan.name} Subscription - Monthly`
+
+    // Option 1: EasierPay sends rebill_amount ONLY for monthly subscriptions.
+    // For quarterly (90d) and yearly (365d), omit rebill_amount so EasierPay never rebills monthly by mistake.
+    // Once EasierPay confirms their multi-interval rebill period parameter, add it here alongside rebill_amount.
     const result = await initTransaction({
       id: generateTransactionId(),
       product: {
-        id: plan.slug,
+        id: billing.interval === "monthly" ? plan.slug : `${plan.slug}-${billing.interval}`,
         amount: chargeAmount,
-        rebill_amount: monthlyPrice,
-        description: `${plan.name} Subscription - Monthly`,
+        ...(billing.isRecurring ? { rebill_amount: billing.basePrice } : {}),
+        description: productDescription,
       },
       user: {
         id: stringToNumericId(user.id),
@@ -108,13 +140,17 @@ export async function POST(request: NextRequest) {
         email: user.email,
         ip,
       },
-      success_url: `${config.baseUrl}/suscripcion/resultado?plan=${plan.slug}&status=success`,
-      fail_url: `${config.baseUrl}/suscripcion/resultado?plan=${plan.slug}&status=failed`,
+      success_url: `${config.baseUrl}/suscripcion/resultado?plan=${encodeURIComponent(plan.slug)}&status=success`,
+      fail_url: `${config.baseUrl}/suscripcion/resultado?plan=${encodeURIComponent(plan.slug)}&status=failed`,
       notification_url: `${config.baseUrl}/api/webhooks/easierpay`,
       custom: {
         type: "subscription",
         planId: plan.id,
         userId: user.id,
+        billingInterval: billing.interval,
+        durationDays: billing.durationDays,
+        baseAmount: billing.basePrice,
+        autoRenew: billing.isRecurring,
         referralCodeId: referralCodeId ?? undefined,
         referralDiscountPercent: referralDiscountPercent || undefined,
       },
@@ -128,7 +164,12 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    return NextResponse.json({ payLink: result["pay-link"] })
+    return NextResponse.json({
+      payLink: result["pay-link"],
+      gateway: "easierpay",
+      billingInterval: billing.interval,
+      isRecurring: billing.isRecurring,
+    })
   } catch (error) {
     console.error("[EasierPay] Error initiating subscription:", error)
     return NextResponse.json(

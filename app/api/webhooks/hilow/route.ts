@@ -27,6 +27,10 @@ interface HilowWebhookCustomData {
   userId?: string
   referralCodeId?: string
   referralDiscountPercent?: number
+  billingInterval?: string
+  durationDays?: number
+  baseAmount?: number
+  autoRenew?: boolean
 }
 
 interface HilowWebhookPayload {
@@ -303,6 +307,14 @@ async function handleSubscriptionEvent(
         referralCodeId: context.referralCodeId || null,
         referralDiscountPercent: Number(context.referralDiscountPercent || 0),
         currentPeriodEnd: payload.currentPeriodEnd,
+        billingInterval: context.billingInterval,
+        durationDays: typeof context.durationDays === "number" ? context.durationDays : null,
+        baseAmount:
+          typeof context.baseAmount === "number"
+            ? context.baseAmount
+            : typeof payload.amountInCents === "number" && payload.amountInCents > 0
+              ? payload.amountInCents / 100
+              : null,
       })
       break
 
@@ -314,6 +326,8 @@ async function handleSubscriptionEvent(
         planId: context.planId || null,
         paymentGateway: "hilow",
         reason: payload.reason,
+        billingInterval: context.billingInterval,
+        baseAmount: typeof context.baseAmount === "number" ? context.baseAmount : null,
       })
       break
 
@@ -326,6 +340,14 @@ async function handleSubscriptionEvent(
         transactionId: transactionId || `hilow_ren_${Date.now()}`,
         gatewaySubscriptionId: subscriptionId,
         currentPeriodEnd: payload.currentPeriodEnd,
+        billingInterval: context.billingInterval,
+        durationDays: typeof context.durationDays === "number" ? context.durationDays : null,
+        baseAmount:
+          typeof context.baseAmount === "number"
+            ? context.baseAmount
+            : typeof payload.amountInCents === "number" && payload.amountInCents > 0
+              ? payload.amountInCents / 100
+              : null,
       })
       break
 

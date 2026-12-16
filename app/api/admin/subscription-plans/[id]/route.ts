@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server"
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
+import {
+  deletePlanBillingConfig,
+  getPlanBillingConfig,
+  setPlanBillingConfig,
+} from "@/lib/subscription-billing"
 import { z } from "zod"
 
 const planSchema = z.object({
@@ -10,7 +15,9 @@ const planSchema = z.object({
   level: z.number().int().min(0).optional(),
   icon: z.string().optional().nullable(),
   monthlyPrice: z.number().min(0).optional(),
-  yearlyPrice: z.number().optional().nullable(),
+  quarterlyPrice: z.number().min(0).optional().nullable(),
+  yearlyPrice: z.number().min(0).optional().nullable(),
+  billingInterval: z.enum(["monthly", "quarterly", "yearly"]).optional(),
   features: z.any().optional(),
   maxVideoQuality: z.string().optional(),
   canComment: z.boolean().optional(),
@@ -25,27 +32,49 @@ const planSchema = z.object({
   isFree: z.boolean().optional(),
 })
 
+async function verifyAdminSession() {
+  const session = await auth()
+  if (!session?.user?.id) {
+    return NextResponse.json({ error: "No autenticado" }, { status: 401 })
+  }
+  const user = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    select: { isAdmin: true },
+  })
+  if (!user?.isAdmin) {
+    return NextResponse.json({ error: "No autorizado" }, { status: 403 })
+  }
+  return null
+}
+
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session?.user?.isAdmin) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
+    const authError = await verifyAdminSession()
+    if (authError) return authError
 
     const { id } = await params
 
-    const plan = await prisma.subscriptionPlan.findUnique({
-      where: { id },
-    })
+    const [plan, billing] = await Promise.all([
+      prisma.subscriptionPlan.findUnique({
+        where: { id },
+      }),
+      getPlanBillingConfig(id),
+    ])
 
     if (!plan) {
       return NextResponse.json({ error: "Plan no encontrado" }, { status: 404 })
     }
 
-    return NextResponse.json({ plan })
+    return NextResponse.json({
+      plan: {
+        ...plan,
+        billingInterval: billing.billingInterval,
+        quarterlyPrice: billing.quarterlyPrice,
+      },
+    })
   } catch (error) {
     console.error("Error fetching subscription plan:", error)
     return NextResponse.json({ error: "Error al obtener plan" }, { status: 500 })
@@ -57,14 +86,13 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session?.user?.isAdmin) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
+    const authError = await verifyAdminSession()
+    if (authError) return authError
 
     const { id } = await params
     const body = await request.json()
-    const data = planSchema.parse(body)
+    const parsed = planSchema.parse(body)
+    const { billingInterval, quarterlyPrice, ...prismaData } = parsed
 
     // Check if plan exists
     const existingPlan = await prisma.subscriptionPlan.findUnique({
@@ -76,9 +104,9 @@ export async function PATCH(
     }
 
     // If changing slug, check it doesn't conflict
-    if (data.slug && data.slug !== existingPlan.slug) {
+    if (prismaData.slug && prismaData.slug !== existingPlan.slug) {
       const slugExists = await prisma.subscriptionPlan.findUnique({
-        where: { slug: data.slug },
+        where: { slug: prismaData.slug },
       })
       if (slugExists) {
         return NextResponse.json({ error: "Este slug ya existe" }, { status: 400 })
@@ -86,19 +114,37 @@ export async function PATCH(
     }
 
     // If setting as default, remove default from others
-    if (data.isDefault) {
+    if (prismaData.isDefault) {
       await prisma.subscriptionPlan.updateMany({
         where: { isDefault: true, id: { not: id } },
         data: { isDefault: false },
       })
     }
 
+    if (billingInterval && billingInterval !== "monthly") {
+      prismaData.yearlyPrice = null
+    }
+
     const plan = await prisma.subscriptionPlan.update({
       where: { id },
-      data,
+      data: prismaData,
     })
 
-    return NextResponse.json({ plan })
+    const billing =
+      billingInterval !== undefined || quarterlyPrice !== undefined
+        ? await setPlanBillingConfig(id, {
+            billingInterval,
+            quarterlyPrice,
+          })
+        : await getPlanBillingConfig(id)
+
+    return NextResponse.json({
+      plan: {
+        ...plan,
+        billingInterval: billing.billingInterval,
+        quarterlyPrice: billing.quarterlyPrice,
+      },
+    })
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: error.errors[0].message }, { status: 400 })
@@ -113,10 +159,8 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session?.user?.isAdmin) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
+    const authError = await verifyAdminSession()
+    if (authError) return authError
 
     const { id } = await params
 
@@ -156,6 +200,8 @@ export async function DELETE(
     await prisma.subscriptionPlan.delete({
       where: { id },
     })
+
+    await deletePlanBillingConfig(id)
 
     return NextResponse.json({ success: true })
   } catch (error) {

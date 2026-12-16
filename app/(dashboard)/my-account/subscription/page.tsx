@@ -7,7 +7,19 @@ import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import { getUserHilowSubscription } from "@/lib/hilow"
 import { getPersonalizedUpsellOffer } from "@/lib/personalized-upsell"
-import { formatPaymentGatewayLabel } from "@/lib/payment-settings"
+import {
+  formatPaymentGatewayLabel,
+  getPaymentProcessorSettings,
+  normalizePaymentProcessor,
+} from "@/lib/payment-settings"
+import {
+  DEFAULT_PLAN_BILLING_CONFIG,
+  getAllPlanBillingConfigs,
+  getPlanAvailableIntervals,
+  isIntervalRecurringForProcessor,
+  resolveCheckoutBilling,
+  type BillingInterval,
+} from "@/lib/subscription-billing"
 import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
 import { formatLocaleDate } from "@/lib/i18n/format"
 import { redirect } from "next/navigation"
@@ -45,7 +57,16 @@ export default async function SuscripcionPage({
     getTranslations("common", locale),
   ])
 
-  const [resolvedParams, user, subscriptionPlans, billingHistory, hilowSubscription, upsellOffer] = await Promise.all([
+  const [
+    resolvedParams,
+    user,
+    subscriptionPlans,
+    billingHistory,
+    hilowSubscription,
+    upsellOffer,
+    billingConfigs,
+    paymentSettings,
+  ] = await Promise.all([
     searchParams,
     prisma.user.findUnique({
       where: { id: session.user.id },
@@ -69,6 +90,8 @@ export default async function SuscripcionPage({
     }),
     getUserHilowSubscription(session.user.id),
     getPersonalizedUpsellOffer(session.user.id, locale),
+    getAllPlanBillingConfigs(),
+    getPaymentProcessorSettings(),
   ])
   const highlightedPlanSlug = resolvedParams?.plan || upsellOffer?.targetPlanSlug || null
 
@@ -80,13 +103,67 @@ export default async function SuscripcionPage({
   const currentPlan = user.SubscriptionPlan
   const currentPlanName = currentPlan?.name || t("overview.visitorPlan")
   const isFreeOrNoPlan = !currentPlan || currentPlan.isFree
-  const latestGateway = billingHistory[0]?.paymentGateway || (hilowSubscription ? "hilow" : null)
+  const latestHistory = billingHistory[0] ?? null
+  const latestGateway = latestHistory?.paymentGateway || (hilowSubscription ? "hilow" : null)
   const isActiveHilowSubscription = Boolean(
     isActive && !isFreeOrNoPlan && hilowSubscription?.subscriptionId && latestGateway === "hilow"
   )
 
-  // Get current plan price
-  const currentPlanPrice = currentPlan ? Number(currentPlan.monthlyPrice) : 0
+  // Infer current billing interval from latest history duration or plan config
+  const currentPlanBilling = currentPlan
+    ? (billingConfigs[currentPlan.id] ?? DEFAULT_PLAN_BILLING_CONFIG)
+    : DEFAULT_PLAN_BILLING_CONFIG
+  let currentBillingInterval: BillingInterval = currentPlanBilling.billingInterval
+  if (
+    currentPlan &&
+    latestHistory &&
+    latestHistory.planId === currentPlan.id &&
+    latestHistory.startDate &&
+    latestHistory.endDate
+  ) {
+    const durationDays = Math.round(
+      (new Date(latestHistory.endDate).getTime() - new Date(latestHistory.startDate).getTime()) /
+        (1000 * 60 * 60 * 24)
+    )
+    if (durationDays >= 300) {
+      currentBillingInterval = "yearly"
+    } else if (durationDays >= 75) {
+      currentBillingInterval = "quarterly"
+    } else if (durationDays > 0) {
+      currentBillingInterval = "monthly"
+    }
+  }
+
+  const currentProcessor = normalizePaymentProcessor(
+    latestGateway,
+    paymentSettings.subscriptionProcessor
+  )
+
+  // Determine whether the active subscription auto-renews or is a one-time pass
+  const isCurrentAutoRenew = isActive && !isFreeOrNoPlan
+    ? latestGateway === "hilow"
+      ? Boolean(hilowSubscription?.subscriptionId && !hilowSubscription.cancelAtPeriodEnd)
+      : latestGateway === "easierpay"
+        ? Boolean(user.easierpaySubscriptionId)
+        : isIntervalRecurringForProcessor(currentBillingInterval, currentProcessor)
+    : false
+
+  // Get current plan price for the active billing interval
+  const currentPlanPrice = currentPlan
+    ? resolveCheckoutBilling(
+        currentPlan,
+        currentPlanBilling,
+        currentBillingInterval,
+        currentProcessor
+      ).basePrice
+    : 0
+
+  const currentPeriodSuffix =
+    currentBillingInterval === "quarterly"
+      ? t("subscription.perQuarterly")
+      : currentBillingInterval === "yearly"
+        ? t("subscription.perYearly")
+        : t("subscription.perMonthly")
 
   // El plan "Visitante" (sin cuenta) no aplica a usuarios logueados
   const visiblePlans = subscriptionPlans.filter(
@@ -96,6 +173,8 @@ export default async function SuscripcionPage({
   // Transform plans for the card component
   const transformedPlans = visiblePlans.map((plan) => {
     const features = Array.isArray(plan.features) ? (plan.features as { text: string; included: boolean }[]) : []
+    const planBillingConfig = billingConfigs[plan.id] ?? DEFAULT_PLAN_BILLING_CONFIG
+    const availableIntervals = getPlanAvailableIntervals(plan, planBillingConfig)
     const monthlyPrice = Number(plan.monthlyPrice)
 
     // Format price
@@ -122,12 +201,16 @@ export default async function SuscripcionPage({
       name: plan.name,
       slug: plan.slug,
       price: priceDisplay,
+      isFree: plan.isFree,
+      billingInterval: planBillingConfig.billingInterval,
+      availableIntervals,
       description: plan.description || "",
       features: features.map((f) => ({
         text: typeof f === "string" ? f : f.text,
         included: typeof f === "string" ? true : f.included,
       })),
       buttonText,
+      joinButtonText: plan.isFree ? "" : t("subscription.joinPlan", { name: plan.name }),
       isCurrentPlan: plan.id === currentPlan?.id,
     }
   })
@@ -183,11 +266,14 @@ export default async function SuscripcionPage({
 
                 {currentPlanPrice > 0 && (
                   <div className="flex items-baseline gap-1">
-                    <span className="text-[var(--accent-color)] font-montserrat text-[32px] font-bold">
-                      {currentPlanPrice.toFixed(0)} €
+                    <span className="text-[var(--accent-color)] font-montserrat text-[32px] font-bold tabular-nums">
+                      {Number.isInteger(currentPlanPrice)
+                        ? currentPlanPrice.toFixed(0)
+                        : currentPlanPrice.toFixed(2)}{" "}
+                      €
                     </span>
                     <span className="font-montserrat text-[14px] font-normal" style={{ color: "var(--text-muted)" }}>
-                      {t("subscription.perMonthly")}
+                      {currentPeriodSuffix}
                     </span>
                   </div>
                 )}
@@ -207,9 +293,9 @@ export default async function SuscripcionPage({
                 </span>
                 {isActive && (
                   <span className="font-montserrat text-[14px] font-normal leading-5" style={{ color: "var(--text-muted)" }}>
-                    {isActiveHilowSubscription && hilowSubscription?.cancelAtPeriodEnd
-                      ? t("subscription.endsOn", { date: formatDate(user.subscriptionEnd, locale, notAvailable) })
-                      : t("subscription.autoRenews")}
+                    {isCurrentAutoRenew
+                      ? t("subscription.autoRenews")
+                      : t("subscription.endsOn", { date: formatDate(user.subscriptionEnd, locale, notAvailable) })}
                   </span>
                 )}
               </div>
@@ -325,10 +411,14 @@ export default async function SuscripcionPage({
                         ? t("subscription.billingCancelledDesc", {
                             date: formatDate(user.subscriptionEnd, locale, notAvailable),
                           })
-                        : t("subscription.billingAutoRenewDesc", {
-                            date: formatDate(user.subscriptionEnd, locale, notAvailable),
-                            amount: `${currentPlanPrice.toFixed(2)} €`,
-                          })}
+                        : isCurrentAutoRenew
+                          ? t("subscription.billingAutoRenewDesc", {
+                              date: formatDate(user.subscriptionEnd, locale, notAvailable),
+                              amount: `${currentPlanPrice.toFixed(2)} €`,
+                            })
+                          : t("subscription.billingOneTimeDesc", {
+                              date: formatDate(user.subscriptionEnd, locale, notAvailable),
+                            })}
                     </span>
                     {isActiveHilowSubscription && hilowSubscription && (
                       <CancelHilowSubscriptionButton
@@ -353,6 +443,8 @@ export default async function SuscripcionPage({
               <SubscriptionPlansClient
                 plans={transformedPlans}
                 highlightedPlanSlug={highlightedPlanSlug}
+                subscriptionProcessor={paymentSettings.subscriptionProcessor}
+                currentBillingInterval={isActive && !isFreeOrNoPlan ? currentBillingInterval : null}
               />
             </div>
 

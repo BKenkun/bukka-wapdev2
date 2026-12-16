@@ -392,7 +392,12 @@
       "billingHistory": "Abrechnungsverlauf",
       "noBillingHistory": "Kein Abrechnungsverlauf verfügbar",
       "joinPlan": "{name} wählen",
-      "paidOn": "Bezahlt am {date}"
+      "paidOn": "Bezahlt am {date}",
+      "perQuarterly": "/ 90 Tage",
+      "perYearly": "/ Jahr",
+      "billingOneTimeDesc": "Dein Zugangspass endet am {date}. Es erfolgt keine automatische Abbuchung; du kannst jederzeit manuell verlängern.",
+      "redirectingToGateway": "Weiterleitung zum Zahlungsanbieter...",
+      "subscribeError": "Fehler bei der Verarbeitung des Abonnements"
     },
     "overview": {
       "helloUser": "Hallo, {name}",
@@ -1187,7 +1192,18 @@
       "fullAccessTitle": "VOLLER ZUGANG MIT {plan}",
       "catalogUpgradeDesc": "Schalte unbegrenztes {quality}-Streaming, vollständige Galerien und exklusive Vorteile frei.",
       "joinPlan": "{plan} wählen"
-    }
+    },
+    "cycleMonthly": "Monatlich",
+    "cycleQuarterly": "Vierteljährlich",
+    "cycleYearly": "Jährlich",
+    "perQuarterShort": "/ 90 Tage",
+    "perYearShort": "/ Jahr",
+    "savePercent": "{percent}% sparen",
+    "equivalentPerMonth": "{price} €/Monat",
+    "autoRenewsMonthly": "Automatische monatliche Verlängerung",
+    "autoRenewsYearly": "Automatische jährliche Verlängerung",
+    "oneTimePassDays": "Einmalzahlung · {days} Tage Zugang",
+    "recommendedBadge": "Empfohlen"
   },
   "contact": {
     "title": "Kontakt & Support",

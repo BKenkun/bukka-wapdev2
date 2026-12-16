@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server"
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
+import {
+  DEFAULT_PLAN_BILLING_CONFIG,
+  getAllPlanBillingConfigs,
+  setPlanBillingConfig,
+} from "@/lib/subscription-billing"
 import { z } from "zod"
 
 const planSchema = z.object({
@@ -10,7 +15,9 @@ const planSchema = z.object({
   level: z.number().int().min(0).default(0),
   icon: z.string().optional().nullable(),
   monthlyPrice: z.number().min(0).default(0),
-  yearlyPrice: z.number().optional().nullable(),
+  quarterlyPrice: z.number().min(0).optional().nullable(),
+  yearlyPrice: z.number().min(0).optional().nullable(),
+  billingInterval: z.enum(["monthly", "quarterly", "yearly"]).default("monthly"),
   features: z.any().optional().default([]),
   maxVideoQuality: z.string().default("720p"),
   canComment: z.boolean().default(false),
@@ -43,8 +50,8 @@ export async function GET() {
       return NextResponse.json({ error: "No autorizado" }, { status: 403 })
     }
 
-    // Get plans with user counts
-    const [plans, userCounts] = await Promise.all([
+    // Get plans with user counts and billing config metadata
+    const [plans, userCounts, billingConfigs] = await Promise.all([
       prisma.subscriptionPlan.findMany({
         orderBy: { level: "asc" },
       }),
@@ -52,6 +59,7 @@ export async function GET() {
         by: ["subscriptionPlanId"],
         _count: { id: true },
       }),
+      getAllPlanBillingConfigs(),
     ])
 
     // Map user counts
@@ -62,11 +70,16 @@ export async function GET() {
       }
     })
 
-    // Add user counts to each plan
-    const plansWithCounts = plans.map((plan) => ({
-      ...plan,
-      userCount: countsByPlanId[plan.id] || 0,
-    }))
+    // Add user counts and billing config to each plan
+    const plansWithCounts = plans.map((plan) => {
+      const billing = billingConfigs[plan.id] ?? DEFAULT_PLAN_BILLING_CONFIG
+      return {
+        ...plan,
+        billingInterval: billing.billingInterval,
+        quarterlyPrice: billing.quarterlyPrice,
+        userCount: countsByPlanId[plan.id] || 0,
+      }
+    })
 
     // Get stats
     const totalUsers = await prisma.user.count()
@@ -142,7 +155,7 @@ export async function POST(request: Request) {
         level: data.level,
         icon: data.icon,
         monthlyPrice: data.monthlyPrice,
-        yearlyPrice: data.yearlyPrice,
+        yearlyPrice: data.billingInterval === "monthly" ? data.yearlyPrice : null,
         features: data.features,
         maxVideoQuality: data.maxVideoQuality,
         canComment: data.canComment,
@@ -158,7 +171,18 @@ export async function POST(request: Request) {
       },
     })
 
-    return NextResponse.json({ plan })
+    const billing = await setPlanBillingConfig(plan.id, {
+      billingInterval: data.billingInterval,
+      quarterlyPrice: data.billingInterval === "monthly" ? data.quarterlyPrice ?? null : null,
+    })
+
+    return NextResponse.json({
+      plan: {
+        ...plan,
+        billingInterval: billing.billingInterval,
+        quarterlyPrice: billing.quarterlyPrice,
+      },
+    })
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: error.errors[0].message }, { status: 400 })

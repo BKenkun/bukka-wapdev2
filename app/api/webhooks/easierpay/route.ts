@@ -15,6 +15,11 @@ import {
   resolveActiveRenewalReferralCode,
   revertPaymentReferral,
 } from "@/lib/payment-fulfillment"
+import {
+  getPlanBillingConfig,
+  resolveCheckoutBilling,
+  toPositivePrice,
+} from "@/lib/subscription-billing"
 
 // EasierPay webhook actions
 type EasierPayAction = "BAJA" | "RENOVACION" | "VENTA" | "DEVOLUCION" | "REEMBOLSO"
@@ -38,6 +43,10 @@ interface EasierPayWebhookPayload {
     userId?: string
     referralCodeId?: string
     referralDiscountPercent?: number
+    billingInterval?: string
+    durationDays?: number
+    baseAmount?: number
+    autoRenew?: boolean
   } | null
 }
 
@@ -234,23 +243,39 @@ async function handleSubscriptionWebhook(
 
   const userName = user.name || "Cliente"
   const userEmail = user.email
-  const monthlyPrice = Number(plan.monthlyPrice)
+  const planBillingConfig = await getPlanBillingConfig(plan.id)
+  const resolvedBilling = resolveCheckoutBilling(
+    plan,
+    planBillingConfig,
+    custom.billingInterval,
+    "easierpay"
+  )
+  const durationDays =
+    typeof custom.durationDays === "number" &&
+    [30, 90, 365].includes(Math.round(custom.durationDays))
+      ? Math.round(custom.durationDays)
+      : resolvedBilling.durationDays
+  const cycleBaseAmount = toPositivePrice(custom.baseAmount) || resolvedBilling.basePrice
+  const isRecurring =
+    typeof custom.autoRenew === "boolean" ? custom.autoRenew : resolvedBilling.isRecurring
 
   switch (action) {
     case "VENTA": {
       if (result === "OK") {
         const now = new Date()
         const subscriptionEnd = new Date(now)
-        subscriptionEnd.setDate(subscriptionEnd.getDate() + 30)
+        subscriptionEnd.setDate(subscriptionEnd.getDate() + durationDays)
 
-        // Activate subscription
+        // Activate subscription (only persist easierpaySubscriptionId when recurring)
         await prisma.user.update({
           where: { id: userId },
           data: {
             subscriptionPlanId: plan.id,
             subscriptionStart: now,
             subscriptionEnd,
-            easierpaySubscriptionId: String(id_suscripcion || id_transaccion),
+            easierpaySubscriptionId: isRecurring
+              ? String(id_suscripcion || id_transaccion)
+              : null,
             activeReferralCodeId: custom.referralCodeId || null,
           },
         })
@@ -258,9 +283,9 @@ async function handleSubscriptionWebhook(
         // Compute charged amount taking into account first-payment referral discount
         const refDiscountPct = Number(custom.referralDiscountPercent || 0)
         const chargedAmount = refDiscountPct > 0
-          ? Math.max(0, Math.round((monthlyPrice * (1 - refDiscountPct / 100)) * 100) / 100)
-          : monthlyPrice
-        const refDiscountAmount = Math.max(0, Math.round((monthlyPrice - chargedAmount) * 100) / 100)
+          ? Math.max(0, Math.round((cycleBaseAmount * (1 - refDiscountPct / 100)) * 100) / 100)
+          : cycleBaseAmount
+        const refDiscountAmount = Math.max(0, Math.round((cycleBaseAmount - chargedAmount) * 100) / 100)
 
         // Create history record
         const history = await prisma.subscriptionHistory.create({
@@ -306,13 +331,13 @@ async function handleSubscriptionWebhook(
             features,
             startDate: now,
             nextBillingDate: subscriptionEnd,
-            amount: monthlyPrice,
+            amount: chargedAmount,
           }),
           metadata: { userId, planId: plan.id },
         })
 
         console.log(
-          `[EasierPay Webhook] Subscription activated: user=${userId} plan=${plan.name}`
+          `[EasierPay Webhook] Subscription activated: user=${userId} plan=${plan.name} days=${durationDays} recurring=${isRecurring}`
         )
         await createAdminNotification({
           type: "NEW_SUBSCRIPTION",
@@ -334,7 +359,7 @@ async function handleSubscriptionWebhook(
           react: SubscriptionPaymentFailedTemplate({
             customerName: userName,
             planName: plan.name,
-            amount: monthlyPrice,
+            amount: cycleBaseAmount,
             reason: "We were unable to process your subscription payment",
           }),
           metadata: { userId, planId: plan.id },
@@ -351,11 +376,11 @@ async function handleSubscriptionWebhook(
 
     case "RENOVACION": {
       if (result === "OK") {
-        // Extend subscription by 30 days from current end or now
+        // Extend subscription by cycle durationDays from current end or now
         const currentEnd = user.subscriptionEnd || new Date()
         const baseDate = currentEnd > new Date() ? currentEnd : new Date()
         const newEnd = new Date(baseDate)
-        newEnd.setDate(newEnd.getDate() + 30)
+        newEnd.setDate(newEnd.getDate() + durationDays)
 
         await prisma.user.update({
           where: { id: userId },
@@ -372,7 +397,7 @@ async function handleSubscriptionWebhook(
             planId: plan.id,
             startDate: new Date(),
             endDate: newEnd,
-            amount: monthlyPrice,
+            amount: cycleBaseAmount,
             currency: "EUR",
             paymentGateway: "easierpay",
             transactionId: String(id_transaccion),
@@ -387,7 +412,7 @@ async function handleSubscriptionWebhook(
             isRenewal: true,
             userId,
             subscriptionHistoryId: history.id,
-            amount: monthlyPrice,
+            amount: cycleBaseAmount,
             discountAmount: 0,
           })
         }
@@ -401,13 +426,13 @@ async function handleSubscriptionWebhook(
             planName: plan.name,
             renewedAt: new Date(),
             nextBillingDate: newEnd,
-            amount: monthlyPrice,
+            amount: cycleBaseAmount,
           }),
           metadata: { userId, planId: plan.id },
         })
 
         console.log(
-          `[EasierPay Webhook] Subscription renewed: user=${userId} until=${newEnd.toISOString()}`
+          `[EasierPay Webhook] Subscription renewed: user=${userId} days=${durationDays} until=${newEnd.toISOString()}`
         )
       } else {
         console.warn(
@@ -423,8 +448,8 @@ async function handleSubscriptionWebhook(
           react: SubscriptionPaymentFailedTemplate({
             customerName: userName,
             planName: plan.name,
-            amount: monthlyPrice,
-            reason: "We were unable to charge your monthly renewal",
+            amount: cycleBaseAmount,
+            reason: "We were unable to charge your subscription renewal",
           }),
           metadata: { userId, planId: plan.id },
         })

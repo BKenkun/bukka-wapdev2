@@ -29,6 +29,10 @@ import {
   IconCurrencyEuro,
   IconPlus,
 } from "@tabler/icons-react"
+import {
+  computeDiscountedCyclePrice,
+  type BillingInterval,
+} from "@/lib/subscription-billing-shared"
 
 export default function NewSubscriptionPage() {
   const router = useRouter()
@@ -40,7 +44,9 @@ export default function NewSubscriptionPage() {
     description: "",
     level: 0,
     icon: "",
+    billingInterval: "monthly" as BillingInterval,
     monthlyPrice: 0,
+    quarterlyPrice: "",
     yearlyPrice: "",
     maxVideoQuality: "720p",
     canComment: false,
@@ -74,8 +80,16 @@ export default function NewSubscriptionPage() {
         description: formData.description || null,
         level: formData.level,
         icon: formData.icon || null,
+        billingInterval: formData.billingInterval,
         monthlyPrice: formData.monthlyPrice,
-        yearlyPrice: formData.yearlyPrice ? parseFloat(formData.yearlyPrice) : null,
+        quarterlyPrice:
+          formData.billingInterval === "monthly" && formData.quarterlyPrice
+            ? parseFloat(formData.quarterlyPrice)
+            : null,
+        yearlyPrice:
+          formData.billingInterval === "monthly" && formData.yearlyPrice
+            ? parseFloat(formData.yearlyPrice)
+            : null,
         features: [],
         maxVideoQuality: formData.maxVideoQuality || "720p",
         canComment: formData.canComment,
@@ -206,35 +220,162 @@ export default function NewSubscriptionPage() {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <IconCurrencyEuro className="size-5" />
-                  Precios
+                  Precios y Periodicidad
                 </CardTitle>
               </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-2 gap-4">
+              <CardContent className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="billingInterval">Periodicidad del plan</Label>
+                  <Select
+                    value={formData.billingInterval}
+                    onValueChange={(value) =>
+                      setFormData({ ...formData, billingInterval: value as BillingInterval })
+                    }
+                  >
+                    <SelectTrigger id="billingInterval">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="monthly">
+                        Mensual · 30 días (permite añadir opciones Trimestral y Anual)
+                      </SelectItem>
+                      <SelectItem value="quarterly">
+                        Solo Trimestral · 90 días
+                      </SelectItem>
+                      <SelectItem value="yearly">
+                        Solo Anual · 365 días
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {formData.billingInterval === "monthly" ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="monthlyPrice">Mensual (€)</Label>
+                      <Input
+                        id="monthlyPrice"
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={formData.monthlyPrice}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            monthlyPrice: parseFloat(e.target.value) || 0,
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-1">
+                        <Label htmlFor="quarterlyPrice">Trimestral (€)</Label>
+                        {formData.monthlyPrice > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setFormData((prev) => ({
+                                ...prev,
+                                quarterlyPrice: computeDiscountedCyclePrice(
+                                  prev.monthlyPrice,
+                                  "quarterly",
+                                  5
+                                ).toFixed(2),
+                              }))
+                            }
+                            className="text-[11px] text-primary hover:underline cursor-pointer"
+                          >
+                            Auto -5%
+                          </button>
+                        )}
+                      </div>
+                      <Input
+                        id="quarterlyPrice"
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={formData.quarterlyPrice}
+                        onChange={(e) =>
+                          setFormData({ ...formData, quarterlyPrice: e.target.value })
+                        }
+                        placeholder="Opcional (90 días)"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-1">
+                        <Label htmlFor="yearlyPrice">Anual (€)</Label>
+                        {formData.monthlyPrice > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setFormData((prev) => ({
+                                ...prev,
+                                yearlyPrice: computeDiscountedCyclePrice(
+                                  prev.monthlyPrice,
+                                  "yearly",
+                                  10
+                                ).toFixed(2),
+                              }))
+                            }
+                            className="text-[11px] text-primary hover:underline cursor-pointer"
+                          >
+                            Auto -10%
+                          </button>
+                        )}
+                      </div>
+                      <Input
+                        id="yearlyPrice"
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={formData.yearlyPrice}
+                        onChange={(e) =>
+                          setFormData({ ...formData, yearlyPrice: e.target.value })
+                        }
+                        placeholder="Opcional (365 días)"
+                      />
+                    </div>
+                  </div>
+                ) : (
                   <div className="space-y-2">
-                    <Label htmlFor="monthlyPrice">Mensual (€)</Label>
+                    <Label htmlFor="monthlyPrice">
+                      {formData.billingInterval === "quarterly"
+                        ? "Precio Trimestral · 90 días (€)"
+                        : "Precio Anual · 365 días (€)"}
+                    </Label>
                     <Input
                       id="monthlyPrice"
                       type="number"
                       step="0.01"
                       min="0"
                       value={formData.monthlyPrice}
-                      onChange={(e) => setFormData({ ...formData, monthlyPrice: parseFloat(e.target.value) || 0 })}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          monthlyPrice: parseFloat(e.target.value) || 0,
+                        })
+                      }
                     />
+                    {formData.monthlyPrice > 0 && (
+                      <p className="text-xs text-muted-foreground">
+                        Equivale a{" "}
+                        {(
+                          formData.monthlyPrice /
+                          (formData.billingInterval === "quarterly" ? 3 : 12)
+                        ).toFixed(2)}
+                        €/mes
+                      </p>
+                    )}
                   </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="yearlyPrice">Anual (€)</Label>
-                    <Input
-                      id="yearlyPrice"
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      value={formData.yearlyPrice}
-                      onChange={(e) => setFormData({ ...formData, yearlyPrice: e.target.value })}
-                      placeholder="Opcional"
-                    />
-                  </div>
-                </div>
+                )}
+
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Pasarelas: con <strong>Hilow</strong>, Mensual y Anual se renuevan
+                  automáticamente y Trimestral funciona como pase de pago único de 90 días. Con{" "}
+                  <strong>EasierPay</strong>, Mensual se renueva automáticamente y Trimestral/Anual
+                  funcionan como pase de pago único (90/365 días) con aviso automático antes de
+                  caducar.
+                </p>
               </CardContent>
             </Card>
 

@@ -6,11 +6,17 @@ interface FeatureItem {
 interface SubscriptionPlanCardProps {
   name: string
   price: string
+  periodLabel?: string
+  subPriceText?: string
+  billingNote?: string
   description: string
   features: FeatureItem[]
   buttonText: string
   isCurrentPlan?: boolean
   isRecommended?: boolean
+  currentPlanBadgeText?: string
+  recommendedBadgeText?: string
+  processingText?: string
   planId?: string
   onSubscribe?: (planId: string) => void
   subscribing?: boolean
@@ -56,11 +62,17 @@ const XIcon = () => (
 export function SubscriptionPlanCard({
   name,
   price,
+  periodLabel,
+  subPriceText,
+  billingNote,
   description,
   features,
   buttonText,
   isCurrentPlan = false,
   isRecommended = false,
+  currentPlanBadgeText = "Current Plan",
+  recommendedBadgeText = "Recommended",
+  processingText = "Redirecting...",
   planId,
   onSubscribe,
   subscribing = false,
@@ -87,41 +99,74 @@ export function SubscriptionPlanCard({
             color: "#FFFFFF",
           }}
         >
-          {isCurrentPlan ? "Current Plan" : "Recommended"}
+          {isCurrentPlan ? currentPlanBadgeText : recommendedBadgeText}
         </div>
       )}
 
       <div className="text-center mb-4">
-        <h3 className="font-montserrat text-[18px] font-semibold leading-7" style={{ color: "var(--text-muted)" }}>{name}</h3>
-        <p className="font-montserrat text-[30px] font-bold leading-normal mt-2 tabular-nums" style={{ color: "var(--text-primary)" }}>{price}</p>
-        <p className="font-montserrat text-[14px] font-semibold leading-5 mt-2" style={{ color: "var(--text-primary)" }}>{description}</p>
+        <h3 className="font-montserrat text-[18px] font-semibold leading-7" style={{ color: "var(--text-muted)" }}>
+          {name}
+        </h3>
+        <div className="mt-2 flex items-baseline justify-center gap-1.5 flex-wrap">
+          <p className="font-montserrat text-[30px] font-bold leading-normal tabular-nums" style={{ color: "var(--text-primary)" }}>
+            {price}
+          </p>
+          {periodLabel && (
+            <span className="font-montserrat text-[13px] font-medium" style={{ color: "var(--text-muted)" }}>
+              {periodLabel}
+            </span>
+          )}
+        </div>
+        {subPriceText && (
+          <p
+            className="font-montserrat text-[12px] font-semibold tracking-wide mt-1 tabular-nums"
+            style={{ color: "var(--accent-color)" }}
+          >
+            {subPriceText}
+          </p>
+        )}
+        <p className="font-montserrat text-[14px] font-semibold leading-5 mt-2" style={{ color: "var(--text-primary)" }}>
+          {description}
+        </p>
       </div>
 
       <div className="flex flex-col gap-[14px] flex-1 mt-4">
         {features.map((feature, index) => (
           <div key={index} className="flex items-start gap-3">
             {feature.included ? <CheckIcon /> : <XIcon />}
-            <span className="font-montserrat text-[14px] font-normal leading-5" style={{ color: "var(--text-secondary)" }}>{feature.text}</span>
+            <span className="font-montserrat text-[14px] font-normal leading-5" style={{ color: "var(--text-secondary)" }}>
+              {feature.text}
+            </span>
           </div>
         ))}
       </div>
 
       {showButton && (
-        <button
-          onClick={() => {
-            if (!isCurrentPlan && planId && onSubscribe) {
-              onSubscribe(planId)
-            }
-          }}
-          disabled={subscribing || isCurrentPlan}
-          className={`mt-6 w-full ${
-            isCurrentPlan || isRecommended
-              ? "btn-primary"
-              : "btn-secondary"
-          } ${subscribing ? "opacity-50 cursor-not-allowed" : ""}`}
-        >
-          {subscribing ? "Redirecting..." : buttonText}
-        </button>
+        <div className="mt-6">
+          <button
+            onClick={() => {
+              if (!isCurrentPlan && planId && onSubscribe) {
+                onSubscribe(planId)
+              }
+            }}
+            disabled={subscribing || isCurrentPlan}
+            className={`w-full ${
+              isCurrentPlan || isRecommended
+                ? "btn-primary"
+                : "btn-secondary"
+            } ${subscribing ? "opacity-50 cursor-not-allowed" : ""}`}
+          >
+            {subscribing ? processingText : buttonText}
+          </button>
+          {billingNote && (
+            <p
+              className="mt-2.5 text-center font-montserrat text-[11px] leading-4"
+              style={{ color: "var(--text-muted)" }}
+            >
+              {billingNote}
+            </p>
+          )}
+        </div>
       )}
     </div>
   )

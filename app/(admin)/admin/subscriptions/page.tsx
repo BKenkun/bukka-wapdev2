@@ -61,7 +61,9 @@ interface SubscriptionPlan {
   level: number
   icon: string | null
   monthlyPrice: number
+  quarterlyPrice?: number | null
   yearlyPrice: number | null
+  billingInterval?: "monthly" | "quarterly" | "yearly"
   features: unknown
   maxVideoQuality: string
   canComment: boolean
@@ -348,7 +350,7 @@ export default function SubscriptionsPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Plan</TableHead>
-                  <TableHead>Precio/mes</TableHead>
+                  <TableHead>Precio / Ciclo</TableHead>
                   <TableHead>Nivel</TableHead>
                   <TableHead>Calidad</TableHead>
                   <TableHead className="text-center">Usuarios</TableHead>
@@ -373,12 +375,44 @@ export default function SubscriptionsPage() {
                           {plan.isFree && (
                             <Badge variant="outline" className="text-xs">Gratis</Badge>
                           )}
+                          {!plan.isFree && plan.billingInterval === "quarterly" && (
+                            <Badge variant="outline" className="text-xs">Trimestral</Badge>
+                          )}
+                          {!plan.isFree && plan.billingInterval === "yearly" && (
+                            <Badge variant="outline" className="text-xs">Anual</Badge>
+                          )}
                         </div>
                         <div className="text-xs text-muted-foreground">/{plan.slug}</div>
                       </div>
                     </TableCell>
                     <TableCell>
-                      <span className="font-medium">{Number(plan.monthlyPrice).toFixed(2)}€</span>
+                      {plan.isFree ? (
+                        <span className="font-medium">0.00€</span>
+                      ) : plan.billingInterval === "quarterly" ? (
+                        <div>
+                          <span className="font-medium">{Number(plan.monthlyPrice).toFixed(2)}€</span>
+                          <span className="text-xs text-muted-foreground"> / 90 días</span>
+                        </div>
+                      ) : plan.billingInterval === "yearly" ? (
+                        <div>
+                          <span className="font-medium">{Number(plan.monthlyPrice).toFixed(2)}€</span>
+                          <span className="text-xs text-muted-foreground"> / año</span>
+                        </div>
+                      ) : (
+                        <div>
+                          <div>
+                            <span className="font-medium">{Number(plan.monthlyPrice).toFixed(2)}€</span>
+                            <span className="text-xs text-muted-foreground"> / mes</span>
+                          </div>
+                          {(Number(plan.quarterlyPrice || 0) > 0 || Number(plan.yearlyPrice || 0) > 0) && (
+                            <div className="text-[11px] text-muted-foreground">
+                              {Number(plan.quarterlyPrice || 0) > 0 && `Trim: ${Number(plan.quarterlyPrice).toFixed(2)}€`}
+                              {Number(plan.quarterlyPrice || 0) > 0 && Number(plan.yearlyPrice || 0) > 0 && " · "}
+                              {Number(plan.yearlyPrice || 0) > 0 && `Anual: ${Number(plan.yearlyPrice).toFixed(2)}€`}
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </TableCell>
                     <TableCell>
                       <Badge variant="outline">{plan.level}</Badge>

@@ -4,6 +4,12 @@ import { prisma } from "@/lib/prisma"
 import { SectionHeader } from "@/components/section-header"
 import { PublicPlansClient } from "./public-plans-client"
 import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
+import { getPaymentProcessorSettings } from "@/lib/payment-settings"
+import {
+  DEFAULT_PLAN_BILLING_CONFIG,
+  getAllPlanBillingConfigs,
+  getPlanAvailableIntervals,
+} from "@/lib/subscription-billing"
 
 export async function generateMetadata() {
   const locale = await getRequestLocale()
@@ -24,15 +30,21 @@ export default async function PublicSubscriptionsPage() {
   const locale = await getRequestLocale()
   const t = await getTranslations("subscriptions", locale)
 
-  const subscriptionPlans = await prisma.subscriptionPlan.findMany({
-    where: { isActive: true },
-    orderBy: { level: "asc" },
-  })
+  const [subscriptionPlans, billingConfigs, paymentSettings] = await Promise.all([
+    prisma.subscriptionPlan.findMany({
+      where: { isActive: true },
+      orderBy: { level: "asc" },
+    }),
+    getAllPlanBillingConfigs(),
+    getPaymentProcessorSettings(),
+  ])
 
   const transformedPlans = subscriptionPlans.map((plan) => {
     const features = Array.isArray(plan.features)
       ? (plan.features as { text: string; included: boolean }[])
       : []
+    const billingConfig = billingConfigs[plan.id] ?? DEFAULT_PLAN_BILLING_CONFIG
+    const availableIntervals = getPlanAvailableIntervals(plan, billingConfig)
     const monthlyPrice = Number(plan.monthlyPrice)
 
     const priceDisplay = plan.isFree ? t("free") : `${monthlyPrice.toFixed(2)} €`
@@ -45,6 +57,9 @@ export default async function PublicSubscriptionsPage() {
       name: plan.name,
       slug: plan.slug,
       price: priceDisplay,
+      isFree: plan.isFree,
+      billingInterval: billingConfig.billingInterval,
+      availableIntervals,
       description: plan.description || "",
       features: features.map((f) => ({
         text: typeof f === "string" ? f : f.text,
@@ -69,7 +84,10 @@ export default async function PublicSubscriptionsPage() {
           {t("choosePlanSubtitle")}
         </p>
         <div className="mt-10 max-w-[1400px] w-full mx-auto">
-          <PublicPlansClient plans={transformedPlans} />
+          <PublicPlansClient
+            plans={transformedPlans}
+            subscriptionProcessor={paymentSettings.subscriptionProcessor}
+          />
         </div>
       </main>
     </div>

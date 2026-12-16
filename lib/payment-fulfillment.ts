@@ -16,6 +16,12 @@ import {
   saveUserHilowSubscription,
   cancelHilowSubscription,
 } from "@/lib/hilow"
+import {
+  getPlanBillingConfig,
+  resolveCheckoutBilling,
+  toPositivePrice,
+  type BillingInterval,
+} from "@/lib/subscription-billing"
 
 // ─── Shared Referral Attribution & Reversal ──────────────────────────
 
@@ -402,13 +408,17 @@ export async function fulfillSubscriptionActivated(params: {
   referralCodeId?: string | null
   referralDiscountPercent?: number
   currentPeriodEnd?: string | number | null
+  billingInterval?: BillingInterval | string | null
+  durationDays?: number | null
+  baseAmount?: number | null
 }) {
-  const [user, plan] = await Promise.all([
+  const [user, plan, planBillingConfig] = await Promise.all([
     prisma.user.findUnique({
       where: { id: params.userId },
       include: { SubscriptionPlan: true },
     }),
     prisma.subscriptionPlan.findUnique({ where: { id: params.planId } }),
+    getPlanBillingConfig(params.planId),
   ])
 
   if (!user || !plan) {
@@ -433,8 +443,8 @@ export async function fulfillSubscriptionActivated(params: {
     }
   }
 
-  // If upgrading/changing plan on Hilow while a different Hilow subscription was active, cancel previous one immediately
-  if (params.paymentGateway === "hilow" && params.gatewaySubscriptionId) {
+  // If upgrading/changing plan on Hilow (including switching to a one-time pass), cancel any different active recurring Hilow subscription
+  if (params.paymentGateway === "hilow") {
     const previousHilowSub = await getUserHilowSubscription(user.id)
     if (
       previousHilowSub?.subscriptionId &&
@@ -443,12 +453,27 @@ export async function fulfillSubscriptionActivated(params: {
       await cancelHilowSubscription(previousHilowSub.subscriptionId, true).catch((err) => {
         console.warn("[Hilow] Could not auto-cancel previous subscription on plan change:", err)
       })
+      if (!params.gatewaySubscriptionId) {
+        await clearUserHilowSubscription(user.id)
+      }
     }
   }
 
+  const resolvedBilling = resolveCheckoutBilling(
+    plan,
+    planBillingConfig,
+    params.billingInterval,
+    params.paymentGateway
+  )
+  const durationDays =
+    typeof params.durationDays === "number" &&
+    [30, 90, 365].includes(Math.round(params.durationDays))
+      ? Math.round(params.durationDays)
+      : resolvedBilling.durationDays
+
   const now = new Date()
   const defaultEnd = new Date(now)
-  defaultEnd.setDate(defaultEnd.getDate() + 30)
+  defaultEnd.setDate(defaultEnd.getDate() + durationDays)
   const subscriptionEnd = parseDateOrDefault(params.currentPeriodEnd, defaultEnd)
 
   await prisma.user.update({
@@ -458,8 +483,8 @@ export async function fulfillSubscriptionActivated(params: {
       subscriptionStart: now,
       subscriptionEnd,
       activeReferralCodeId: params.referralCodeId || null,
-      ...(params.paymentGateway === "easierpay" && params.gatewaySubscriptionId
-        ? { easierpaySubscriptionId: params.gatewaySubscriptionId }
+      ...(params.paymentGateway === "easierpay"
+        ? { easierpaySubscriptionId: params.gatewaySubscriptionId || null }
         : {}),
     },
   })
@@ -474,15 +499,15 @@ export async function fulfillSubscriptionActivated(params: {
     })
   }
 
-  const monthlyPrice = Number(plan.monthlyPrice)
+  const cycleBaseAmount = toPositivePrice(params.baseAmount) || resolvedBilling.basePrice
   const refDiscountPct = Number(params.referralDiscountPercent || 0)
   const chargedAmount =
     refDiscountPct > 0
-      ? Math.max(0, Math.round(monthlyPrice * (1 - refDiscountPct / 100) * 100) / 100)
-      : monthlyPrice
+      ? Math.max(0, Math.round(cycleBaseAmount * (1 - refDiscountPct / 100) * 100) / 100)
+      : cycleBaseAmount
   const refDiscountAmount = Math.max(
     0,
-    Math.round((monthlyPrice - chargedAmount) * 100) / 100
+    Math.round((cycleBaseAmount - chargedAmount) * 100) / 100
   )
 
   const history = await prisma.subscriptionHistory.create({
@@ -528,7 +553,7 @@ export async function fulfillSubscriptionActivated(params: {
       features,
       startDate: now,
       nextBillingDate: subscriptionEnd,
-      amount: monthlyPrice,
+      amount: chargedAmount,
     }),
     metadata: { userId: user.id, planId: plan.id },
   })
@@ -548,6 +573,8 @@ export async function fulfillSubscriptionPaymentFailed(params: {
   planId?: string | null
   paymentGateway: PaymentProcessor
   reason?: string
+  billingInterval?: BillingInterval | string | null
+  baseAmount?: number | null
 }) {
   const user = await prisma.user.findUnique({
     where: { id: params.userId },
@@ -560,6 +587,15 @@ export async function fulfillSubscriptionPaymentFailed(params: {
     : user.SubscriptionPlan
   if (!plan) return { handled: false }
 
+  const planBillingConfig = await getPlanBillingConfig(plan.id)
+  const resolvedBilling = resolveCheckoutBilling(
+    plan,
+    planBillingConfig,
+    params.billingInterval,
+    params.paymentGateway
+  )
+  const failedAmount = toPositivePrice(params.baseAmount) || resolvedBilling.basePrice
+
   const gatewayLabel = formatPaymentGatewayLabel(params.paymentGateway)
 
   await sendTemplateEmail({
@@ -569,7 +605,7 @@ export async function fulfillSubscriptionPaymentFailed(params: {
     react: SubscriptionPaymentFailedTemplate({
       customerName: user.name || "Cliente",
       planName: plan.name,
-      amount: Number(plan.monthlyPrice),
+      amount: failedAmount,
       reason: params.reason || "We were unable to process your subscription payment",
     }),
     metadata: { userId: user.id, planId: plan.id },
@@ -592,6 +628,9 @@ export async function fulfillSubscriptionRenewed(params: {
   transactionId: string
   gatewaySubscriptionId?: string | null
   currentPeriodEnd?: string | number | null
+  billingInterval?: BillingInterval | string | null
+  durationDays?: number | null
+  baseAmount?: number | null
 }) {
   const user = await prisma.user.findUnique({
     where: { id: params.userId },
@@ -619,11 +658,24 @@ export async function fulfillSubscriptionRenewed(params: {
     }
   }
 
+  const planBillingConfig = await getPlanBillingConfig(plan.id)
+  const resolvedBilling = resolveCheckoutBilling(
+    plan,
+    planBillingConfig,
+    params.billingInterval,
+    params.paymentGateway
+  )
+  const durationDays =
+    typeof params.durationDays === "number" &&
+    [30, 90, 365].includes(Math.round(params.durationDays))
+      ? Math.round(params.durationDays)
+      : resolvedBilling.durationDays
+
   const now = new Date()
   const currentEnd = user.subscriptionEnd || now
   const baseDate = currentEnd > now ? currentEnd : now
   const defaultNewEnd = new Date(baseDate)
-  defaultNewEnd.setDate(defaultNewEnd.getDate() + 30)
+  defaultNewEnd.setDate(defaultNewEnd.getDate() + durationDays)
   const newEnd = parseDateOrDefault(params.currentPeriodEnd, defaultNewEnd)
 
   await prisma.user.update({
@@ -645,7 +697,7 @@ export async function fulfillSubscriptionRenewed(params: {
     })
   }
 
-  const monthlyPrice = Number(plan.monthlyPrice)
+  const renewalAmount = toPositivePrice(params.baseAmount) || resolvedBilling.basePrice
   const renewalReferralCodeId = await resolveActiveRenewalReferralCode(
     user.activeReferralCodeId
   )
@@ -656,7 +708,7 @@ export async function fulfillSubscriptionRenewed(params: {
       planId: plan.id,
       startDate: now,
       endDate: newEnd,
-      amount: monthlyPrice,
+      amount: renewalAmount,
       currency: "EUR",
       paymentGateway: params.paymentGateway,
       transactionId: params.transactionId,
@@ -671,7 +723,7 @@ export async function fulfillSubscriptionRenewed(params: {
       isRenewal: true,
       userId: user.id,
       subscriptionHistoryId: history.id,
-      amount: monthlyPrice,
+      amount: renewalAmount,
       discountAmount: 0,
     })
   }
@@ -685,7 +737,7 @@ export async function fulfillSubscriptionRenewed(params: {
       planName: plan.name,
       renewedAt: now,
       nextBillingDate: newEnd,
-      amount: monthlyPrice,
+      amount: renewalAmount,
     }),
     metadata: { userId: user.id, planId: plan.id },
   })

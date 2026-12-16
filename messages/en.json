@@ -392,7 +392,12 @@
       "billingHistory": "Billing history",
       "noBillingHistory": "No billing history available",
       "joinPlan": "Join {name}",
-      "paidOn": "Paid on {date}"
+      "paidOn": "Paid on {date}",
+      "perQuarterly": "/ 90 days",
+      "perYearly": "/ year",
+      "billingOneTimeDesc": "Your access pass ends on {date}. You will not be charged automatically; you can renew manually anytime.",
+      "redirectingToGateway": "Redirecting to payment gateway...",
+      "subscribeError": "Error processing subscription"
     },
     "overview": {
       "helloUser": "Hello, {name}",
@@ -1187,7 +1192,18 @@
       "fullAccessTitle": "EXPERIENCE FULL ACCESS WITH {plan}",
       "catalogUpgradeDesc": "Unlock unlimited streaming in {quality}, complete performer galleries, and exclusive member privileges.",
       "joinPlan": "Join {plan}"
-    }
+    },
+    "cycleMonthly": "Monthly",
+    "cycleQuarterly": "Quarterly",
+    "cycleYearly": "Annual",
+    "perQuarterShort": "/ 90 days",
+    "perYearShort": "/ year",
+    "savePercent": "Save {percent}%",
+    "equivalentPerMonth": "{price} €/mo",
+    "autoRenewsMonthly": "Auto-renews monthly",
+    "autoRenewsYearly": "Auto-renews annually",
+    "oneTimePassDays": "One-time pass · {days} days access",
+    "recommendedBadge": "Recommended"
   },
   "contact": {
     "title": "Contact & Support",

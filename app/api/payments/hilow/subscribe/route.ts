@@ -8,6 +8,10 @@ import {
   getHilowConfig,
   isHilowConfigured,
 } from "@/lib/hilow"
+import {
+  getPlanBillingConfig,
+  resolveCheckoutBilling,
+} from "@/lib/subscription-billing"
 
 export async function POST(request: NextRequest) {
   try {
@@ -27,14 +31,18 @@ export async function POST(request: NextRequest) {
     const planId = typeof body?.planId === "string" ? body.planId.trim() : ""
     const referralCode =
       typeof body?.referralCode === "string" ? body.referralCode.trim() : ""
+    const requestedInterval = body?.billingInterval
 
     if (!planId) {
       return NextResponse.json({ error: "planId is required" }, { status: 400 })
     }
 
-    const plan = await prisma.subscriptionPlan.findUnique({
-      where: { id: planId },
-    })
+    const [plan, planBillingConfig] = await Promise.all([
+      prisma.subscriptionPlan.findUnique({
+        where: { id: planId },
+      }),
+      getPlanBillingConfig(planId),
+    ])
 
     if (!plan) {
       return NextResponse.json({ error: "Plan not found" }, { status: 404 })
@@ -54,21 +62,27 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const monthlyPrice = Number(plan.monthlyPrice)
-    if (!Number.isFinite(monthlyPrice) || monthlyPrice <= 0) {
+    const billing = resolveCheckoutBilling(
+      plan,
+      planBillingConfig,
+      requestedInterval,
+      "hilow"
+    )
+
+    if (!Number.isFinite(billing.basePrice) || billing.basePrice <= 0) {
       return NextResponse.json({ error: "Invalid plan price" }, { status: 400 })
     }
 
     // Validate referral code on server and apply discount to first cycle only
     let referralCodeId: string | null = null
     let referralDiscountPercent = 0
-    let firstChargeEur = monthlyPrice
+    let firstChargeEur = billing.basePrice
 
     if (referralCode) {
       const refResult = await validateReferralCode(
         referralCode,
         "subscription",
-        monthlyPrice
+        billing.basePrice
       )
       if (refResult.ok && refResult.referral) {
         referralCodeId = refResult.referral.id
@@ -76,15 +90,20 @@ export async function POST(request: NextRequest) {
         if (referralDiscountPercent > 0) {
           firstChargeEur = Math.max(
             0,
-            Math.round(monthlyPrice * (1 - referralDiscountPercent / 100) * 100) / 100
+            Math.round(billing.basePrice * (1 - referralDiscountPercent / 100) * 100) / 100
           )
         }
       }
     }
 
     const amountInCents = Math.round(firstChargeEur * 100)
-    const rebillAmountInCents = Math.round(monthlyPrice * 100)
-    if (amountInCents <= 0 || rebillAmountInCents <= 0) {
+    const rebillAmountInCents = billing.isRecurring
+      ? Math.round(billing.basePrice * 100)
+      : undefined
+    if (
+      amountInCents <= 0 ||
+      (billing.isRecurring && (!rebillAmountInCents || rebillAmountInCents <= 0))
+    ) {
       return NextResponse.json(
         { error: "Invalid subscription amount" },
         { status: 400 }
@@ -104,14 +123,24 @@ export async function POST(request: NextRequest) {
     const safeSlug = plan.slug.replace(/[^a-zA-Z0-9-]/g, "").slice(0, 32) || "plan"
     const internalOrderId = `SUB_${user.id}_${safeSlug}_${Date.now()}`
 
+    const productName =
+      billing.interval === "quarterly"
+        ? `${plan.name} Pass - 90 Days`
+        : billing.interval === "yearly"
+          ? `${plan.name} Subscription - Annual`
+          : `${plan.name} Subscription - Monthly`
+
+    // Option 1: Hilow monthly & yearly use recurring subscriptions (interval: month / year);
+    // quarterly uses a one-time 90-day pass (isSubscription: false) routed via metadata.type = "subscription".
     const result = await createHilowOrder({
       internalOrderId,
       amountInCents,
-      rebillAmountInCents,
-      interval: "month",
+      ...(billing.isRecurring
+        ? { rebillAmountInCents, interval: billing.hilowInterval }
+        : {}),
       currency: config.currency,
-      productName: `${plan.name} Subscription - Monthly`,
-      isSubscription: true,
+      productName,
+      isSubscription: billing.isRecurring,
       customerEmail: user.email,
       customerName: user.name || user.email,
       customerId: user.id,
@@ -120,6 +149,10 @@ export async function POST(request: NextRequest) {
         planId: plan.id,
         planSlug: plan.slug,
         userId: user.id,
+        billingInterval: billing.interval,
+        durationDays: billing.durationDays,
+        baseAmount: billing.basePrice,
+        autoRenew: billing.isRecurring,
         ...(referralCodeId ? { referralCodeId } : {}),
         ...(referralDiscountPercent > 0 ? { referralDiscountPercent } : {}),
       },
@@ -133,6 +166,8 @@ export async function POST(request: NextRequest) {
       gateway: "hilow",
       hilowOrderId: result.hilowOrderId,
       subscriptionId: result.subscriptionId,
+      billingInterval: billing.interval,
+      isRecurring: billing.isRecurring,
     })
   } catch (error) {
     if (error instanceof HilowGatewayError) {

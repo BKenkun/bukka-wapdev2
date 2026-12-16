@@ -392,7 +392,12 @@
       "billingHistory": "账单记录",
       "noBillingHistory": "暂无账单记录",
       "joinPlan": "加入 {name}",
-      "paidOn": "支付于 {date}"
+      "paidOn": "支付于 {date}",
+      "perQuarterly": "/ 90天",
+      "perYearly": "/ 年",
+      "billingOneTimeDesc": "您的访问通行证将于 {date} 到期。不会自动扣款，您可随时手动续订。",
+      "redirectingToGateway": "正在跳转到支付网关...",
+      "subscribeError": "处理订阅时出错"
     },
     "overview": {
       "helloUser": "你好，{name}",
@@ -1187,7 +1192,18 @@
       "fullAccessTitle": "通过 {plan} 体验完整权益",
       "catalogUpgradeDesc": "解锁无限制 {quality} 播放、完整演员图集及专属会员礼遇。",
       "joinPlan": "加入 {plan}"
-    }
+    },
+    "cycleMonthly": "按月",
+    "cycleQuarterly": "按季",
+    "cycleYearly": "按年",
+    "perQuarterShort": "/ 90天",
+    "perYearShort": "/ 年",
+    "savePercent": "省 {percent}%",
+    "equivalentPerMonth": "{price} €/月",
+    "autoRenewsMonthly": "每月自动续费",
+    "autoRenewsYearly": "每年自动续费",
+    "oneTimePassDays": "一次性通行证 · {days}天访问权限",
+    "recommendedBadge": "推荐"
   },
   "contact": {
     "title": "联系与支持",
