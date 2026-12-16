@@ -20,6 +20,10 @@ const nextConfig = {
       { source: '/mi-cuenta/favoritos', destination: '/my-account/favorites', permanent: true },
       { source: '/mi-cuenta/configuracion', destination: '/my-account/settings', permanent: true },
       { source: '/mi-cuenta/notifications', destination: '/my-account/notifications', permanent: true },
+      { source: '/auth/reset-password', destination: '/reset-password', permanent: true },
+      { source: '/auth/forgot-password', destination: '/forgot-password', permanent: true },
+      { source: '/auth/login', destination: '/login', permanent: true },
+      { source: '/auth/register', destination: '/registro', permanent: true },
     ]
   },
   typescript: {

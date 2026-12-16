@@ -156,7 +156,8 @@
     "newPasswordLabel": "Neues Passwort",
     "saving": "Speichern...",
     "savePassword": "Passwort speichern",
-    "errResetFailed": "Fehler beim Zurücksetzen des Passworts"
+    "errResetFailed": "Fehler beim Zurücksetzen des Passworts",
+    "errVerificationFailed": "Die Sicherheitsüberprüfung ist fehlgeschlagen. Bitte warte einen Moment und versuche es erneut."
   },
   "search": {
     "placeholder": "Videos, Darsteller, Produkte suchen...",

@@ -156,7 +156,8 @@
     "newPasswordLabel": "Nova senha",
     "saving": "Salvando...",
     "savePassword": "Salvar senha",
-    "errResetFailed": "Erro ao redefinir a senha"
+    "errResetFailed": "Erro ao redefinir a senha",
+    "errVerificationFailed": "A verificação de segurança falhou. Aguarde um momento e tente novamente."
   },
   "search": {
     "placeholder": "Pesquisar vídeos, modelos, produtos...",

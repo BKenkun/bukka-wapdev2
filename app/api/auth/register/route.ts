@@ -34,9 +34,14 @@ export async function POST(request: Request) {
     // Anti-spam: verificar reCAPTCHA antes de crear nada
     const captcha = await verifyRecaptcha(recaptchaToken, "REGISTER")
     if (!captcha.success) {
-      console.warn(`[Register] reCAPTCHA rejected (${captcha.reason}, score: ${captcha.score ?? "n/a"}) for ${email}`)
+      console.warn(
+        `[Register] reCAPTCHA rejected (reason=${captcha.reason}, score=${captcha.score ?? "n/a"}, action=${captcha.action ?? "n/a"}, hostname=${captcha.hostname ?? "n/a"}) for ${email}`
+      )
       return NextResponse.json(
-        { error: "Verification failed. Please try again." },
+        {
+          error: "Verification failed. Please try again.",
+          code: "RECAPTCHA_FAILED",
+        },
         { status: 400 }
       )
     }

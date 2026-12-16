@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { sendTemplateEmail, ResetPasswordEmailTemplate } from "@/lib/email"
+import { getRequestLocale } from "@/lib/i18n/server"
 import { randomBytes } from "crypto"
 import { z } from "zod"
 
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"
+const APP_URL = (process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000").replace(/\/+$/, "")
 
 const schema = z.object({
   email: z.string().email("Invalid email"),
@@ -22,11 +23,16 @@ export async function POST(request: Request) {
       )
     }
 
-    const { email } = result.data
+    const email = result.data.email.trim()
 
-    // Find user by email
-    const user = await prisma.user.findUnique({
-      where: { email },
+    // Find user by email (case-insensitive to avoid missed lookups)
+    const user = await prisma.user.findFirst({
+      where: {
+        email: {
+          equals: email,
+          mode: "insensitive",
+        },
+      },
     })
 
     // Always return success to prevent email enumeration attacks
@@ -54,15 +60,18 @@ export async function POST(request: Request) {
       },
     })
 
-    // Send password reset email
-    const resetUrl = `${APP_URL}/auth/reset-password?token=${token}`
+    // Send password reset email (route group (auth) serves at /reset-password)
+    const resetUrl = `${APP_URL}/reset-password?token=${token}`
+    const locale = await getRequestLocale()
 
     await sendTemplateEmail({
       to: user.email,
       template: "auth/reset-password",
+      locale,
       react: ResetPasswordEmailTemplate({
         name: user.name || "usuario",
         resetUrl,
+        locale,
       }),
       metadata: { userId: user.id },
     })

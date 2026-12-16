@@ -156,7 +156,8 @@
     "newPasswordLabel": "New password",
     "saving": "Saving...",
     "savePassword": "Save Password",
-    "errResetFailed": "Error resetting password"
+    "errResetFailed": "Error resetting password",
+    "errVerificationFailed": "Security verification failed. Please wait a moment and try again."
   },
   "search": {
     "placeholder": "Search videos, performers, products...",

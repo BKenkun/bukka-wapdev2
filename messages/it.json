@@ -156,7 +156,8 @@
     "newPasswordLabel": "Nuova password",
     "saving": "Salvataggio...",
     "savePassword": "Salva password",
-    "errResetFailed": "Errore durante il ripristino della password"
+    "errResetFailed": "Errore durante il ripristino della password",
+    "errVerificationFailed": "La verifica di sicurezza non è riuscita. Attendi un momento e riprova."
   },
   "search": {
     "placeholder": "Cerca video, modelle, prodotti...",

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -12,7 +12,7 @@ import {
   FieldError,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { getRecaptchaToken } from "@/lib/recaptcha-client"
+import { getRecaptchaToken, preloadRecaptcha } from "@/lib/recaptcha-client"
 import { useTranslations } from "@/components/locale-provider"
 
 const inputThemeStyle: React.CSSProperties = {
@@ -29,6 +29,10 @@ export function RegisterForm({
   const t = useTranslations("auth")
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
+
+  useEffect(() => {
+    void preloadRecaptcha()
+  }, [])
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -67,7 +71,11 @@ export function RegisterForm({
       const data = await response.json()
 
       if (!response.ok) {
-        setError(data.error || t("errCreateFailed"))
+        if (data.code === "RECAPTCHA_FAILED") {
+          setError(t("errVerificationFailed"))
+        } else {
+          setError(data.error || t("errCreateFailed"))
+        }
         setIsLoading(false)
         return
       }

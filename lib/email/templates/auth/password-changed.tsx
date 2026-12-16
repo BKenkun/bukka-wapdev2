@@ -9,7 +9,7 @@ interface PasswordChangedEmailProps {
   locale?: AppLocale
 }
 
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://bukkakery.com"
+const APP_URL = (process.env.NEXT_PUBLIC_APP_URL || "https://bukkakery.com").replace(/\/+$/, "")
 
 export function PasswordChangedEmailTemplate({ name, changedAt, locale }: PasswordChangedEmailProps) {
   const copy = getEmailCopy(locale)
@@ -39,7 +39,7 @@ export function PasswordChangedEmailTemplate({ name, changedAt, locale }: Passwo
 
       <div style={{ textAlign: "center", margin: "24px 0" }}>
         <a
-          href={`${APP_URL}/auth/forgot-password`}
+          href={`${APP_URL}/forgot-password`}
           style={{
             color: "#FA4860",
             textDecoration: "underline",

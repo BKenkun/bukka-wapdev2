@@ -3,7 +3,7 @@
 import { useState } from "react"
 import Link from "next/link"
 import { Loader2 } from "lucide-react"
-import { getRecaptchaToken } from "@/lib/recaptcha-client"
+import { getRecaptchaToken, preloadRecaptcha } from "@/lib/recaptcha-client"
 
 interface NewsletterFormProps {
   title: string
@@ -101,6 +101,7 @@ export function NewsletterForm({
           type="email"
           required
           value={email}
+          onFocus={() => void preloadRecaptcha()}
           onChange={(e) => setEmail(e.target.value)}
           placeholder={placeholder}
           disabled={status === "loading"}

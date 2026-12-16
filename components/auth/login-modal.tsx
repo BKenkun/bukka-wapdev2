@@ -13,7 +13,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Loader2, Mail, ArrowLeft } from "lucide-react"
-import { getRecaptchaToken } from "@/lib/recaptcha-client"
+import { getRecaptchaToken, preloadRecaptcha } from "@/lib/recaptcha-client"
 import {
   clearStoredSessionActivity,
   markSessionExpiredNotice,
@@ -70,6 +70,12 @@ export function LoginModal({ open, onOpenChange, defaultView = "login", callback
     setError("")
     setSuccess("")
   }, [view])
+
+  React.useEffect(() => {
+    if (open && view === "register") {
+      void preloadRecaptcha()
+    }
+  }, [open, view])
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -144,7 +150,11 @@ export function LoginModal({ open, onOpenChange, defaultView = "login", callback
       const data = await response.json()
 
       if (!response.ok) {
-        setError(data.error || t("errCreateFailed"))
+        if (data.code === "RECAPTCHA_FAILED") {
+          setError(t("errVerificationFailed"))
+        } else {
+          setError(data.error || t("errCreateFailed"))
+        }
         setIsLoading(false)
         return
       }

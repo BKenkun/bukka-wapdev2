@@ -23,9 +23,14 @@ export async function POST(request: Request) {
     // Anti-spam: verificar reCAPTCHA antes de dar de alta
     const captcha = await verifyRecaptcha(result.data.recaptchaToken, "NEWSLETTER")
     if (!captcha.success) {
-      console.warn(`[Newsletter] reCAPTCHA rejected (${captcha.reason}, score: ${captcha.score ?? "n/a"})`)
+      console.warn(
+        `[Newsletter] reCAPTCHA rejected (reason=${captcha.reason}, score=${captcha.score ?? "n/a"}, action=${captcha.action ?? "n/a"}, hostname=${captcha.hostname ?? "n/a"})`
+      )
       return NextResponse.json(
-        { error: "Verification failed. Please try again." },
+        {
+          error: "Verification failed. Please try again.",
+          code: "RECAPTCHA_FAILED",
+        },
         { status: 400 }
       )
     }

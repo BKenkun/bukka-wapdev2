@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { hash } from "bcryptjs"
 import { prisma } from "@/lib/prisma"
 import { sendTemplateEmail, PasswordChangedEmailTemplate } from "@/lib/email"
+import { getRequestLocale } from "@/lib/i18n/server"
 import { z } from "zod"
 
 const schema = z.object({
@@ -63,12 +64,15 @@ export async function POST(request: Request) {
     })
 
     // Send password changed confirmation email
+    const locale = await getRequestLocale()
     await sendTemplateEmail({
       to: resetToken.user.email,
       template: "auth/password-changed",
+      locale,
       react: PasswordChangedEmailTemplate({
         name: resetToken.user.name || "usuario",
         changedAt: new Date(),
+        locale,
       }),
       metadata: { userId: resetToken.userId },
     })

@@ -156,7 +156,8 @@
     "newPasswordLabel": "Nueva contraseña",
     "saving": "Guardando...",
     "savePassword": "Guardar contraseña",
-    "errResetFailed": "Error al restablecer la contraseña"
+    "errResetFailed": "Error al restablecer la contraseña",
+    "errVerificationFailed": "La verificación de seguridad ha fallado. Espera unos segundos e inténtalo de nuevo."
   },
   "search": {
     "placeholder": "Buscar videos, modelos, productos...",
