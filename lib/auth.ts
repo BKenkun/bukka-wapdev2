@@ -10,6 +10,7 @@ interface SubscriptionPlanData {
   slug: string
   name: string
   level: number
+  isFree?: boolean
   maxVideoQuality: string
   canComment: boolean
   canAccessForum: boolean
@@ -64,6 +65,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
                 slug: true,
                 name: true,
                 level: true,
+                isFree: true,
                 maxVideoQuality: true,
                 canComment: true,
                 canAccessForum: true,
@@ -135,6 +137,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
                 slug: true,
                 name: true,
                 level: true,
+                isFree: true,
                 maxVideoQuality: true,
                 canComment: true,
                 canAccessForum: true,

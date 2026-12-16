@@ -545,8 +545,8 @@
     "moreScenePhotos": "Weitere Szenenfotos der Darstellerin",
     "portfolioPhotos": "Portfoliofotos der Darstellerin",
     "galleryZoomHint": "Foto anklicken zum Zoomen, Kommentieren & Teilen",
-    "gallerySignInHint": "Anmelden für hochauflösende Galerie",
-    "galleryAuthToast": "Erstelle ein kostenloses Konto oder melde dich an, um die gesamte Galerie zu sehen",
+    "gallerySignInHint": "Mit einem Abo anmelden, um die Galerie in voller Auflösung zu öffnen",
+    "galleryAuthToast": "Melde dich an und wähle ein kostenpflichtiges Abo, um Galerien zu vergrößern",
     "membersBadge": "Mitglieder",
     "scenePhoto": "Szenenfoto",
     "portfolioPhoto": "Portfoliofoto",
@@ -555,7 +555,16 @@
     "loadingVideos": "Videos werden geladen...",
     "noRelatedVideos": "Keine ähnlichen Videos",
     "report": "Melden",
-    "releaseCountdownAria": "Veröffentlichungs-Countdown"
+    "releaseCountdownAria": "Veröffentlichungs-Countdown",
+    "galleryUpgradeHint": "Upgrade deinen Tarif, um Galerien in voller Auflösung zu öffnen",
+    "galleryUpgradeToast": "Das Vergrößern von Galerien ist nur für zahlende Mitglieder verfügbar",
+    "upgradePlanCta": "Tarife ansehen",
+    "endCtaKicker": "Voller Mitgliederzugang",
+    "endCtaTitle": "Alle vollständigen Videos & Fotogalerien freischalten",
+    "endCtaDescription": "Abonniere für unbegrenzte HD- und 4K-Szenen, hochauflösende Galerien und jede Woche neue Veröffentlichungen.",
+    "endCtaButton": "Jetzt abonnieren",
+    "endCtaReplay": "Erneut ansehen",
+    "endCtaDismiss": "Schließen"
   },
   "performers": {
     "title": "Darsteller",
@@ -978,7 +987,11 @@
     "platformWebsite": "Website / Blog",
     "platformAgency": "Agentur / Netzwerk",
     "platformOther": "Andere",
-    "galleryCaption": "Creator- & Partnernetzwerk"
+    "galleryCaption": "Creator- & Partnernetzwerk",
+    "inWarrantyLabel": "In Garantie ({days}T):",
+    "warrantyBadge": "In Garantie",
+    "warrantyReleasesOn": "Garantie · frei ab {date}",
+    "tieredCommissionHint": "Abo: M1 {m1}% · M2-6 {m2}% · M7-12 {m7}% · M13+ {m13}% · Shop: {shop}%"
   },
   "home": {
     "latestVideosAdded": "NEUESTE VIDEOS",

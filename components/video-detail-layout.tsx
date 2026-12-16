@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo, useRef } from "react"
 import { useSession } from "next-auth/react"
+import { useRouter } from "next/navigation"
 import Link from "next/link"
 import Image from "next/image"
 import { toast } from "sonner"
@@ -150,10 +151,11 @@ export function VideoDetailLayout({
   categoryIds,
 }: VideoDetailLayoutProps) {
   const { data: session } = useSession()
+  const router = useRouter()
   const { locale } = useLocale()
   const t = useTranslations("videos")
   const tCommon = useTranslations("common")
-  const { canComment, isAuthenticated, isLoading: authLoading, planName } = useSubscription()
+  const { canComment, canExpandGalleries, isAuthenticated, isLoading: authLoading, planName } = useSubscription()
   const { openAuthModal } = useAuthModal()
   const isAdmin = Boolean((session?.user as { isAdmin?: boolean } | undefined)?.isAdmin)
   const effectiveCanComment = isAuthenticated && (canComment || isAdmin)
@@ -230,16 +232,23 @@ export function VideoDetailLayout({
     if (matchIndex === -1) return
 
     deepLinkHandledRef.current = true
-    if (isAuthenticated) {
+    if (canExpandGalleries) {
       setGalleryFilter("all")
       setLightboxIndex(matchIndex)
-    } else {
+    } else if (!isAuthenticated) {
       openAuthModal({
         view: "register",
         callbackUrl: `${window.location.pathname}?photo=${encodeURIComponent(photoParam)}`,
       })
+    } else {
+      toast.info(t("galleryUpgradeToast"), {
+        action: {
+          label: t("upgradePlanCta"),
+          onClick: () => router.push("/my-account/subscription"),
+        },
+      })
     }
-  }, [authLoading, isAuthenticated, galleryItems, openAuthModal])
+  }, [authLoading, isAuthenticated, canExpandGalleries, galleryItems, openAuthModal, router, t])
 
   // Fetch related videos
   useEffect(() => {
@@ -357,6 +366,16 @@ export function VideoDetailLayout({
       return
     }
 
+    if (!canExpandGalleries) {
+      toast.info(t("galleryUpgradeToast"), {
+        action: {
+          label: t("upgradePlanCta"),
+          onClick: () => router.push("/my-account/subscription"),
+        },
+      })
+      return
+    }
+
     setLightboxIndex(index)
   }
 
@@ -466,7 +485,11 @@ export function VideoDetailLayout({
               )}
 
               <span className="text-xs" style={{ color: "var(--text-muted)" }}>
-                {isAuthenticated ? t("galleryZoomHint") : t("gallerySignInHint")}
+                {canExpandGalleries
+                  ? t("galleryZoomHint")
+                  : isAuthenticated
+                    ? t("galleryUpgradeHint")
+                    : t("gallerySignInHint")}
               </span>
             </div>
 
@@ -506,7 +529,7 @@ export function VideoDetailLayout({
                           />
                           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-between p-3">
                             <div className="flex justify-end">
-                              {!isAuthenticated && (
+                              {!canExpandGalleries && (
                                 <span className="inline-flex items-center gap-1 px-2 py-1 bg-black/75 text-white text-[11px] font-medium">
                                   <Lock className="w-3 h-3" />
                                   {t("membersBadge")}
@@ -514,7 +537,11 @@ export function VideoDetailLayout({
                               )}
                             </div>
                             <div className="flex items-center justify-center flex-1">
-                              <ZoomIn className="w-7 h-7 text-white" />
+                              {canExpandGalleries ? (
+                                <ZoomIn className="w-7 h-7 text-white" />
+                              ) : (
+                                <Lock className="w-6 h-6 text-white" />
+                              )}
                             </div>
                             {isOtherVideo && item.video ? (
                               <div className="flex items-center gap-1.5 text-white text-xs font-medium min-w-0">

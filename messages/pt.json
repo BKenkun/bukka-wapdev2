@@ -545,8 +545,8 @@
     "moreScenePhotos": "Mais fotos de cenas da modelo",
     "portfolioPhotos": "Fotos do portfólio da modelo",
     "galleryZoomHint": "Clique em qualquer foto para ampliar, comentar e compartilhar",
-    "gallerySignInHint": "Faça login para abrir a galeria em alta resolução",
-    "galleryAuthToast": "Crie uma conta gratuita ou faça login para ver a galeria completa",
+    "gallerySignInHint": "Inicie sessão com subscrição para ampliar a galeria em alta resolução",
+    "galleryAuthToast": "Inicie sessão e subscreva um plano pago para ampliar as galerias",
     "membersBadge": "Membros",
     "scenePhoto": "Foto da cena",
     "portfolioPhoto": "Foto de portfólio",
@@ -555,7 +555,16 @@
     "loadingVideos": "Carregando vídeos...",
     "noRelatedVideos": "Sem vídeos relacionados",
     "report": "Denunciar",
-    "releaseCountdownAria": "Contagem regressiva de lançamento"
+    "releaseCountdownAria": "Contagem regressiva de lançamento",
+    "galleryUpgradeHint": "Atualize o seu plano para ampliar a galeria em alta resolução",
+    "galleryUpgradeToast": "Ampliar galerias em alta resolução é exclusivo para subscritores pagos",
+    "upgradePlanCta": "Ver planos",
+    "endCtaKicker": "Acesso completo",
+    "endCtaTitle": "Desbloqueie todos os vídeos completos e galerias",
+    "endCtaDescription": "Assine para assistir cenas completas em HD e 4K, ampliar galerias exclusivas e acompanhar novos lançamentos toda semana.",
+    "endCtaButton": "Assinar agora",
+    "endCtaReplay": "Assistir novamente",
+    "endCtaDismiss": "Fechar"
   },
   "performers": {
     "title": "Modelos",
@@ -978,7 +987,11 @@
     "platformWebsite": "Site / Blog",
     "platformAgency": "Agência / Rede",
     "platformOther": "Outro",
-    "galleryCaption": "Rede de Criadoras e Afiliados"
+    "galleryCaption": "Rede de Criadoras e Afiliados",
+    "inWarrantyLabel": "Em garantia ({days}d):",
+    "warrantyBadge": "Em garantia",
+    "warrantyReleasesOn": "Em garantia · libera em {date}",
+    "tieredCommissionHint": "Assin.: M1 {m1}% · M2-6 {m2}% · M7-12 {m7}% · M13+ {m13}% · Loja: {shop}%"
   },
   "home": {
     "latestVideosAdded": "ÚLTIMOS VÍDEOS ADICIONADOS",

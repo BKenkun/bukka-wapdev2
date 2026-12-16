@@ -4,7 +4,20 @@ import { prisma } from "@/lib/prisma"
 import { ensureDbSchemaSynced } from "@/lib/db-schema-sync"
 import { hasPermission, type AdminRole } from "@/lib/admin-permissions"
 import { normalizeCode } from "@/lib/referral-codes"
+import {
+  DEFAULT_SUBSCRIPTION_COMMISSION_TIERS,
+  getAllReferralCodeTiers,
+  saveReferralCodeTiers,
+} from "@/lib/referral-settings"
 import { z } from "zod"
+
+const commissionTiersSchema = z.object({
+  enabled: z.boolean(),
+  month1Percent: z.number().min(0).max(100),
+  months2To6Percent: z.number().min(0).max(100),
+  months7To12Percent: z.number().min(0).max(100),
+  month13PlusPercent: z.number().min(0).max(100),
+})
 
 const createSchema = z
   .object({
@@ -13,6 +26,7 @@ const createSchema = z
     partnerName: z.string().min(1).max(120).nullable().optional(),
     discountPercent: z.number().min(0).max(100),
     commissionPercent: z.number().min(0).max(100).optional().default(0),
+    commissionTiers: commissionTiersSchema.optional(),
     continueRecurringOnDisable: z.boolean().optional().default(true),
     label: z.string().max(80).nullable().optional(),
     isActive: z.boolean().optional().default(true),
@@ -36,13 +50,16 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
 
-  const codes = await prisma.referralCode.findMany({
-    orderBy: { createdAt: "desc" },
-    include: {
-      performer: { select: { id: true, name: true, slug: true, profileImage: true } },
-      _count: { select: { conversions: true, orders: true, subscriptions: true } },
-    },
-  })
+  const [codes, tiersMap] = await Promise.all([
+    prisma.referralCode.findMany({
+      orderBy: { createdAt: "desc" },
+      include: {
+        performer: { select: { id: true, name: true, slug: true, profileImage: true } },
+        _count: { select: { conversions: true, orders: true, subscriptions: true } },
+      },
+    }),
+    getAllReferralCodeTiers(),
+  ])
 
   return NextResponse.json({
     codes: codes.map((c) => ({
@@ -54,6 +71,8 @@ export async function GET() {
       ownerName: c.performer?.name ?? c.partnerName ?? "—",
       discountPercent: Number(c.discountPercent),
       commissionPercent: Number(c.commissionPercent),
+      commissionTiers:
+        tiersMap[c.id] ?? { ...DEFAULT_SUBSCRIPTION_COMMISSION_TIERS },
       continueRecurringOnDisable: c.continueRecurringOnDisable,
       label: c.label,
       isActive: c.isActive,
@@ -146,6 +165,10 @@ export async function POST(request: Request) {
     },
   })
 
+  const savedTiers = parsed.data.commissionTiers
+    ? await saveReferralCodeTiers(created.id, parsed.data.commissionTiers)
+    : { ...DEFAULT_SUBSCRIPTION_COMMISSION_TIERS }
+
   return NextResponse.json({
     code: {
       id: created.id,
@@ -156,6 +179,7 @@ export async function POST(request: Request) {
       ownerName: created.performer?.name ?? created.partnerName ?? "—",
       discountPercent: Number(created.discountPercent),
       commissionPercent: Number(created.commissionPercent),
+      commissionTiers: savedTiers,
       continueRecurringOnDisable: created.continueRecurringOnDisable,
       label: created.label,
       isActive: created.isActive,

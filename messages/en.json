@@ -545,8 +545,8 @@
     "moreScenePhotos": "More scene photos from the starring performer",
     "portfolioPhotos": "Portfolio photos from the starring performer",
     "galleryZoomHint": "Click any photo to zoom, comment & share",
-    "gallerySignInHint": "Sign in to open full-resolution gallery",
-    "galleryAuthToast": "Create a free account or sign in to view the full gallery",
+    "gallerySignInHint": "Sign in with a membership to open full-resolution galleries",
+    "galleryAuthToast": "Sign in and subscribe to a paid plan to expand full-resolution galleries",
     "membersBadge": "Members",
     "scenePhoto": "Scene photo",
     "portfolioPhoto": "Portfolio photo",
@@ -555,7 +555,16 @@
     "loadingVideos": "Loading videos...",
     "noRelatedVideos": "No related videos",
     "report": "Report",
-    "releaseCountdownAria": "Release countdown"
+    "releaseCountdownAria": "Release countdown",
+    "galleryUpgradeHint": "Upgrade your plan to open full-resolution galleries",
+    "galleryUpgradeToast": "Full-resolution galleries are available for paid members only",
+    "upgradePlanCta": "View plans",
+    "endCtaKicker": "Full membership access",
+    "endCtaTitle": "Unlock every full-length video & photo gallery",
+    "endCtaDescription": "Subscribe for unlimited HD & 4K scenes, full-resolution galleries, and new releases every week.",
+    "endCtaButton": "Subscribe now",
+    "endCtaReplay": "Watch again",
+    "endCtaDismiss": "Close overlay"
   },
   "performers": {
     "title": "Performers",
@@ -978,7 +987,11 @@
     "platformWebsite": "Website / Blog",
     "platformAgency": "Agency / Network",
     "platformOther": "Other",
-    "galleryCaption": "Creator & Affiliate Network"
+    "galleryCaption": "Creator & Affiliate Network",
+    "inWarrantyLabel": "In warranty ({days}d):",
+    "warrantyBadge": "In warranty",
+    "warrantyReleasesOn": "Warranty · unlocks {date}",
+    "tieredCommissionHint": "Subs: M1 {m1}% · M2-6 {m2}% · M7-12 {m7}% · M13+ {m13}% · Shop: {shop}%"
   },
   "home": {
     "latestVideosAdded": "LATEST VIDEOS ADDED",

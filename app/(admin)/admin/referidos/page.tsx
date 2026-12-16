@@ -56,6 +56,11 @@ import {
   IconCash,
 } from "@tabler/icons-react"
 
+import {
+  DEFAULT_SUBSCRIPTION_COMMISSION_TIERS,
+  formatCommissionTiersCompact,
+} from "@/lib/referral-tiers-shared"
+
 interface PerformerOption {
   id: string
   name: string
@@ -72,6 +77,11 @@ const initialCodeForm = {
   partnerName: "",
   discountPercent: "10",
   commissionPercent: "20",
+  tieredEnabled: false,
+  tierMonth1: String(DEFAULT_SUBSCRIPTION_COMMISSION_TIERS.month1Percent),
+  tierMonths2To6: String(DEFAULT_SUBSCRIPTION_COMMISSION_TIERS.months2To6Percent),
+  tierMonths7To12: String(DEFAULT_SUBSCRIPTION_COMMISSION_TIERS.months7To12Percent),
+  tierMonth13Plus: String(DEFAULT_SUBSCRIPTION_COMMISSION_TIERS.month13PlusPercent),
   continueRecurringOnDisable: true,
   label: "",
   isActive: true,
@@ -94,6 +104,7 @@ export default function ReferidosAdminPage() {
 
   // Settings
   const [minPayoutInput, setMinPayoutInput] = React.useState("50")
+  const [warrantyHoldDaysInput, setWarrantyHoldDaysInput] = React.useState("15")
   const [savingSettings, setSavingSettings] = React.useState(false)
   const [pendingApplicationsCount, setPendingApplicationsCount] = React.useState(0)
 
@@ -133,6 +144,7 @@ export default function ReferidosAdminPage() {
       if (data?.summary) {
         setDashboard(data)
         setMinPayoutInput(String(data.settings?.minPayoutAmount ?? 50))
+        setWarrantyHoldDaysInput(String(data.settings?.warrantyHoldDays ?? 15))
       }
     } catch {
       toast.error("Error al cargar panel de referidos")
@@ -220,6 +232,13 @@ export default function ReferidosAdminPage() {
           partnerName: form.ownerKind === "partner" ? form.partnerName.trim() : null,
           discountPercent: Number(form.discountPercent) || 0,
           commissionPercent: Number(form.commissionPercent) || 0,
+          commissionTiers: {
+            enabled: form.tieredEnabled,
+            month1Percent: Number(form.tierMonth1) || 0,
+            months2To6Percent: Number(form.tierMonths2To6) || 0,
+            months7To12Percent: Number(form.tierMonths7To12) || 0,
+            month13PlusPercent: Number(form.tierMonth13Plus) || 0,
+          },
           continueRecurringOnDisable: form.continueRecurringOnDisable,
           label: form.label.trim() || null,
           isActive: form.isActive,
@@ -318,8 +337,13 @@ export default function ReferidosAdminPage() {
   async function saveSettings(e: React.FormEvent) {
     e.preventDefault()
     const num = Number(minPayoutInput)
+    const holdDays = Math.floor(Number(warrantyHoldDaysInput))
     if (!Number.isFinite(num) || num < 0) {
       toast.error("Introduce un importe mínimo válido")
+      return
+    }
+    if (!Number.isFinite(holdDays) || holdDays < 0 || holdDays > 90) {
+      toast.error("Los días de garantía deben estar entre 0 y 90")
       return
     }
     setSavingSettings(true)
@@ -327,12 +351,15 @@ export default function ReferidosAdminPage() {
       const res = await fetch("/api/admin/referrals/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ minPayoutAmount: num }),
+        body: JSON.stringify({
+          minPayoutAmount: num,
+          warrantyHoldDays: holdDays,
+        }),
       })
       const data = await res.json().catch(() => null)
       if (!res.ok) throw new Error(data?.error || "Error al guardar")
       toast.success(
-        `Mínimo de retirada actualizado a ${formatEuro(data.settings.minPayoutAmount)}`
+        `Configuración guardada: mínimo ${formatEuro(data.settings.minPayoutAmount)} · garantía ${data.settings.warrantyHoldDays} días`
       )
       fetchDashboard()
     } catch (err) {
@@ -637,6 +664,78 @@ export default function ReferidosAdminPage() {
                   </div>
                 </div>
 
+                <div className="space-y-3 rounded-md border p-3 bg-muted/30">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-medium">
+                        Comisión escalonada por antigüedad (suscripciones)
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Desactivado = % fijo ({form.commissionPercent || "0"}%) en altas y renovaciones.
+                        Activado = aplica los tramos de abajo según el mes del suscriptor (tienda mantiene el % base).
+                      </p>
+                    </div>
+                    <Switch
+                      checked={form.tieredEnabled}
+                      onCheckedChange={(v) =>
+                        setForm({ ...form, tieredEnabled: v })
+                      }
+                    />
+                  </div>
+                  {form.tieredEnabled && (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t">
+                      <div>
+                        <label className="text-xs text-muted-foreground">Mes 1 (%)</label>
+                        <Input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.5"
+                          value={form.tierMonth1}
+                          onChange={(e) => setForm({ ...form, tierMonth1: e.target.value })}
+                          className="h-8 tabular-nums"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs text-muted-foreground">Meses 2–6 (%)</label>
+                        <Input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.5"
+                          value={form.tierMonths2To6}
+                          onChange={(e) => setForm({ ...form, tierMonths2To6: e.target.value })}
+                          className="h-8 tabular-nums"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs text-muted-foreground">Meses 7–12 (%)</label>
+                        <Input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.5"
+                          value={form.tierMonths7To12}
+                          onChange={(e) => setForm({ ...form, tierMonths7To12: e.target.value })}
+                          className="h-8 tabular-nums"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs text-muted-foreground">Mes 13+ (%)</label>
+                        <Input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.5"
+                          value={form.tierMonth13Plus}
+                          onChange={(e) => setForm({ ...form, tierMonth13Plus: e.target.value })}
+                          className="h-8 tabular-nums"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
                 <div className="space-y-2 rounded-md border p-3 bg-muted/30">
                   <div className="flex items-center justify-between gap-2">
                     <div>
@@ -724,9 +823,8 @@ export default function ReferidosAdminPage() {
               (dashboard?.wallet.requestedAmount ?? 0) +
               (dashboard?.wallet.approvedAmount ?? 0)
           )}
-          sub={`Solicitado/aprobado: ${formatEuro(
-            (dashboard?.wallet.requestedAmount ?? 0) +
-              (dashboard?.wallet.approvedAmount ?? 0)
+          sub={`En garantía (${dashboard?.wallet.warrantyHoldDays ?? 15}d): ${formatEuro(
+            dashboard?.wallet.inWarrantyBalance ?? 0
           )} · Ya pagado: ${formatEuro(dashboard?.wallet.paidAmount ?? 0)}`}
         />
       </div>
@@ -946,9 +1044,18 @@ export default function ReferidosAdminPage() {
                         <span className="text-muted-foreground">
                           {c.discountPercent}% dto ·{" "}
                         </span>
-                        <span className="font-semibold text-emerald-500">
-                          {c.commissionPercent}% comis.
-                        </span>
+                        {c.commissionTiers?.enabled ? (
+                          <span
+                            className="font-semibold text-amber-500"
+                            title={`Tienda: ${c.commissionPercent}% · Suscripciones: Mes 1 / M2-6 / M7-12 / M13+`}
+                          >
+                            Escalonada ({formatCommissionTiersCompact(c.commissionTiers)})
+                          </span>
+                        ) : (
+                          <span className="font-semibold text-emerald-500">
+                            {c.commissionPercent}% fijo
+                          </span>
+                        )}
                       </TableCell>
                       <TableCell className="text-xs">
                         {c.continueRecurringOnDisable ? (
@@ -1150,40 +1257,56 @@ export default function ReferidosAdminPage() {
         <TabsContent value="settings">
           <Card className="max-w-xl">
             <CardHeader>
-              <CardTitle>Mínimo para solicitar liquidación</CardTitle>
+              <CardTitle>Reglas de liquidación y garantía</CardTitle>
               <CardDescription>
-                Cantidad mínima de comisión disponible que debe acumular una creadora
-                para poder solicitar un pago desde /creadoras.
+                Controla el mínimo retirable y los días de garantía antes de liberar las
+                comisiones en /creadoras (protección frente a reembolsos y contracargos).
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <form onSubmit={saveSettings} className="space-y-4">
+              <form onSubmit={saveSettings} className="space-y-5">
                 <div className="space-y-1.5">
                   <label className="text-sm font-medium">
                     Mínimo de retirada (€)
                   </label>
-                  <div className="flex items-center gap-3">
-                    <Input
-                      type="number"
-                      min="0"
-                      max="10000"
-                      step="1"
-                      value={minPayoutInput}
-                      onChange={(e) => setMinPayoutInput(e.target.value)}
-                      className="max-w-[180px] tabular-nums"
-                    />
-                    <Button type="submit" disabled={savingSettings}>
-                      {savingSettings && (
-                        <IconLoader2 className="mr-2 size-4 animate-spin" />
-                      )}
-                      Guardar mínimo
-                    </Button>
-                  </div>
+                  <Input
+                    type="number"
+                    min="0"
+                    max="10000"
+                    step="1"
+                    value={minPayoutInput}
+                    onChange={(e) => setMinPayoutInput(e.target.value)}
+                    className="max-w-[180px] tabular-nums"
+                  />
                   <p className="text-xs text-muted-foreground">
-                    Puedes ajustarlo en cualquier momento (ej. 50 €, 100 €, o 0 € si
-                    quieres liberar pagos sin mínimo).
+                    Cantidad mínima de saldo disponible para solicitar pago (ej. 50 €, 100 €, o 0 € sin mínimo).
                   </p>
                 </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-sm font-medium">
+                    Periodo de garantía (días)
+                  </label>
+                  <Input
+                    type="number"
+                    min="0"
+                    max="90"
+                    step="1"
+                    value={warrantyHoldDaysInput}
+                    onChange={(e) => setWarrantyHoldDaysInput(e.target.value)}
+                    className="max-w-[180px] tabular-nums"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Días naturales que cada comisión permanece «En garantía» tras el cobro antes de pasar a Saldo Disponible (por defecto 15 días; 0 = inmediato).
+                  </p>
+                </div>
+
+                <Button type="submit" disabled={savingSettings}>
+                  {savingSettings && (
+                    <IconLoader2 className="mr-2 size-4 animate-spin" />
+                  )}
+                  Guardar configuración
+                </Button>
               </form>
             </CardContent>
           </Card>

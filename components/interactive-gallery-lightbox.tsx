@@ -117,13 +117,13 @@ export function InteractiveGalleryLightbox({
 }: InteractiveGalleryLightboxProps) {
   const { data: session } = useSession()
   const { locale } = useLocale()
-  const { canComment, isAuthenticated, planName } = useSubscription()
+  const { canComment, isAuthenticated, canExpandGalleries, planName } = useSubscription()
   const { openAuthModal } = useAuthModal()
 
   const isAdmin = Boolean((session?.user as { isAdmin?: boolean } | undefined)?.isAdmin)
   const effectiveCanComment = isAuthenticated && (canComment || isAdmin)
 
-  const isOpen = activeIndex !== null && items[activeIndex] !== undefined
+  const isOpen = canExpandGalleries && activeIndex !== null && items[activeIndex] !== undefined
   const activeItem = isOpen ? items[activeIndex] : null
   const total = items.length
 

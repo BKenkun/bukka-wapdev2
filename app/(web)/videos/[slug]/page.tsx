@@ -10,6 +10,7 @@ import type { GalleryLightboxItem } from "@/components/interactive-gallery-light
 import { MuxVideoPlayer } from "@/components/mux-video-player"
 import { VideoPlayer } from "@/components/video-player"
 import { getVideoAccessSettings } from "@/lib/get-video-access-settings"
+import { hasActivePaidSubscription } from "@/lib/subscription-guard"
 import { getVideoDownloadOverride } from "@/lib/get-video-download-policy"
 import { evaluateVideoDownloadAvailability } from "@/lib/video-download-policy"
 import { HomeSectionRenderer } from "@/components/home/home-section-renderer"
@@ -743,12 +744,15 @@ async function VideoDetailPage({ slug }: { slug: string }) {
     id: string
     slug: string
     level: number
+    isFree: boolean
     canDownload: boolean
     canAccessExclusive: boolean
     canAccessLimitedEdition: boolean
     maxVideoQuality: string
   } | null = null
   let userId: string | null = null
+  let userIsAdmin = false
+  let userSubscriptionEnd: Date | null = null
 
   if (session?.user?.id) {
     userId = session.user.id
@@ -760,6 +764,7 @@ async function VideoDetailPage({ slug }: { slug: string }) {
             id: true,
             slug: true,
             level: true,
+            isFree: true,
             canDownload: true,
             canAccessExclusive: true,
             canAccessLimitedEdition: true,
@@ -769,7 +774,15 @@ async function VideoDetailPage({ slug }: { slug: string }) {
       },
     })
     userPlan = user?.SubscriptionPlan || null
+    userIsAdmin = Boolean(user?.isAdmin)
+    userSubscriptionEnd = user?.subscriptionEnd ?? null
   }
+
+  const showEndScreenCta = !hasActivePaidSubscription(
+    userPlan,
+    userIsAdmin,
+    userSubscriptionEnd
+  )
 
   // Cargar settings del overlay de bloqueo (textos y estilo configurables desde admin)
   const videoAccessSettings = await getVideoAccessSettings()
@@ -1022,6 +1035,7 @@ async function VideoDetailPage({ slug }: { slug: string }) {
                 lockedMessage={lockReason}
                 requiredTier={requiredTier}
                 lockConfig={lockConfig}
+                showEndScreenCta={showEndScreenCta}
               />
             ) : (
               <VideoPlayer

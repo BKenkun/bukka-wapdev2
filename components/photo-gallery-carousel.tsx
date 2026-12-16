@@ -2,6 +2,7 @@
 
 import { useRef, useState, useEffect, useCallback, useMemo } from "react"
 import Image from "next/image"
+import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { ChevronLeft, ChevronRight, ZoomIn, MessageSquare, Play, Lock } from "lucide-react"
 import { useSubscription } from "@/hooks/use-subscription"
@@ -18,9 +19,10 @@ interface PhotoGalleryCarouselProps {
 }
 
 export function PhotoGalleryCarousel({ items, performerName }: PhotoGalleryCarouselProps) {
+  const router = useRouter()
   const tVideos = useTranslations("videos")
   const tPerformers = useTranslations("performers")
-  const { isAuthenticated, isLoading: authLoading } = useSubscription()
+  const { isAuthenticated, canExpandGalleries, isLoading: authLoading } = useSubscription()
   const { openAuthModal } = useAuthModal()
 
   const sectionRef = useRef<HTMLElement>(null)
@@ -67,16 +69,23 @@ export function PhotoGalleryCarousel({ items, performerName }: PhotoGalleryCarou
     if (matchIndex === -1) return
 
     deepLinkHandledRef.current = true
-    if (isAuthenticated) {
+    if (canExpandGalleries) {
       setSourceFilter("all")
       setLightboxIndex(matchIndex)
-    } else {
+    } else if (!isAuthenticated) {
       openAuthModal({
         view: "register",
         callbackUrl: `${window.location.pathname}?photo=${encodeURIComponent(photoParam)}`,
       })
+    } else {
+      toast.info(tVideos("galleryUpgradeToast"), {
+        action: {
+          label: tVideos("upgradePlanCta"),
+          onClick: () => router.push("/my-account/subscription"),
+        },
+      })
     }
-  }, [authLoading, isAuthenticated, items, openAuthModal])
+  }, [authLoading, isAuthenticated, canExpandGalleries, items, openAuthModal, router, tVideos])
 
   // Reset horizontal scroll smoothly when switching filter
   useEffect(() => {
@@ -223,6 +232,16 @@ export function PhotoGalleryCarousel({ items, performerName }: PhotoGalleryCarou
       return
     }
 
+    if (!canExpandGalleries) {
+      toast.info(tVideos("galleryUpgradeToast"), {
+        action: {
+          label: tVideos("upgradePlanCta"),
+          onClick: () => router.push("/my-account/subscription"),
+        },
+      })
+      return
+    }
+
     setLightboxIndex(index)
   }
 
@@ -292,9 +311,11 @@ export function PhotoGalleryCarousel({ items, performerName }: PhotoGalleryCarou
             className="text-xs tabular-nums"
             style={{ color: "var(--text-muted, #999999)" }}
           >
-            {isAuthenticated
+            {canExpandGalleries
               ? tVideos("galleryZoomHint")
-              : tVideos("gallerySignInHint")}
+              : isAuthenticated
+                ? tVideos("galleryUpgradeHint")
+                : tVideos("gallerySignInHint")}
           </span>
         </div>
       )}
@@ -391,7 +412,7 @@ export function PhotoGalleryCarousel({ items, performerName }: PhotoGalleryCarou
                   {/* Hover scrim + affordance icon */}
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-between p-3 pointer-events-none">
                     <div className="flex justify-end">
-                      {!isAuthenticated && (
+                      {!canExpandGalleries && (
                         <span className="inline-flex items-center gap-1 px-2 py-1 bg-black/75 text-white text-[11px] font-medium">
                           <Lock className="w-3 h-3" />
                           {tVideos("membersBadge")}
@@ -399,7 +420,11 @@ export function PhotoGalleryCarousel({ items, performerName }: PhotoGalleryCarou
                       )}
                     </div>
                     <div className="flex items-center justify-center flex-1">
-                      <ZoomIn className="w-7 h-7 text-white/95" />
+                      {canExpandGalleries ? (
+                        <ZoomIn className="w-7 h-7 text-white/95" />
+                      ) : (
+                        <Lock className="w-6 h-6 text-white/95" />
+                      )}
                     </div>
                     {photo.video ? (
                       <div className="flex items-center gap-1.5 text-white text-xs font-medium min-w-0">

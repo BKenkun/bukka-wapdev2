@@ -18,7 +18,28 @@ export function useSubscription() {
 
   const isAuthenticated = status === "authenticated"
   const isLoading = status === "loading"
+  const isAdmin = Boolean(session?.user?.isAdmin)
   const plan = session?.user?.SubscriptionPlan
+  const subscriptionEnd = session?.user?.subscriptionEnd
+  const isSubscriptionExpired = Boolean(
+    subscriptionEnd && new Date(subscriptionEnd) < new Date()
+  )
+
+  /**
+   * Active paid subscriber (level >= 2, not a free plan, and not expired)
+   */
+  const isPaidSubscriber =
+    isAuthenticated &&
+    Boolean(plan) &&
+    plan?.isFree !== true &&
+    (plan?.level ?? 0) >= 2 &&
+    !isSubscriptionExpired
+
+  /**
+   * Free accounts (L1) and Visitors (L0) cannot expand full-resolution galleries.
+   * Paid subscribers and admins can expand galleries.
+   */
+  const canExpandGalleries = isAdmin || isPaidSubscriber
 
   /**
    * Check if user should have limited trailers
@@ -122,6 +143,8 @@ export function useSubscription() {
     // Session info
     isAuthenticated,
     isLoading,
+    isAdmin,
+    isPaidSubscriber,
     plan,
     planName,
     planSlug,
@@ -136,6 +159,7 @@ export function useSubscription() {
     trailerLimit,
 
     // Plan capabilities
+    canExpandGalleries,
     canComment,
     canAccessForum,
     canDownload,

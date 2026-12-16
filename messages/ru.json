@@ -545,8 +545,8 @@
     "moreScenePhotos": "Другие фото со съёмок главной модели",
     "portfolioPhotos": "Фотографии портфолио главной модели",
     "galleryZoomHint": "Нажмите на фото, чтобы увеличить, прокомментировать и поделиться",
-    "gallerySignInHint": "Войдите, чтобы открыть галерею в полном разрешении",
-    "galleryAuthToast": "Создайте бесплатный аккаунт или войдите, чтобы смотреть полную галерею",
+    "gallerySignInHint": "Войдите с подпиской, чтобы открывать галерею в высоком разрешении",
+    "galleryAuthToast": "Войдите и оформите платную подписку, чтобы увеличивать галереи",
     "membersBadge": "Участники",
     "scenePhoto": "Фото со съёмок",
     "portfolioPhoto": "Фото портфолио",
@@ -555,7 +555,16 @@
     "loadingVideos": "Загрузка видео...",
     "noRelatedVideos": "Похожих видео нет",
     "report": "Пожаловаться",
-    "releaseCountdownAria": "Обратный отсчёт до релиза"
+    "releaseCountdownAria": "Обратный отсчёт до релиза",
+    "galleryUpgradeHint": "Обновите тариф, чтобы открывать галереи в высоком разрешении",
+    "galleryUpgradeToast": "Увеличение галерей доступно только для платных подписчиков",
+    "upgradePlanCta": "Смотреть тарифы",
+    "endCtaKicker": "Полный доступ",
+    "endCtaTitle": "Откройте все полные видео и фотогалереи",
+    "endCtaDescription": "Оформите подписку для просмотра полных сцен в HD и 4K, галерей в высоком разрешении и еженедельных новинок.",
+    "endCtaButton": "Оформить подписку",
+    "endCtaReplay": "Смотреть снова",
+    "endCtaDismiss": "Закрыть"
   },
   "performers": {
     "title": "Модели",
@@ -978,7 +987,11 @@
     "platformWebsite": "Сайт / Блог",
     "platformAgency": "Агентство / Сеть",
     "platformOther": "Другое",
-    "galleryCaption": "Сеть авторов и партнеров"
+    "galleryCaption": "Сеть авторов и партнеров",
+    "inWarrantyLabel": "На удержании ({days}д):",
+    "warrantyBadge": "На удержании",
+    "warrantyReleasesOn": "Удержание · доступно {date}",
+    "tieredCommissionHint": "Подписки: М1 {m1}% · М2-6 {m2}% · М7-12 {m7}% · М13+ {m13}% · Магазин: {shop}%"
   },
   "home": {
     "latestVideosAdded": "ПОСЛЕДНИЕ ДОБАВЛЕННЫЕ ВИДЕО",

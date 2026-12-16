@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { ensureDbSchemaSynced } from "@/lib/db-schema-sync"
 import { getCreatorSession, verifySameOriginRequest } from "@/lib/creator-auth"
 import { getReferralSettings } from "@/lib/referral-settings"
+import { isConversionInWarranty } from "@/lib/referral-tiers-shared"
 import { createAdminNotification } from "@/lib/admin-notifications"
 import { z } from "zod"
 
@@ -79,21 +80,30 @@ export async function POST(req: NextRequest) {
               amount: true,
               commissionAmount: true,
               commissionPercent: true,
+              createdAt: true,
             },
           })
         : []
 
-    let lifetimeCommission = 0
+    const now = new Date()
+    let maturedCommission = 0
+    let inWarrantyBalance = 0
     for (const c of confirmed) {
       const stored = Number(c.commissionAmount)
+      let earned = 0
       if (stored > 0) {
-        lifetimeCommission += stored
+        earned = stored
       } else {
         const pct =
           Number(c.commissionPercent) > 0
             ? Number(c.commissionPercent)
             : fallbackPctMap.get(c.referralCodeId) ?? 0
-        lifetimeCommission += round2((Number(c.amount) * pct) / 100)
+        earned = round2((Number(c.amount) * pct) / 100)
+      }
+      if (isConversionInWarranty(c.createdAt, settings.warrantyHoldDays, now)) {
+        inWarrantyBalance = round2(inWarrantyBalance + earned)
+      } else {
+        maturedCommission = round2(maturedCommission + earned)
       }
     }
 
@@ -120,14 +130,18 @@ export async function POST(req: NextRequest) {
 
     const availableBalance = Math.max(
       0,
-      round2(lifetimeCommission - committedAmount)
+      round2(maturedCommission - committedAmount)
     )
 
     if (availableBalance <= 0 || availableBalance < settings.minPayoutAmount) {
+      const warrantySuffix =
+        inWarrantyBalance > 0 && settings.warrantyHoldDays > 0
+          ? ` Además tienes ${inWarrantyBalance.toFixed(2)} € en garantía (${settings.warrantyHoldDays} días).`
+          : ""
       return {
         ok: false as const,
         status: 400,
-        error: `Necesitas al menos ${settings.minPayoutAmount.toFixed(2)} € disponibles para solicitar un pago (saldo actual: ${availableBalance.toFixed(2)} €).`,
+        error: `Necesitas al menos ${settings.minPayoutAmount.toFixed(2)} € disponibles para solicitar un pago (saldo disponible: ${availableBalance.toFixed(2)} €).${warrantySuffix}`,
       }
     }
 

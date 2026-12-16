@@ -44,6 +44,7 @@ import {
   type PayoutRow,
   type ReferralDashboardPayload,
 } from "@/components/referrals/types"
+import { formatCommissionTiersCompact } from "@/lib/referral-tiers-shared"
 import {
   Wallet,
   TrendingUp,
@@ -577,6 +578,16 @@ export function CreatorDashboardClient({
                       {formatEuro(data.wallet.lifetimeCommission)}
                     </strong>
                   </span>
+                  {(data.wallet.warrantyHoldDays ?? 0) > 0 && (
+                    <span>
+                      {t("inWarrantyLabel", {
+                        days: data.wallet.warrantyHoldDays,
+                      })}{" "}
+                      <strong className="text-sky-600">
+                        {formatEuro(data.wallet.inWarrantyBalance ?? 0)}
+                      </strong>
+                    </span>
+                  )}
                   <span>
                     {t("inReviewApproved")}{" "}
                     <strong className="text-amber-600">
@@ -734,9 +745,25 @@ export function CreatorDashboardClient({
                                   color: "var(--accent-color, #FA4860)",
                                 }}
                               >
-                                {c.commissionPercent}%
+                                {c.commissionTiers?.enabled
+                                  ? formatCommissionTiersCompact(c.commissionTiers)
+                                  : `${c.commissionPercent}%`}
                               </strong>
                             </p>
+                            {c.commissionTiers?.enabled && (
+                              <p
+                                className="text-[11px] mt-0.5 tabular-nums"
+                                style={{ color: "var(--text-muted)" }}
+                              >
+                                {t("tieredCommissionHint", {
+                                  m1: c.commissionTiers.month1Percent,
+                                  m2: c.commissionTiers.months2To6Percent,
+                                  m7: c.commissionTiers.months7To12Percent,
+                                  m13: c.commissionTiers.month13PlusPercent,
+                                  shop: c.commissionPercent,
+                                })}
+                              </p>
+                            )}
                           </div>
                         </div>
 
@@ -1562,10 +1589,28 @@ function ConversionsTable({
                   </TableCell>
                   <TableCell
                     className={`text-right text-sm font-bold tabular-nums ${
-                      refunded ? "text-rose-600 line-through" : "text-emerald-600"
+                      refunded
+                        ? "text-rose-600 line-through"
+                        : c.inWarranty
+                          ? "text-sky-600"
+                          : "text-emerald-600"
                     }`}
                   >
-                    {formatEuro(c.commissionAmount)}
+                    <div>{formatEuro(c.commissionAmount)}</div>
+                    {!refunded && c.inWarranty && (
+                      <div
+                        className="text-[10px] font-medium whitespace-nowrap"
+                        style={{ color: "var(--text-muted)" }}
+                      >
+                        {c.availableAt
+                          ? t("warrantyReleasesOn", {
+                              date: new Date(c.availableAt).toLocaleDateString(
+                                locale
+                              ),
+                            })
+                          : t("warrantyBadge")}
+                      </div>
+                    )}
                   </TableCell>
                 </TableRow>
               )

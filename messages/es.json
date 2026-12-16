@@ -545,8 +545,8 @@
     "moreScenePhotos": "Más fotos de escenas de la protagonista",
     "portfolioPhotos": "Fotos de portfolio de la protagonista",
     "galleryZoomHint": "Haz clic en cualquier foto para ampliar, comentar y compartir",
-    "gallerySignInHint": "Inicia sesión para abrir la galería en alta resolución",
-    "galleryAuthToast": "Crea una cuenta gratuita o inicia sesión para ver la galería completa",
+    "gallerySignInHint": "Inicia sesión con suscripción para ampliar la galería en alta resolución",
+    "galleryAuthToast": "Inicia sesión y suscríbete a un plan de pago para ampliar las galerías",
     "membersBadge": "Miembros",
     "scenePhoto": "Foto de escena",
     "portfolioPhoto": "Foto de portfolio",
@@ -555,7 +555,16 @@
     "loadingVideos": "Cargando vídeos...",
     "noRelatedVideos": "No hay vídeos relacionados",
     "report": "Reportar",
-    "releaseCountdownAria": "Cuenta atrás del estreno"
+    "releaseCountdownAria": "Cuenta atrás del estreno",
+    "galleryUpgradeHint": "Mejora tu plan para ampliar la galería en alta resolución",
+    "galleryUpgradeToast": "Ampliar las galerías en alta resolución es exclusivo para suscriptores de pago",
+    "upgradePlanCta": "Ver planes",
+    "endCtaKicker": "Acceso completo",
+    "endCtaTitle": "Desbloquea todos los vídeos completos y galerías",
+    "endCtaDescription": "Suscríbete para ver escenas completas en HD y 4K, ampliar galerías exclusivas y acceder a nuevos estrenos cada semana.",
+    "endCtaButton": "Suscríbete ahora",
+    "endCtaReplay": "Volver a ver",
+    "endCtaDismiss": "Cerrar aviso"
   },
   "performers": {
     "title": "Modelos",
@@ -978,7 +987,11 @@
     "platformWebsite": "Web / Blog",
     "platformAgency": "Agencia / Red",
     "platformOther": "Otra",
-    "galleryCaption": "Red de Creadoras y Afiliados"
+    "galleryCaption": "Red de Creadoras y Afiliados",
+    "inWarrantyLabel": "En garantía ({days}d):",
+    "warrantyBadge": "En garantía",
+    "warrantyReleasesOn": "En garantía · disponible {date}",
+    "tieredCommissionHint": "Subs: M1 {m1}% · M2-6 {m2}% · M7-12 {m7}% · M13+ {m13}% · Tienda: {shop}%"
   },
   "home": {
     "latestVideosAdded": "ÚLTIMOS VIDEOS AÑADIDOS",

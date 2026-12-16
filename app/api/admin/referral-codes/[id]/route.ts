@@ -2,12 +2,26 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import { hasPermission, type AdminRole } from "@/lib/admin-permissions"
+import {
+  deleteReferralCodeTiers,
+  getReferralCodeTiers,
+  saveReferralCodeTiers,
+} from "@/lib/referral-settings"
 import { z } from "zod"
+
+const commissionTiersSchema = z.object({
+  enabled: z.boolean(),
+  month1Percent: z.number().min(0).max(100),
+  months2To6Percent: z.number().min(0).max(100),
+  months7To12Percent: z.number().min(0).max(100),
+  month13PlusPercent: z.number().min(0).max(100),
+})
 
 const updateSchema = z.object({
   partnerName: z.string().min(1).max(120).nullable().optional(),
   discountPercent: z.number().min(0).max(100).optional(),
   commissionPercent: z.number().min(0).max(100).optional(),
+  commissionTiers: commissionTiersSchema.optional(),
   continueRecurringOnDisable: z.boolean().optional(),
   label: z.string().max(80).nullable().optional(),
   isActive: z.boolean().optional(),
@@ -37,6 +51,8 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
 
   if (!code) return NextResponse.json({ error: "No encontrado" }, { status: 404 })
 
+  const commissionTiers = await getReferralCodeTiers(code.id)
+
   return NextResponse.json({
     code: {
       id: code.id,
@@ -47,6 +63,7 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
       ownerName: code.performer?.name ?? code.partnerName ?? "—",
       discountPercent: Number(code.discountPercent),
       commissionPercent: Number(code.commissionPercent),
+      commissionTiers,
       continueRecurringOnDisable: code.continueRecurringOnDisable,
       label: code.label,
       isActive: code.isActive,
@@ -118,6 +135,9 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
 
   try {
     const updated = await prisma.referralCode.update({ where: { id }, data })
+    if (parsed.data.commissionTiers) {
+      await saveReferralCodeTiers(updated.id, parsed.data.commissionTiers)
+    }
     return NextResponse.json({ code: { id: updated.id } })
   } catch {
     return NextResponse.json({ error: "No encontrado" }, { status: 404 })
@@ -134,6 +154,7 @@ export async function DELETE(_req: NextRequest, ctx: { params: Promise<{ id: str
   const { id } = await ctx.params
   try {
     await prisma.referralCode.delete({ where: { id } })
+    await deleteReferralCodeTiers(id)
     return NextResponse.json({ ok: true })
   } catch {
     return NextResponse.json({ error: "No encontrado" }, { status: 404 })

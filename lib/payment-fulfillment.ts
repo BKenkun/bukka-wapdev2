@@ -22,6 +22,11 @@ import {
   toPositivePrice,
   type BillingInterval,
 } from "@/lib/subscription-billing"
+import { getReferralCodeTiers } from "@/lib/referral-settings"
+import {
+  isSelfReferralEmail,
+  resolveSubscriptionCommissionPercent,
+} from "@/lib/referral-tiers-shared"
 
 // ─── Shared Referral Attribution & Reversal ──────────────────────────
 
@@ -54,9 +59,73 @@ export async function attributePaymentReferral(input: AttributeReferralInput) {
 
       const code = await tx.referralCode.findUnique({
         where: { id: input.referralCodeId },
-        select: { commissionPercent: true },
+        select: {
+          code: true,
+          commissionPercent: true,
+          performer: { select: { portalEmail: true } },
+          affiliateAccount: { select: { portalEmail: true } },
+        },
       })
-      const commissionPercent = Number(code?.commissionPercent ?? 0)
+      if (!code) return
+
+      // Anti-self-referral guard: block commissions when buyer email matches code owner's portal email
+      const ownerEmails = [
+        code.performer?.portalEmail,
+        code.affiliateAccount?.portalEmail,
+      ]
+      if (ownerEmails.some(Boolean)) {
+        const buyerEmails: Array<string | null | undefined> = []
+        if (input.userId) {
+          const buyer = await tx.user.findUnique({
+            where: { id: input.userId },
+            select: { email: true },
+          })
+          if (buyer?.email) buyerEmails.push(buyer.email)
+        }
+        if (input.orderId) {
+          const ord = await tx.order.findUnique({
+            where: { id: input.orderId },
+            select: { guestEmail: true },
+          })
+          if (ord?.guestEmail) buyerEmails.push(ord.guestEmail)
+        }
+        if (isSelfReferralEmail(buyerEmails, ownerEmails)) {
+          console.warn(
+            `[Payments] Self-referral blocked for code ${code.code} (userId=${input.userId ?? "guest"})`
+          )
+          return
+        }
+      }
+
+      const baseCommissionPercent = Number(code.commissionPercent ?? 0)
+      let commissionPercent = baseCommissionPercent
+
+      // Optional per-code tiered commission schedule for subscriptions (disabled by default = flat %)
+      if (input.type === "SUBSCRIPTION") {
+        const tiers = await getReferralCodeTiers(input.referralCodeId)
+        if (tiers.enabled) {
+          let priorSubCount = 0
+          if (input.userId) {
+            priorSubCount = await tx.referralConversion.count({
+              where: {
+                referralCodeId: input.referralCodeId,
+                userId: input.userId,
+                type: "SUBSCRIPTION",
+                status: "CONFIRMED",
+              },
+            })
+          }
+          const subscriptionPaymentNumber =
+            priorSubCount === 0 && input.isRenewal ? 2 : priorSubCount + 1
+
+          commissionPercent = resolveSubscriptionCommissionPercent({
+            baseCommissionPercent,
+            tiers,
+            subscriptionPaymentNumber,
+          })
+        }
+      }
+
       const commissionAmount =
         commissionPercent > 0
           ? Math.round(input.amount * commissionPercent) / 100

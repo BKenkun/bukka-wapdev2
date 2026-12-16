@@ -1,3 +1,7 @@
+import type { SubscriptionCommissionTiersConfig } from "@/lib/referral-tiers-shared"
+
+export type { SubscriptionCommissionTiersConfig }
+
 export type DatePresetValue =
   | "7d"
   | "30d"
@@ -33,6 +37,8 @@ export interface DashboardSummary {
 
 export interface DashboardWallet {
   lifetimeCommission: number
+  inWarrantyBalance: number
+  warrantyHoldDays: number
   requestedAmount: number
   approvedAmount: number
   paidAmount: number
@@ -73,6 +79,7 @@ export interface RankingOwner {
   revenue: number
   commission: number
   lifetimeCommission: number
+  inWarrantyBalance: number
   requestedAmount: number
   approvedAmount: number
   paidAmount: number
@@ -94,6 +101,7 @@ export interface CodeSummary {
   ownerName: string
   discountPercent: number
   commissionPercent: number
+  commissionTiers?: SubscriptionCommissionTiersConfig
   continueRecurringOnDisable: boolean
   label: string | null
   isActive: boolean
@@ -121,6 +129,8 @@ export interface ConversionRow {
   detailLabel: string
   orderId: string | null
   refundedAt: string | null
+  inWarranty?: boolean
+  availableAt?: string | null
   createdAt: string
 }
 
@@ -153,6 +163,7 @@ export interface ReferralDashboardPayload {
   range: DashboardRange
   settings: {
     minPayoutAmount: number
+    warrantyHoldDays: number
   }
   summary: DashboardSummary
   wallet: DashboardWallet

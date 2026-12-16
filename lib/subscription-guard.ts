@@ -223,6 +223,33 @@ export function canUserDownload(plan: SubscriptionPlan | null): boolean {
 }
 
 /**
+ * Verifica si un usuario tiene una suscripción de pago activa (nivel >= 2 y !isFree, no caducada)
+ * o es administrador.
+ */
+export function hasActivePaidSubscription(
+  plan: Pick<SubscriptionPlan, "level" | "isFree"> | null | undefined,
+  isAdmin: boolean = false,
+  subscriptionEnd?: Date | string | null
+): boolean {
+  if (isAdmin) return true
+  if (!plan || plan.isFree || plan.level <= 1) return false
+  if (subscriptionEnd && new Date(subscriptionEnd) < new Date()) return false
+  return true
+}
+
+/**
+ * Verifica si un usuario puede ampliar las galerías de fotos en alta resolución.
+ * Solo cuentas de pago activas (nivel >= 2 y !isFree) o administradores.
+ */
+export function canUserExpandGalleries(
+  plan: Pick<SubscriptionPlan, "level" | "isFree"> | null | undefined,
+  isAdmin: boolean = false,
+  subscriptionEnd?: Date | string | null
+): boolean {
+  return hasActivePaidSubscription(plan, isAdmin, subscriptionEnd)
+}
+
+/**
  * Obtiene el descuento en tienda para un plan
  */
 export function getShopDiscount(plan: SubscriptionPlan | null): number {

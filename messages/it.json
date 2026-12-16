@@ -545,8 +545,8 @@
     "moreScenePhotos": "Altre foto delle scene della performer",
     "portfolioPhotos": "Foto portfolio della performer",
     "galleryZoomHint": "Clicca su una foto per ingrandire, commentare e condividere",
-    "gallerySignInHint": "Accedi per aprire la galleria in alta risoluzione",
-    "galleryAuthToast": "Crea un account gratuito o accedi per vedere la galleria completa",
+    "gallerySignInHint": "Accedi con un abbonamento per aprire la galleria in alta risoluzione",
+    "galleryAuthToast": "Accedi e sottoscrivi un piano a pagamento per ingrandire le gallerie",
     "membersBadge": "Membri",
     "scenePhoto": "Foto di scena",
     "portfolioPhoto": "Foto portfolio",
@@ -555,7 +555,16 @@
     "loadingVideos": "Caricamento video...",
     "noRelatedVideos": "Nessun video correlato",
     "report": "Segnala",
-    "releaseCountdownAria": "Conto alla rovescia di uscita"
+    "releaseCountdownAria": "Conto alla rovescia di uscita",
+    "galleryUpgradeHint": "Passa a un piano a pagamento per aprire la galleria in alta risoluzione",
+    "galleryUpgradeToast": "L’ingrandimento delle gallerie è riservato agli abbonati a pagamento",
+    "upgradePlanCta": "Vedi piani",
+    "endCtaKicker": "Accesso completo",
+    "endCtaTitle": "Sblocca tutti i video completi e le gallerie fotografiche",
+    "endCtaDescription": "Abbonati per guardare scene complete in HD e 4K, gallerie in alta risoluzione e nuove uscite ogni settimana.",
+    "endCtaButton": "Abbonati ora",
+    "endCtaReplay": "Guarda di nuovo",
+    "endCtaDismiss": "Chiudi"
   },
   "performers": {
     "title": "Modelle",
@@ -978,7 +987,11 @@
     "platformWebsite": "Sito web / Blog",
     "platformAgency": "Agenzia / Network",
     "platformOther": "Altro",
-    "galleryCaption": "Rete Creator e Affiliati"
+    "galleryCaption": "Rete Creator e Affiliati",
+    "inWarrantyLabel": "In garanzia ({days}g):",
+    "warrantyBadge": "In garanzia",
+    "warrantyReleasesOn": "In garanzia · disponibile {date}",
+    "tieredCommissionHint": "Abb.: M1 {m1}% · M2-6 {m2}% · M7-12 {m7}% · M13+ {m13}% · Shop: {shop}%"
   },
   "home": {
     "latestVideosAdded": "ULTIMI VIDEO AGGIUNTI",

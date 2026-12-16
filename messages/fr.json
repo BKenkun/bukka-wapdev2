@@ -545,8 +545,8 @@
     "moreScenePhotos": "Plus de photos de scènes de la modèle",
     "portfolioPhotos": "Photos portfolio de la modèle",
     "galleryZoomHint": "Cliquez sur une photo pour zoomer, commenter et partager",
-    "gallerySignInHint": "Connectez-vous pour ouvrir la galerie haute résolution",
-    "galleryAuthToast": "Créez un compte gratuit ou connectez-vous pour voir la galerie complète",
+    "gallerySignInHint": "Connectez-vous avec un abonnement pour ouvrir la galerie en haute résolution",
+    "galleryAuthToast": "Connectez-vous et choisissez un abonnement payant pour agrandir les galeries",
     "membersBadge": "Membres",
     "scenePhoto": "Photo de scène",
     "portfolioPhoto": "Photo portfolio",
@@ -555,7 +555,16 @@
     "loadingVideos": "Chargement des vidéos...",
     "noRelatedVideos": "Aucune vidéo similaire",
     "report": "Signaler",
-    "releaseCountdownAria": "Compte à rebours de sortie"
+    "releaseCountdownAria": "Compte à rebours de sortie",
+    "galleryUpgradeHint": "Passez à une offre payante pour agrandir la galerie en haute résolution",
+    "galleryUpgradeToast": "L’agrandissement des galeries est réservé aux membres abonnés",
+    "upgradePlanCta": "Voir les offres",
+    "endCtaKicker": "Accès complet",
+    "endCtaTitle": "Débloquez toutes les vidéos complètes et galeries",
+    "endCtaDescription": "Abonnez-vous pour profiter des scènes intégrales en HD et 4K, des galeries exclusives et de nouvelles sorties chaque semaine.",
+    "endCtaButton": "S’abonner maintenant",
+    "endCtaReplay": "Revoir",
+    "endCtaDismiss": "Fermer"
   },
   "performers": {
     "title": "Modèles",
@@ -978,7 +987,11 @@
     "platformWebsite": "Site web / Blog",
     "platformAgency": "Agence / Réseau",
     "platformOther": "Autre",
-    "galleryCaption": "Réseau de Créatrices et Affiliés"
+    "galleryCaption": "Réseau de Créatrices et Affiliés",
+    "inWarrantyLabel": "En garantie ({days}j) :",
+    "warrantyBadge": "En garantie",
+    "warrantyReleasesOn": "Garantie · disponible le {date}",
+    "tieredCommissionHint": "Abo : M1 {m1}% · M2-6 {m2}% · M7-12 {m7}% · M13+ {m13}% · Boutique : {shop}%"
   },
   "home": {
     "latestVideosAdded": "DERNIÈRES VIDÉOS AJOUTÉES",

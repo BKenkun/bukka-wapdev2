@@ -12,6 +12,7 @@ interface SubscriptionPlanData {
   slug: string
   name: string
   level: number
+  isFree?: boolean
   maxVideoQuality: string
   canComment: boolean
   canAccessForum: boolean

@@ -29,7 +29,12 @@ import {
   type ConversionRow,
   type DatePresetValue,
   type SeriesPoint,
+  type SubscriptionCommissionTiersConfig,
 } from "@/components/referrals/types"
+import {
+  DEFAULT_SUBSCRIPTION_COMMISSION_TIERS,
+  formatCommissionTiersCompact,
+} from "@/lib/referral-tiers-shared"
 import { toast } from "sonner"
 import {
   IconArrowLeft,
@@ -55,6 +60,7 @@ interface ReferralCode {
   ownerName: string
   discountPercent: number
   commissionPercent: number
+  commissionTiers?: SubscriptionCommissionTiersConfig
   continueRecurringOnDisable: boolean
   label: string | null
   isActive: boolean
@@ -118,6 +124,11 @@ export default function ReferralDetailPage() {
   const [form, setForm] = React.useState({
     discountPercent: "0",
     commissionPercent: "0",
+    tieredEnabled: false,
+    tierMonth1: String(DEFAULT_SUBSCRIPTION_COMMISSION_TIERS.month1Percent),
+    tierMonths2To6: String(DEFAULT_SUBSCRIPTION_COMMISSION_TIERS.months2To6Percent),
+    tierMonths7To12: String(DEFAULT_SUBSCRIPTION_COMMISSION_TIERS.months7To12Percent),
+    tierMonth13Plus: String(DEFAULT_SUBSCRIPTION_COMMISSION_TIERS.month13PlusPercent),
     continueRecurringOnDisable: true,
     partnerName: "",
     label: "",
@@ -143,9 +154,16 @@ export default function ReferralDetailPage() {
       ])
       if (c?.code) {
         setCode(c.code)
+        const tiers: SubscriptionCommissionTiersConfig =
+          c.code.commissionTiers ?? DEFAULT_SUBSCRIPTION_COMMISSION_TIERS
         setForm({
           discountPercent: String(c.code.discountPercent ?? 0),
           commissionPercent: String(c.code.commissionPercent ?? 0),
+          tieredEnabled: Boolean(tiers.enabled),
+          tierMonth1: String(tiers.month1Percent),
+          tierMonths2To6: String(tiers.months2To6Percent),
+          tierMonths7To12: String(tiers.months7To12Percent),
+          tierMonth13Plus: String(tiers.month13PlusPercent),
           continueRecurringOnDisable: Boolean(c.code.continueRecurringOnDisable ?? true),
           partnerName: c.code.partnerName ?? "",
           label: c.code.label ?? "",
@@ -176,6 +194,13 @@ export default function ReferralDetailPage() {
         body: JSON.stringify({
           discountPercent: Number(form.discountPercent) || 0,
           commissionPercent: Number(form.commissionPercent) || 0,
+          commissionTiers: {
+            enabled: form.tieredEnabled,
+            month1Percent: Number(form.tierMonth1) || 0,
+            months2To6Percent: Number(form.tierMonths2To6) || 0,
+            months7To12Percent: Number(form.tierMonths7To12) || 0,
+            month13PlusPercent: Number(form.tierMonth13Plus) || 0,
+          },
           continueRecurringOnDisable: form.continueRecurringOnDisable,
           partnerName:
             code?.ownerType === "partner"
@@ -339,7 +364,17 @@ export default function ReferralDetailPage() {
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <MetricCard
           label="% Comisión"
-          value={`${Number(form.commissionPercent) || code.commissionPercent || 0} %`}
+          value={
+            form.tieredEnabled
+              ? formatCommissionTiersCompact({
+                  enabled: true,
+                  month1Percent: Number(form.tierMonth1) || 0,
+                  months2To6Percent: Number(form.tierMonths2To6) || 0,
+                  months7To12Percent: Number(form.tierMonths7To12) || 0,
+                  month13PlusPercent: Number(form.tierMonth13Plus) || 0,
+                })
+              : `${Number(form.commissionPercent) || code.commissionPercent || 0} % fijo`
+          }
         />
         <MetricCard
           label="Comisión mes actual"
@@ -448,6 +483,95 @@ export default function ReferralDetailPage() {
                 value={form.endDate}
                 onChange={(e) => setForm({ ...form, endDate: e.target.value })}
               />
+            </div>
+
+            <div className="md:col-span-2 rounded-md border p-3 bg-muted/30 space-y-3">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-sm font-medium">
+                    Comisión escalonada por antigüedad (suscripciones)
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Desactivado = % fijo ({form.commissionPercent || "0"}%) en altas y renovaciones.
+                    Activado = aplica los porcentajes por mes del suscriptor (las compras en tienda mantienen el % base).
+                  </p>
+                </div>
+                <Switch
+                  checked={form.tieredEnabled}
+                  onCheckedChange={(v) =>
+                    setForm({ ...form, tieredEnabled: v })
+                  }
+                />
+              </div>
+
+              {form.tieredEnabled && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t">
+                  <div>
+                    <label className="text-xs font-medium text-muted-foreground">
+                      Mes 1 (alta) (%)
+                    </label>
+                    <Input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.5"
+                      value={form.tierMonth1}
+                      onChange={(e) =>
+                        setForm({ ...form, tierMonth1: e.target.value })
+                      }
+                      className="tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-muted-foreground">
+                      Meses 2 a 6 (%)
+                    </label>
+                    <Input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.5"
+                      value={form.tierMonths2To6}
+                      onChange={(e) =>
+                        setForm({ ...form, tierMonths2To6: e.target.value })
+                      }
+                      className="tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-muted-foreground">
+                      Meses 7 a 12 (%)
+                    </label>
+                    <Input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.5"
+                      value={form.tierMonths7To12}
+                      onChange={(e) =>
+                        setForm({ ...form, tierMonths7To12: e.target.value })
+                      }
+                      className="tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-muted-foreground">
+                      Mes 13+ (%)
+                    </label>
+                    <Input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.5"
+                      value={form.tierMonth13Plus}
+                      onChange={(e) =>
+                        setForm({ ...form, tierMonth13Plus: e.target.value })
+                      }
+                      className="tabular-nums"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="md:col-span-2 rounded-md border p-3 bg-muted/30 flex items-center justify-between gap-4">

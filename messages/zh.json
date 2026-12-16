@@ -545,8 +545,8 @@
     "moreScenePhotos": "主演的更多场景剧照",
     "portfolioPhotos": "主演的个人写真照片",
     "galleryZoomHint": "点击任意图片可放大、评论与分享",
-    "gallerySignInHint": "登录后查看高清完整图集",
-    "galleryAuthToast": "注册免费账户或登录即可浏览完整图集",
+    "gallerySignInHint": "使用付费会员登录即可查看大图画廊",
+    "galleryAuthToast": "请登录并订阅付费方案以放大查看高清图集",
     "membersBadge": "会员",
     "scenePhoto": "场景剧照",
     "portfolioPhoto": "个人写真",
@@ -555,7 +555,16 @@
     "loadingVideos": "正在加载视频...",
     "noRelatedVideos": "暂无相关视频",
     "report": "举报",
-    "releaseCountdownAria": "发布倒计时"
+    "releaseCountdownAria": "发布倒计时",
+    "galleryUpgradeHint": "升级您的方案即可放大查看高清图集",
+    "galleryUpgradeToast": "放大查看高清图集仅限付费会员使用",
+    "upgradePlanCta": "查看方案",
+    "endCtaKicker": "完整会员权限",
+    "endCtaTitle": "解锁全部完整视频与高清图集",
+    "endCtaDescription": "立即订阅，畅享 HD 与 4K 完整影片、高清画廊以及每周最新上线内容。",
+    "endCtaButton": "立即订阅",
+    "endCtaReplay": "重新播放",
+    "endCtaDismiss": "关闭"
   },
   "performers": {
     "title": "演员",
@@ -978,7 +987,11 @@
     "platformWebsite": "网站 / 博客",
     "platformAgency": "机构 / 联盟网络",
     "platformOther": "其他",
-    "galleryCaption": "创作者与推广联盟网络"
+    "galleryCaption": "创作者与推广联盟网络",
+    "inWarrantyLabel": "保障期（{days}天）：",
+    "warrantyBadge": "保障期",
+    "warrantyReleasesOn": "保障期 · {date} 解锁",
+    "tieredCommissionHint": "订阅: 首月 {m1}% · 2-6月 {m2}% · 7-12月 {m7}% · 13月+ {m13}% · 商店: {shop}%"
   },
   "home": {
     "latestVideosAdded": "最新上传视频",

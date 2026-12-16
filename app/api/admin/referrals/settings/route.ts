@@ -5,7 +5,8 @@ import { getReferralSettings, saveReferralSettings } from "@/lib/referral-settin
 import { z } from "zod"
 
 const patchSchema = z.object({
-  minPayoutAmount: z.number().min(0).max(10000),
+  minPayoutAmount: z.number().min(0).max(10000).optional(),
+  warrantyHoldDays: z.number().int().min(0).max(90).optional(),
 })
 
 export async function GET() {
@@ -35,13 +36,14 @@ export async function PATCH(req: NextRequest) {
   const parsed = patchSchema.safeParse(body)
   if (!parsed.success) {
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message || "Importe mínimo inválido" },
+      { error: parsed.error.issues[0]?.message || "Configuración inválida" },
       { status: 400 }
     )
   }
 
   const settings = await saveReferralSettings({
     minPayoutAmount: parsed.data.minPayoutAmount,
+    warrantyHoldDays: parsed.data.warrantyHoldDays,
   })
   return NextResponse.json({ settings })
 }

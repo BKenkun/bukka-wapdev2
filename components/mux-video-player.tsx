@@ -1,10 +1,13 @@
 "use client"
 
 import MuxPlayer from "@mux/mux-player-react"
-import { useEffect, useState, useCallback } from "react"
+import Link from "next/link"
+import { useEffect, useState, useCallback, useRef, type ComponentRef } from "react"
 import { useSession } from "next-auth/react"
-import { Loader2, Lock, AlertCircle } from "lucide-react"
+import { useTranslations } from "@/components/locale-provider"
+import { Loader2, Lock, AlertCircle, RotateCcw, X, ArrowRight } from "lucide-react"
 import { useAuthModal } from "@/components/auth/auth-modal-provider"
+import { useSubscription } from "@/hooks/use-subscription"
 import type { VideoAccessLockConfig } from "@/lib/get-video-access-settings"
 
 interface Subtitle {
@@ -33,6 +36,8 @@ interface MuxVideoPlayerProps {
   requiredTier?: string
   viewerId?: string
   lockConfig?: VideoAccessLockConfig
+  /** Show a subscription CTA overlay when the video finishes playing (for non-subscribers) */
+  showEndScreenCta?: boolean
 }
 
 interface PlaybackTokenResponse {
@@ -92,10 +97,20 @@ export function MuxVideoPlayer({
   requiredTier,
   viewerId,
   lockConfig,
+  showEndScreenCta,
 }: MuxVideoPlayerProps) {
   const [isHovering, setIsHovering] = useState(false)
+  const [isEndCtaHovering, setIsEndCtaHovering] = useState(false)
+  const [showEndedOverlay, setShowEndedOverlay] = useState(false)
+  const playerRef = useRef<ComponentRef<typeof MuxPlayer>>(null)
   const { data: session } = useSession()
   const { openAuthModal } = useAuthModal()
+  const { isPaidSubscriber, isAdmin } = useSubscription()
+  const tVideos = useTranslations("videos")
+
+  const shouldShowEndCta =
+    !loop &&
+    (showEndScreenCta !== undefined ? showEndScreenCta : !isPaidSubscriber && !isAdmin)
 
   // Use config values with fallbacks
   const config = {
@@ -192,6 +207,46 @@ export function MuxVideoPlayer({
     }
   }, [videoSlug, playbackId, locked, retryCount])
 
+  // Reset end-screen overlay whenever the video changes
+  useEffect(() => {
+    setShowEndedOverlay(false)
+  }, [videoId, playbackId])
+
+  const exitFullscreenIfNeeded = useCallback(() => {
+    if (typeof document !== "undefined" && document.fullscreenElement) {
+      document.exitFullscreen?.().catch(() => {})
+    }
+  }, [])
+
+  // Handle video ended: show subscription CTA for non-subscribers
+  const handleEnded = useCallback(() => {
+    if (shouldShowEndCta) {
+      exitFullscreenIfNeeded()
+      setShowEndedOverlay(true)
+    }
+    onEnded?.()
+  }, [shouldShowEndCta, exitFullscreenIfNeeded, onEnded])
+
+  const handlePlay = useCallback(() => {
+    setShowEndedOverlay(false)
+  }, [])
+
+  const handleReplay = useCallback(() => {
+    setShowEndedOverlay(false)
+    const player = playerRef.current
+    if (player) {
+      try {
+        player.currentTime = 0
+        const playResult = player.play()
+        if (playResult && typeof playResult.catch === "function") {
+          playResult.catch(() => {})
+        }
+      } catch {
+        // Ignore replay errors if browser blocks playback
+      }
+    }
+  }, [])
+
   // Handle time update for progress tracking
   const handleTimeUpdate = useCallback(
     (event: Event) => {
@@ -203,10 +258,15 @@ export function MuxVideoPlayer({
       // Preview mode: stop at preview duration
       if (previewMode && target.currentTime >= previewDuration) {
         target.pause()
-        target.currentTime = 0
+        if (shouldShowEndCta) {
+          exitFullscreenIfNeeded()
+          setShowEndedOverlay(true)
+        } else {
+          target.currentTime = 0
+        }
       }
     },
-    [onProgress, previewMode, previewDuration]
+    [onProgress, previewMode, previewDuration, shouldShowEndCta, exitFullscreenIfNeeded]
   )
 
   // Loading state
@@ -313,6 +373,11 @@ export function MuxVideoPlayer({
     )
   }
 
+  const endCtaHref =
+    session?.user && config.buttonUrl === "/suscripciones"
+      ? "/my-account/subscription"
+      : config.buttonUrl
+
   return (
     <div className="relative aspect-video bg-black overflow-hidden">
       <style jsx global>{`
@@ -325,6 +390,7 @@ export function MuxVideoPlayer({
         }
       `}</style>
       <MuxPlayer
+        ref={playerRef}
         playbackId={playbackId}
         tokens={
           thumbnailToken
@@ -346,7 +412,9 @@ export function MuxVideoPlayer({
         loop={loop}
         startTime={startTime}
         onTimeUpdate={handleTimeUpdate}
-        onEnded={onEnded}
+        onPlay={handlePlay}
+        onSeeking={handlePlay}
+        onEnded={handleEnded}
         streamType="on-demand"
         style={{ width: "100%", height: "100%", ["--poster-object-fit" as string]: "cover" }}
       >
@@ -361,11 +429,85 @@ export function MuxVideoPlayer({
         ))}
       </MuxPlayer>
 
-      {previewMode && (
-        <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent p-4">
+      {previewMode && !showEndedOverlay && (
+        <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent p-4 pointer-events-none">
           <p className="text-white text-sm text-center">
             Vista previa - {previewDuration} segundos
           </p>
+        </div>
+      )}
+
+      {/* Post-video subscription CTA overlay for non-subscribers */}
+      {showEndedOverlay && shouldShowEndCta && (
+        <div
+          role="dialog"
+          aria-modal="false"
+          aria-label={tVideos("endCtaTitle")}
+          className="absolute inset-0 z-20 flex flex-col items-center justify-center p-4 sm:p-6 md:p-8 text-center overflow-y-auto transition-opacity duration-200"
+        >
+          {thumbnailUrl && (
+            <img
+              src={thumbnailUrl}
+              alt=""
+              aria-hidden="true"
+              className="absolute inset-0 w-full h-full object-cover scale-105 blur-[3px] opacity-35 pointer-events-none"
+            />
+          )}
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/85 to-black/75 pointer-events-none"
+          />
+
+          <button
+            type="button"
+            onClick={() => setShowEndedOverlay(false)}
+            aria-label={tVideos("endCtaDismiss")}
+            className="absolute top-3 right-3 z-20 w-10 h-10 flex items-center justify-center text-white/75 hover:text-white bg-black/50 hover:bg-black/80 border border-white/15 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+          >
+            <X className="w-5 h-5" />
+          </button>
+
+          <div className="relative z-10 max-w-lg w-full flex flex-col items-center gap-2 sm:gap-3">
+            <p
+              className="text-xs sm:text-sm font-semibold tracking-wide"
+              style={{ color: "var(--brand-color, #FA4860)" }}
+            >
+              {tVideos("endCtaKicker")}
+            </p>
+            <h3 className="text-base sm:text-xl md:text-2xl font-bold text-white leading-snug text-balance">
+              {tVideos("endCtaTitle")}
+            </h3>
+            <p className="text-xs sm:text-sm text-white/80 max-w-md leading-relaxed line-clamp-2">
+              {tVideos("endCtaDescription")}
+            </p>
+
+            <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 pt-1.5 sm:pt-2">
+              <Link
+                href={endCtaHref}
+                className={`inline-flex items-center justify-center gap-2 px-4 py-2 sm:px-6 sm:py-2.5 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${config.buttonBorderRadius}`}
+                style={{
+                  backgroundColor: isEndCtaHovering
+                    ? config.buttonHoverBgColor
+                    : config.buttonBgColor,
+                  color: config.buttonTextColor,
+                }}
+                onMouseEnter={() => setIsEndCtaHovering(true)}
+                onMouseLeave={() => setIsEndCtaHovering(false)}
+              >
+                <span>{tVideos("endCtaButton")}</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
+              </Link>
+
+              <button
+                type="button"
+                onClick={handleReplay}
+                className={`inline-flex items-center justify-center gap-2 px-3.5 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm font-medium text-white bg-white/10 hover:bg-white/20 border border-white/25 whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${config.buttonBorderRadius}`}
+              >
+                <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                <span>{tVideos("endCtaReplay")}</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

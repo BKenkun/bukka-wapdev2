@@ -1,6 +1,14 @@
 import { prisma } from "@/lib/prisma"
 import { ensureDbSchemaSynced } from "@/lib/db-schema-sync"
-import { getReferralSettings } from "@/lib/referral-settings"
+import {
+  DEFAULT_SUBSCRIPTION_COMMISSION_TIERS,
+  getAllReferralCodeTiers,
+  getReferralSettings,
+} from "@/lib/referral-settings"
+import {
+  getConversionAvailableAt,
+  isConversionInWarranty,
+} from "@/lib/referral-tiers-shared"
 
 export type DateRangePreset =
   | "7d"
@@ -229,7 +237,11 @@ export interface DashboardQueryOptions {
 export async function getReferralDashboardData(options: DashboardQueryOptions) {
   await ensureDbSchemaSynced()
   const range = resolveDateRange(options.preset, options.from, options.to)
-  const settings = await getReferralSettings()
+  const [settings, codeTiersMap] = await Promise.all([
+    getReferralSettings(),
+    getAllReferralCodeTiers(),
+  ])
+  const now = new Date()
 
   const codeWhere: Record<string, unknown> = {}
   if (options.performerId) {
@@ -364,6 +376,7 @@ export async function getReferralDashboardData(options: DashboardQueryOptions) {
               amount: true,
               commissionPercent: true,
               commissionAmount: true,
+              createdAt: true,
             },
           })
         : Promise.resolve([]),
@@ -464,6 +477,7 @@ export async function getReferralDashboardData(options: DashboardQueryOptions) {
       revenue: number
       commission: number
       lifetimeCommission: number
+      inWarrantyBalance: number
       requestedAmount: number
       approvedAmount: number
       paidAmount: number
@@ -504,6 +518,7 @@ export async function getReferralDashboardData(options: DashboardQueryOptions) {
         revenue: 0,
         commission: 0,
         lifetimeCommission: 0,
+        inWarrantyBalance: 0,
         requestedAmount: 0,
         approvedAmount: 0,
         paidAmount: 0,
@@ -568,8 +583,9 @@ export async function getReferralDashboardData(options: DashboardQueryOptions) {
     }
   }
 
-  // Lifetime commission per owner + global wallet
+  // Lifetime commission per owner + global wallet (separating commissions still in warranty hold)
   let lifetimeCommissionTotal = 0
+  let inWarrantyTotal = 0
   for (const lc of allLifetimeConfirmed) {
     const comm = effectiveCommission(
       lc.referralCodeId,
@@ -577,10 +593,21 @@ export async function getReferralDashboardData(options: DashboardQueryOptions) {
       Number(lc.commissionAmount),
       Number(lc.commissionPercent)
     )
+    const inWarranty = isConversionInWarranty(
+      lc.createdAt,
+      settings.warrantyHoldDays,
+      now
+    )
     lifetimeCommissionTotal += comm
+    if (inWarranty) {
+      inWarrantyTotal += comm
+    }
     const owner = ownerStatsMap.get(getOwnerKey(lc.referralCodeId))
     if (owner) {
       owner.lifetimeCommission = round2(owner.lifetimeCommission + comm)
+      if (inWarranty) {
+        owner.inWarrantyBalance = round2(owner.inWarrantyBalance + comm)
+      }
     }
   }
 
@@ -626,6 +653,7 @@ export async function getReferralDashboardData(options: DashboardQueryOptions) {
       0,
       round2(
         owner.lifetimeCommission -
+          owner.inWarrantyBalance -
           owner.requestedAmount -
           owner.approvedAmount -
           owner.paidAmount
@@ -635,7 +663,13 @@ export async function getReferralDashboardData(options: DashboardQueryOptions) {
 
   const availableBalanceTotal = Math.max(
     0,
-    round2(lifetimeCommissionTotal - requestedTotal - approvedTotal - paidTotal)
+    round2(
+      lifetimeCommissionTotal -
+        inWarrantyTotal -
+        requestedTotal -
+        approvedTotal -
+        paidTotal
+    )
   )
 
   const series = [...seriesMap.values()].sort((a, b) =>
@@ -676,6 +710,8 @@ export async function getReferralDashboardData(options: DashboardQueryOptions) {
     },
     wallet: {
       lifetimeCommission: round2(lifetimeCommissionTotal),
+      inWarrantyBalance: round2(inWarrantyTotal),
+      warrantyHoldDays: settings.warrantyHoldDays,
       requestedAmount: round2(requestedTotal),
       approvedAmount: round2(approvedTotal),
       paidAmount: round2(paidTotal),
@@ -701,6 +737,8 @@ export async function getReferralDashboardData(options: DashboardQueryOptions) {
       ownerName: c.performer?.name ?? c.partnerName ?? "—",
       discountPercent: Number(c.discountPercent),
       commissionPercent: Number(c.commissionPercent),
+      commissionTiers:
+        codeTiersMap[c.id] ?? { ...DEFAULT_SUBSCRIPTION_COMMISSION_TIERS },
       continueRecurringOnDisable: c.continueRecurringOnDisable,
       label: c.label,
       isActive: c.isActive,
@@ -729,6 +767,14 @@ export async function getReferralDashboardData(options: DashboardQueryOptions) {
             ? "Invitado"
             : "—"
 
+      const inWarranty =
+        conv.status === "CONFIRMED" &&
+        isConversionInWarranty(conv.createdAt, settings.warrantyHoldDays, now)
+      const availableAt =
+        conv.status === "CONFIRMED" && settings.warrantyHoldDays > 0
+          ? getConversionAvailableAt(conv.createdAt, settings.warrantyHoldDays).toISOString()
+          : null
+
       return {
         id: conv.id,
         code: codeObj?.code ?? "—",
@@ -749,6 +795,8 @@ export async function getReferralDashboardData(options: DashboardQueryOptions) {
           : conv.subscriptionHistory?.SubscriptionPlan?.name ?? "Suscripción",
         orderId: anonymize ? null : conv.order?.id ?? null,
         refundedAt: conv.refundedAt?.toISOString() ?? null,
+        inWarranty,
+        availableAt,
         createdAt: conv.createdAt.toISOString(),
       }
     }),

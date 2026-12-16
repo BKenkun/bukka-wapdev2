@@ -545,8 +545,8 @@
     "moreScenePhotos": "出演者の他のシーン写真",
     "portfolioPhotos": "出演者のポートフォリオ写真",
     "galleryZoomHint": "写真をクリックして拡大・コメント・共有",
-    "gallerySignInHint": "ログインして高解像度ギャラリーを見る",
-    "galleryAuthToast": "無料アカウントを作成またはログインしてギャラリーをご覧ください",
+    "gallerySignInHint": "高解像度ギャラリーを拡大するには有料プランでログインしてください",
+    "galleryAuthToast": "ギャラリーを拡大表示するにはログインして有料プランにご加入ください",
     "membersBadge": "会員限定",
     "scenePhoto": "シーン写真",
     "portfolioPhoto": "ポートフォリオ写真",
@@ -555,7 +555,16 @@
     "loadingVideos": "動画を読み込み中...",
     "noRelatedVideos": "関連動画はありません",
     "report": "報告",
-    "releaseCountdownAria": "公開カウントダウン"
+    "releaseCountdownAria": "公開カウントダウン",
+    "galleryUpgradeHint": "高解像度ギャラリーを拡大するにはプランをアップグレードしてください",
+    "galleryUpgradeToast": "高解像度ギャラリーの拡大表示は有料会員限定です",
+    "upgradePlanCta": "プランを見る",
+    "endCtaKicker": "フルメンバーアクセス",
+    "endCtaTitle": "すべてのフル動画と写真ギャラリーをアンロック",
+    "endCtaDescription": "会員登録でHD・4Kの本編動画、高解像度ギャラリー、毎週の新作を無制限にお楽しみいただけます。",
+    "endCtaButton": "今すぐ登録",
+    "endCtaReplay": "もう一度再生",
+    "endCtaDismiss": "閉じる"
   },
   "performers": {
     "title": "出演者",
@@ -978,7 +987,11 @@
     "platformWebsite": "Webサイト / ブログ",
     "platformAgency": "エージェンシー / ネットワーク",
     "platformOther": "その他",
-    "galleryCaption": "クリエイター＆アフィリエイトネットワーク"
+    "galleryCaption": "クリエイター＆アフィリエイトネットワーク",
+    "inWarrantyLabel": "保留中（{days}日）:",
+    "warrantyBadge": "保留中",
+    "warrantyReleasesOn": "保留中 · {date} 確定",
+    "tieredCommissionHint": "定期: 1ヶ月目 {m1}% · 2-6 {m2}% · 7-12 {m7}% · 13+ {m13}% · ショップ: {shop}%"
   },
   "home": {
     "latestVideosAdded": "最新追加動画",
