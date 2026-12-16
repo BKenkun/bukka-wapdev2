@@ -157,7 +157,9 @@
     "saving": "正在保存...",
     "savePassword": "保存密码",
     "errResetFailed": "重置密码时出错",
-    "errVerificationFailed": "安全验证失败。请稍等片刻后重试。"
+    "errVerificationFailed": "安全验证失败。请稍等片刻后重试。",
+    "accountRecovery": "账户恢复",
+    "resetPasswordGalleryLabel": "会员访问"
   },
   "search": {
     "placeholder": "搜索视频、演员、商品...",

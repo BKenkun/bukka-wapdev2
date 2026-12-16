@@ -157,7 +157,9 @@
     "saving": "保存中...",
     "savePassword": "パスワードを保存",
     "errResetFailed": "パスワードの再設定中にエラーが発生しました",
-    "errVerificationFailed": "セキュリティ認証に失敗しました。少し待ってからもう一度お試しください。"
+    "errVerificationFailed": "セキュリティ認証に失敗しました。少し待ってからもう一度お試しください。",
+    "accountRecovery": "アカウント復旧",
+    "resetPasswordGalleryLabel": "メンバーアクセス"
   },
   "search": {
     "placeholder": "動画、出演者、商品を検索...",

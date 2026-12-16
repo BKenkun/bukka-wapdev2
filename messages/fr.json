@@ -157,7 +157,9 @@
     "saving": "Enregistrement...",
     "savePassword": "Enregistrer",
     "errResetFailed": "Erreur lors de la réinitialisation du mot de passe",
-    "errVerificationFailed": "La vérification de sécurité a échoué. Veuillez patienter quelques secondes et réessayer."
+    "errVerificationFailed": "La vérification de sécurité a échoué. Veuillez patienter quelques secondes et réessayer.",
+    "accountRecovery": "Récupération de compte",
+    "resetPasswordGalleryLabel": "Accès membres"
   },
   "search": {
     "placeholder": "Rechercher vidéos, modèles, produits...",

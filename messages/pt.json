@@ -157,7 +157,9 @@
     "saving": "Salvando...",
     "savePassword": "Salvar senha",
     "errResetFailed": "Erro ao redefinir a senha",
-    "errVerificationFailed": "A verificação de segurança falhou. Aguarde um momento e tente novamente."
+    "errVerificationFailed": "A verificação de segurança falhou. Aguarde um momento e tente novamente.",
+    "accountRecovery": "Recuperação de conta",
+    "resetPasswordGalleryLabel": "Acesso de membros"
   },
   "search": {
     "placeholder": "Pesquisar vídeos, modelos, produtos...",

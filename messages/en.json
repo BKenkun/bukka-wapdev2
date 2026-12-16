@@ -157,7 +157,9 @@
     "saving": "Saving...",
     "savePassword": "Save Password",
     "errResetFailed": "Error resetting password",
-    "errVerificationFailed": "Security verification failed. Please wait a moment and try again."
+    "errVerificationFailed": "Security verification failed. Please wait a moment and try again.",
+    "accountRecovery": "Account Recovery",
+    "resetPasswordGalleryLabel": "Member Access"
   },
   "search": {
     "placeholder": "Search videos, performers, products...",

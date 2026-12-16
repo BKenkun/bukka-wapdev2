@@ -157,7 +157,9 @@
     "saving": "Speichern...",
     "savePassword": "Passwort speichern",
     "errResetFailed": "Fehler beim Zurücksetzen des Passworts",
-    "errVerificationFailed": "Die Sicherheitsüberprüfung ist fehlgeschlagen. Bitte warte einen Moment und versuche es erneut."
+    "errVerificationFailed": "Die Sicherheitsüberprüfung ist fehlgeschlagen. Bitte warte einen Moment und versuche es erneut.",
+    "accountRecovery": "Kontowiederherstellung",
+    "resetPasswordGalleryLabel": "Mitgliederzugang"
   },
   "search": {
     "placeholder": "Videos, Darsteller, Produkte suchen...",

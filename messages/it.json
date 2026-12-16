@@ -157,7 +157,9 @@
     "saving": "Salvataggio...",
     "savePassword": "Salva password",
     "errResetFailed": "Errore durante il ripristino della password",
-    "errVerificationFailed": "La verifica di sicurezza non è riuscita. Attendi un momento e riprova."
+    "errVerificationFailed": "La verifica di sicurezza non è riuscita. Attendi un momento e riprova.",
+    "accountRecovery": "Recupero account",
+    "resetPasswordGalleryLabel": "Accesso membri"
   },
   "search": {
     "placeholder": "Cerca video, modelle, prodotti...",
