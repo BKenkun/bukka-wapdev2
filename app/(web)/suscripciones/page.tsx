@@ -19,12 +19,22 @@ export async function generateMetadata() {
   }
 }
 
-export default async function PublicSubscriptionsPage() {
-  const session = await auth()
+export default async function PublicSubscriptionsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ promo?: string; plan?: string }>
+}) {
+  const [session, resolvedParams] = await Promise.all([auth(), searchParams])
+  const promoParam = resolvedParams?.promo?.trim().toUpperCase() || ""
+  const planParam = resolvedParams?.plan?.trim() || ""
 
-  // Usuarios logueados gestionan su plan desde su cuenta
+  // Usuarios logueados gestionan su plan desde su cuenta, preservando ?promo y ?plan
   if (session?.user?.id) {
-    redirect("/my-account/subscription")
+    const qs = new URLSearchParams()
+    if (planParam) qs.set("plan", planParam)
+    if (promoParam) qs.set("promo", promoParam)
+    const suffix = qs.toString() ? `?${qs.toString()}` : ""
+    redirect(`/my-account/subscription${suffix}`)
   }
 
   const locale = await getRequestLocale()
@@ -87,6 +97,8 @@ export default async function PublicSubscriptionsPage() {
           <PublicPlansClient
             plans={transformedPlans}
             subscriptionProcessor={paymentSettings.subscriptionProcessor}
+            initialPromoCode={promoParam || null}
+            highlightedPlanSlug={planParam || null}
           />
         </div>
       </main>

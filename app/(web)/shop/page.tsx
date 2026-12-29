@@ -2,13 +2,21 @@ import Link from "next/link"
 import { prisma } from "@/lib/prisma"
 import { ProductCard } from "@/components/shop/product-card"
 import { ShopSectionRenderer } from "@/components/shop/shop-section-renderer"
+import { CalendarCampaignBanner } from "@/components/calendar/calendar-campaign-banner"
 import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
 import { formatLocaleNumber } from "@/lib/i18n/format"
 import { getCachedTranslationsBatch, pickBatchTranslation } from "@/lib/i18n/content-translation"
+import { Prisma } from "@prisma/client"
 import {
   SHOP_SECTION_FIELD_SPECS,
   applyShopSectionTranslations,
 } from "@/lib/i18n/section-fields"
+import { releaseDueProducts } from "@/lib/product-release"
+import {
+  getProductReleaseDateIso,
+  isProductInUpcomingPool,
+  isProductNew,
+} from "@/lib/product-status"
 
 interface SearchParams {
   page?: string
@@ -56,7 +64,11 @@ export default async function TiendaPage({
       orderBy = { createdAt: "desc" }
   }
 
-  const [sections, productsRaw, totalCount, locale] = await Promise.all([
+  await releaseDueProducts()
+  const nowMs = Date.now()
+  const includeUpcomingOnPage = page === 1 && (sortOption === "newest" || sortOption === "popular")
+
+  const [sections, productsRaw, upcomingDraftsRaw, totalCount, locale] = await Promise.all([
     getShopSections(),
     prisma.product.findMany({
       where: { status: "ACTIVE" },
@@ -75,16 +87,74 @@ export default async function TiendaPage({
           where: { isActive: true },
           select: { stock: true },
         },
+        ProductToCategory: {
+          include: {
+            ShopCategory: {
+              select: { id: true, name: true },
+            },
+          },
+          take: 1,
+        },
       },
     }),
+    includeUpcomingOnPage
+      ? prisma.product.findMany({
+          where: {
+            status: "DRAFT",
+            metadata: { not: Prisma.JsonNull },
+          },
+          orderBy: { createdAt: "desc" },
+          include: {
+            performers: {
+              include: {
+                performer: {
+                  select: { name: true, slug: true },
+                },
+              },
+            },
+            variants: {
+              where: { isActive: true },
+              select: { stock: true },
+            },
+            ProductToCategory: {
+              include: {
+                ShopCategory: {
+                  select: { id: true, name: true },
+                },
+              },
+              take: 1,
+            },
+          },
+        })
+      : Promise.resolve([]),
     prisma.product.count({ where: { status: "ACTIVE" } }),
     getRequestLocale(),
   ])
 
-  const [t, tCommon, productNameCache, sectionCache] = await Promise.all([
+  const upcomingProductsRaw = upcomingDraftsRaw
+    .filter((p) => isProductInUpcomingPool(p, nowMs))
+    .sort((a, b) => {
+      const aTime = new Date(getProductReleaseDateIso(a) || 0).getTime()
+      const bTime = new Date(getProductReleaseDateIso(b) || 0).getTime()
+      return aTime - bTime
+    })
+
+  const combinedRaw = [...upcomingProductsRaw, ...productsRaw]
+  const categoryIds = Array.from(
+    new Set(
+      combinedRaw
+        .map((p) => p.ProductToCategory[0]?.ShopCategory?.id)
+        .filter((id): id is string => Boolean(id))
+    )
+  )
+
+  const [t, tCommon, productNameCache, categoryNameCache, sectionCache] = await Promise.all([
     getTranslations("shop", locale),
     getTranslations("common", locale),
-    getCachedTranslationsBatch("PRODUCT", productsRaw.map((p) => p.id), locale, ["name"]),
+    getCachedTranslationsBatch("PRODUCT", combinedRaw.map((p) => p.id), locale, ["name"]),
+    categoryIds.length > 0
+      ? getCachedTranslationsBatch("SHOP_CATEGORY", categoryIds, locale, ["name"])
+      : Promise.resolve(new Map()),
     sections && sections.length > 0
       ? getCachedTranslationsBatch(
           "SHOP_SECTION",
@@ -101,15 +171,23 @@ export default async function TiendaPage({
       )
     : null
 
-  const products = productsRaw.map((p) => {
+  const products = combinedRaw.map((p) => {
     const effectiveStock = p.productType === "VARIABLE"
       ? p.variants.reduce((sum, v) => sum + v.stock, 0)
       : p.stock
+    const comingSoon = isProductInUpcomingPool(p, nowMs)
+    const firstCat = p.ProductToCategory[0]?.ShopCategory
 
     return {
       ...p,
       name: pickBatchTranslation(productNameCache, p.id, "name", p.name),
       stock: effectiveStock,
+      comingSoon,
+      releaseDate: getProductReleaseDateIso(p),
+      isNew: !comingSoon && isProductNew(p, nowMs),
+      category: firstCat
+        ? pickBatchTranslation(categoryNameCache, firstCat.id, "name", firstCat.name)
+        : null,
     }
   })
 
@@ -152,6 +230,7 @@ export default async function TiendaPage({
 
   return (
     <main className="flex-1 flex flex-col">
+      <CalendarCampaignBanner surface="shop" />
       {/* Sections BEFORE products grid */}
       {hasSections && sectionsBefore.map((section) => (
         <ShopSectionRenderer
@@ -237,6 +316,10 @@ export default async function TiendaPage({
                     productType: product.productType,
                     performers: product.performers.map((pp) => pp.performer),
                     createdAt: product.createdAt?.toISOString(),
+                    comingSoon: product.comingSoon,
+                    releaseDate: product.releaseDate,
+                    isNew: product.isNew,
+                    category: product.category,
                   }}
                 />
               ))}

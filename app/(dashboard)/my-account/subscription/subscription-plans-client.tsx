@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { SubscriptionPlanCard } from "@/components/subscription-plan-card"
 import {
   BillingCycleSelector,
@@ -36,9 +36,16 @@ interface TransformedPlan {
   monthlyPrice?: number
 }
 
+interface AppliedSubPromo {
+  code: string
+  discountType: "PERCENTAGE" | "FIXED_AMOUNT"
+  discountValue: number
+}
+
 interface SubscriptionPlansClientProps {
   plans: TransformedPlan[]
   highlightedPlanSlug?: string | null
+  initialPromoCode?: string | null
   subscriptionProcessor?: PaymentProcessor
   currentBillingInterval?: BillingInterval | null
 }
@@ -48,6 +55,7 @@ const INTERVAL_ORDER: BillingInterval[] = ["monthly", "quarterly", "yearly"]
 export function SubscriptionPlansClient({
   plans,
   highlightedPlanSlug = null,
+  initialPromoCode = null,
   subscriptionProcessor = "easierpay",
   currentBillingInterval = null,
 }: SubscriptionPlansClientProps) {
@@ -56,6 +64,10 @@ export function SubscriptionPlansClient({
   const tCheckout = useTranslations("checkout")
   const [subscribingPlanId, setSubscribingPlanId] = useState<string | null>(null)
   const [appliedReferral, setAppliedReferral] = useState<AppliedReferral | null>(null)
+  const [appliedPromo, setAppliedPromo] = useState<AppliedSubPromo | null>(null)
+  const [promoInput, setPromoInput] = useState(initialPromoCode || "")
+  const [promoLoading, setPromoLoading] = useState(false)
+  const [promoError, setPromoError] = useState<string | null>(null)
   const [selectedInterval, setSelectedInterval] = useState<BillingInterval>(
     currentBillingInterval ?? "monthly"
   )
@@ -110,6 +122,54 @@ export function SubscriptionPlansClient({
     return Math.min(...prices)
   }, [plans, selectedInterval, hasMultiCyclePlan])
 
+  const validateAndApplyPromo = async (codeToValidate: string, silent = false) => {
+    const trimmed = codeToValidate.trim().toUpperCase()
+    if (!trimmed) return
+    setPromoLoading(true)
+    setPromoError(null)
+    try {
+      const res = await fetch("/api/promo-codes/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          code: trimmed,
+          context: "subscription",
+          subtotal: referralAmount || 10,
+        }),
+      })
+      const data = await safeParseJson<{
+        valid?: boolean
+        code?: string
+        discountType?: "PERCENTAGE" | "FIXED_AMOUNT"
+        discountValue?: number
+        message?: string
+        error?: string
+      }>(res)
+      if (res.ok && data?.valid && data.code && data.discountType) {
+        setAppliedPromo({
+          code: data.code,
+          discountType: data.discountType,
+          discountValue: Number(data.discountValue ?? 0),
+        })
+        if (!silent && data.message) toast.success(data.message)
+      } else if (!silent) {
+        setPromoError(data?.error || tCheckout("errInvalidCode"))
+      }
+    } catch {
+      if (!silent) setPromoError(tCheckout("errValidateCode"))
+    } finally {
+      setPromoLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    if (initialPromoCode) {
+      void validateAndApplyPromo(initialPromoCode, true)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialPromoCode])
+
   const getPeriodLabel = (interval: BillingInterval): string => {
     if (interval === "quarterly") return tSubs("perQuarterShort")
     if (interval === "yearly") return tSubs("perYearShort")
@@ -141,6 +201,7 @@ export function SubscriptionPlansClient({
           planId,
           billingInterval: interval,
           referralCode: appliedReferral?.code || undefined,
+          promoCode: appliedPromo?.code || undefined,
         }),
       })
 
@@ -178,24 +239,107 @@ export function SubscriptionPlansClient({
         />
       )}
 
-      <div className="max-w-md mx-auto">
-        <ReferralCodeInput
-          context="subscription"
-          amount={referralAmount}
-          applied={appliedReferral}
-          onApply={setAppliedReferral}
-          onRemove={() => setAppliedReferral(null)}
-          title={tCheckout("referralTitle")}
-        />
-        {appliedReferral && appliedReferral.discountPercent > 0 && (
-          <p
-            className="text-xs text-center mt-2"
-            style={{ color: "var(--text-muted)" }}
-          >
-            {tSubs("referralFirstPaymentNote")}
+      <div className="max-w-2xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+        <div
+          className="p-4 border"
+          style={{
+            borderColor: appliedPromo ? "var(--accent-color, #FA4860)" : "var(--border-color)",
+            backgroundColor: "var(--surface-bg)",
+          }}
+        >
+          <p className="text-xs font-bold uppercase tracking-wider mb-2" style={{ color: "var(--text-primary)" }}>
+            {tCheckout("promoCodeTitle")}
           </p>
-        )}
+          {appliedPromo ? (
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-sm">
+                <span className="font-mono font-bold mr-2" style={{ color: "var(--accent-color, #FA4860)" }}>
+                  {appliedPromo.code}
+                </span>
+                <span style={{ color: "var(--text-primary)" }}>
+                  {appliedPromo.discountType === "PERCENTAGE"
+                    ? `-${appliedPromo.discountValue}%`
+                    : `-${appliedPromo.discountValue.toFixed(2)} €`}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setAppliedPromo(null)
+                  setPromoInput("")
+                }}
+                className="text-xs underline cursor-pointer"
+                style={{ color: "var(--text-muted)" }}
+              >
+                {tCheckout("remove")}
+              </button>
+            </div>
+          ) : (
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={promoInput}
+                onChange={(e) => {
+                  setPromoInput(e.target.value.toUpperCase())
+                  setPromoError(null)
+                }}
+                placeholder={tCheckout("enterCodePlaceholder")}
+                className="flex-1 px-3 py-2 text-xs font-mono uppercase focus:outline-none"
+                style={{
+                  backgroundColor: "var(--form-input-bg)",
+                  border: "1px solid var(--form-input-border)",
+                  color: "var(--form-input-text)",
+                }}
+              />
+              <button
+                type="button"
+                disabled={promoLoading || !promoInput.trim()}
+                onClick={() => validateAndApplyPromo(promoInput)}
+                className="px-3 py-2 text-xs font-bold uppercase tracking-wider disabled:opacity-50 cursor-pointer"
+                style={{
+                  backgroundColor: "var(--accent-color, #FA4860)",
+                  color: "#ffffff",
+                }}
+              >
+                {promoLoading ? "..." : tCheckout("apply")}
+              </button>
+            </div>
+          )}
+          {promoError && (
+            <p className="text-xs mt-1.5" style={{ color: "var(--error-color, #ef4444)" }}>
+              {promoError}
+            </p>
+          )}
+        </div>
+
+        <div>
+          <ReferralCodeInput
+            context="subscription"
+            amount={referralAmount}
+            applied={appliedReferral}
+            onApply={setAppliedReferral}
+            onRemove={() => setAppliedReferral(null)}
+            title={tCheckout("referralTitle")}
+          />
+          {appliedReferral && appliedReferral.discountPercent > 0 && (
+            <p
+              className="text-xs text-center mt-2"
+              style={{ color: "var(--text-muted)" }}
+            >
+              {tSubs("referralFirstPaymentNote")}
+            </p>
+          )}
+        </div>
       </div>
+
+      {appliedPromo && appliedReferral && appliedReferral.discountPercent > 0 && (
+        <p
+          className="text-xs text-center max-w-2xl mx-auto"
+          style={{ color: "var(--text-muted)" }}
+        >
+          {tSubs("bestSingleDiscountNote")}
+        </p>
+      )}
 
       <div className={gridClass}>
         {plans.map((plan) => {

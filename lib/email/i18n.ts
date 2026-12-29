@@ -362,6 +362,17 @@ const LOCALIZED_SUBJECTS: Record<string, Record<AppLocale, string>> = {
     zh: "您的 BUKKAKERY 提现申请状态更新",
     ru: "Обновление по вашему запросу на выплату BUKKAKERY",
   },
+  "performer/creator-security": {
+    en: "Security alert · BUKKAKERY Creator Portal",
+    es: "Aviso de seguridad · Portal de Creadoras de BUKKAKERY",
+    fr: "Alerte de sécurité · Portail Créatrices BUKKAKERY",
+    de: "Sicherheitswarnung · BUKKAKERY Creator-Portal",
+    pt: "Aviso de segurança · Portal de Criadoras BUKKAKERY",
+    it: "Avviso di sicurezza · Portale Creator BUKKAKERY",
+    ja: "セキュリティ通知 · BUKKAKERY クリエイターポータル",
+    zh: "安全通知 · BUKKAKERY 创作者门户",
+    ru: "Уведомление безопасности · Портал авторов BUKKAKERY",
+  },
   "video/available": {
     en: "NEW SCENE: {videoTitle} is now live on BUKKAKERY!",
     es: "NUEVA ESCENA: ¡{videoTitle} ya está disponible en BUKKAKERY!",

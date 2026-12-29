@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma"
 import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
 import { formatLocaleDate } from "@/lib/i18n/format"
 import { redirect } from "next/navigation"
+import { extractCalendarOrderConfig } from "@/lib/calendar-config"
+import { signCalendarDownloadToken } from "@/lib/calendar-server"
 
 function getTierDisplayName(tier: string): string {
   const tierMap: Record<string, string> = {
@@ -146,8 +148,37 @@ export default async function HistorialDePagosPage() {
     prisma.order.findMany({
       where: { userId: session.user.id },
       orderBy: { createdAt: "desc" },
+      include: {
+        OrderItem: {
+          select: {
+            id: true,
+            variantSnapshot: true,
+          },
+        },
+      },
     }),
   ])
+
+  const digitalCalendarDownloads = orders
+    .filter((order) => order.paymentStatus === "PAID")
+    .flatMap((order) =>
+      order.OrderItem.map((item) => {
+        const cal = extractCalendarOrderConfig(item.variantSnapshot)
+        if (!cal) return null
+        const token = signCalendarDownloadToken(order.id, item.id)
+        return {
+          id: `${order.id}-${item.id}`,
+          orderNumber: order.orderNumber,
+          editionTitle: cal.editionTitle,
+          year: cal.year,
+          orientation: cal.orientation,
+          theme: cal.theme,
+          dedication: cal.dedication,
+          coverUrl: cal.slots[0]?.imageUrl || null,
+          downloadUrl: `/api/calendar/download/${order.id}/${item.id}?token=${token}`,
+        }
+      }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    )
 
   // Transform to unified transaction format
   const transactions: Transaction[] = [
@@ -197,6 +228,62 @@ export default async function HistorialDePagosPage() {
     <div className="flex-1 flex flex-col" style={{ backgroundColor: "var(--global-bg)", color: "var(--text-primary)" }}>
       <main className="pt-8 pb-12 flex flex-col flex-1">
         <AccountNav />
+
+        {digitalCalendarDownloads.length > 0 && (
+          <section className="mt-8 w-full pb-8 border-b" style={{ borderColor: "var(--border-color, #E5E7EB)" }}>
+            <div className="mb-4">
+              <h2 className="font-montserrat text-[18px] font-semibold leading-[28px]" style={{ color: "var(--text-primary)" }}>
+                Mis Calendarios Digitales (PDF)
+              </h2>
+              <p className="font-montserrat text-[13px]" style={{ color: "var(--text-muted)" }}>
+                Descarga en cualquier momento tus ediciones coleccionistas en alta resolución.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {digitalCalendarDownloads.map((cal) => (
+                <div
+                  key={cal.id}
+                  className="flex items-center gap-4 p-4 border"
+                  style={{
+                    borderColor: "var(--border-color, #E5E7EB)",
+                    backgroundColor: "var(--surface-bg, transparent)",
+                  }}
+                >
+                  {cal.coverUrl && (
+                    <img
+                      src={cal.coverUrl}
+                      alt={cal.editionTitle}
+                      referrerPolicy="no-referrer"
+                      className="w-16 h-22 object-cover shrink-0 bg-neutral-900"
+                    />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold text-sm truncate" style={{ color: "var(--text-primary)" }}>
+                      {cal.editionTitle} · {cal.year}
+                    </div>
+                    <div className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
+                      {cal.orientation === "horizontal" ? "A4 Apaisado" : "A4 Vertical"} ·{" "}
+                      {cal.theme === "ivory" ? "Galería Marfil" : "Noir Collector"} · Pedido #{cal.orderNumber}
+                    </div>
+                    {cal.dedication && (
+                      <div className="text-xs italic mt-1 text-[#FA4860] truncate">
+                        “{cal.dedication}”
+                      </div>
+                    )}
+                    <div className="mt-3">
+                      <a
+                        href={cal.downloadUrl}
+                        className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[#FA4860] text-white hover:bg-[#e03d54] transition-colors"
+                      >
+                        Descargar PDF
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* HISTORIAL DE TRANSACCIONES Section */}
         <div className="mt-8 w-full">

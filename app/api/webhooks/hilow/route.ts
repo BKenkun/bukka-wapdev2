@@ -30,6 +30,9 @@ interface HilowWebhookCustomData {
   billingInterval?: string
   durationDays?: number
   baseAmount?: number
+  chargedAmount?: number
+  promoCode?: string
+  promoDiscountAmount?: number
   autoRenew?: boolean
 }
 
@@ -315,6 +318,13 @@ async function handleSubscriptionEvent(
             : typeof payload.amountInCents === "number" && payload.amountInCents > 0
               ? payload.amountInCents / 100
               : null,
+        chargedAmount:
+          typeof context.chargedAmount === "number"
+            ? context.chargedAmount
+            : typeof payload.amountInCents === "number" && payload.amountInCents > 0
+              ? payload.amountInCents / 100
+              : null,
+        promoCode: context.promoCode || null,
       })
       break
 

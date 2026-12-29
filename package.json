@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "build": "prisma generate && next build",
-    "dev": "node -e \"if(!require('fs').existsSync('node_modules/.prisma/client/index.js'))require('child_process').execSync('./node_modules/.bin/prisma generate',{stdio:'inherit'})\" && NEXT_TELEMETRY_DISABLED=1 NODE_OPTIONS='--max-old-space-size=2048' next dev -p 3000 -H 0.0.0.0",
+    "dev": "([ -f node_modules/.prisma/client/index.js ] || ./node_modules/.bin/prisma generate) && NEXT_TELEMETRY_DISABLED=1 NODE_OPTIONS='--max-old-space-size=1024' exec ./node_modules/.bin/next dev -p 3000 -H 0.0.0.0",
     "postinstall": "prisma generate",
     "lint": "tsc --noEmit",
     "start": "next start",
@@ -93,6 +93,7 @@
     "next": "16.1.6",
     "next-auth": "5.0.0-beta.30",
     "next-themes": "^0.4.6",
+    "pdf-lib": "^1.17.1",
     "pg": "^8.18.0",
     "react": "19.2.0",
     "react-day-picker": "9.8.0",

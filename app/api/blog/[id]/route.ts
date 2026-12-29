@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/auth"
+import {
+  deleteEditorialPollForSource,
+  upsertEditorialPollForSource,
+  validatePollInput,
+  type EditorialPollInput,
+} from "@/lib/editorial-polls"
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -50,7 +56,14 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     const { id } = await params
     const body = await request.json()
-    const { title, slug, excerpt, content, featuredImage, categoryId, type, status } = body
+    const { title, slug, excerpt, content, featuredImage, categoryId, type, status, poll } = body
+
+    if (poll !== undefined && poll !== null) {
+      const pollCheck = validatePollInput(poll as EditorialPollInput)
+      if (!pollCheck.ok) {
+        return NextResponse.json({ error: pollCheck.error }, { status: 400 })
+      }
+    }
 
     const existingPost = await prisma.blogPost.findUnique({ where: { id } })
     if (!existingPost) {
@@ -86,6 +99,12 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       },
     })
 
+    if (poll === null) {
+      await deleteEditorialPollForSource("blog", id)
+    } else if (poll !== undefined) {
+      await upsertEditorialPollForSource("blog", id, poll as EditorialPollInput)
+    }
+
     return NextResponse.json(post)
   } catch (error) {
     console.error("Error updating blog post:", error)
@@ -114,6 +133,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     const { id } = await params
 
     await prisma.blogPost.delete({ where: { id } })
+    await deleteEditorialPollForSource("blog", id).catch(() => undefined)
 
     return NextResponse.json({ success: true })
   } catch (error) {

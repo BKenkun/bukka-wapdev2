@@ -11,6 +11,7 @@ import {
   verifySameOriginRequest,
   type PortalAccountType,
 } from "@/lib/creator-auth"
+import { sendEmail, CreatorSecurityAlertTemplate } from "@/lib/email"
 import { z } from "zod"
 
 const activateSchema = z.object({
@@ -29,6 +30,7 @@ async function findAccountByToken(rawToken: string): Promise<{
   portalEmail: string | null
   profileImage: string | null
   portalTermsAcceptedAt: Date | null
+  hadPassword: boolean
 } | null> {
   await ensureDbSchemaSynced()
   const tokenHash = hashPortalToken(rawToken)
@@ -46,6 +48,7 @@ async function findAccountByToken(rawToken: string): Promise<{
       portalEmail: true,
       profileImage: true,
       portalTermsAcceptedAt: true,
+      portalPassword: true,
     },
   })
 
@@ -57,6 +60,7 @@ async function findAccountByToken(rawToken: string): Promise<{
       portalEmail: performer.portalEmail,
       profileImage: performer.profileImage,
       portalTermsAcceptedAt: performer.portalTermsAcceptedAt,
+      hadPassword: Boolean(performer.portalPassword),
     }
   }
 
@@ -70,6 +74,7 @@ async function findAccountByToken(rawToken: string): Promise<{
       name: true,
       portalEmail: true,
       portalTermsAcceptedAt: true,
+      portalPassword: true,
     },
   })
 
@@ -81,6 +86,7 @@ async function findAccountByToken(rawToken: string): Promise<{
       portalEmail: affiliate.portalEmail,
       profileImage: null,
       portalTermsAcceptedAt: affiliate.portalTermsAcceptedAt,
+      hadPassword: Boolean(affiliate.portalPassword),
     }
   }
 
@@ -237,6 +243,35 @@ export async function POST(req: NextRequest) {
           "El enlace ha caducado o ya fue utilizado. Pide uno nuevo desde el inicio de sesión o a administración.",
       },
       { status: 400 }
+    )
+  }
+
+  if (account.hadPassword && account.portalEmail) {
+    const baseUrl = (
+      process.env.NEXT_PUBLIC_APP_URL ||
+      req.nextUrl.origin ||
+      "https://bukkakery.com"
+    ).replace(/\/$/, "")
+    const loginUrl = `${baseUrl}/creadoras/login`
+
+    void sendEmail({
+      to: account.portalEmail,
+      subject: `Aviso de seguridad: tu contraseña ha sido cambiada · BUKKAKERY`,
+      template: "performer/creator-security",
+      skipPreferenceCheck: true,
+      react: CreatorSecurityAlertTemplate({
+        creatorName: account.name,
+        mode: "password-changed",
+        isPartner: account.accountType === "partner",
+        loginUrl,
+      }),
+      metadata: {
+        accountType: account.accountType,
+        accountId: account.id,
+        action: "password_changed_reset",
+      },
+    }).catch((err) =>
+      console.error("[CreatorActivate] Password alert email error:", err)
     )
   }
 

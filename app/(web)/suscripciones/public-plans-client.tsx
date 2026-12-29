@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { SubscriptionPlanCard } from "@/components/subscription-plan-card"
 import {
   BillingCycleSelector,
@@ -12,6 +12,7 @@ import {
 } from "@/components/referral-code-input"
 import { useAuthModal } from "@/components/auth/auth-modal-provider"
 import { useTranslations } from "@/components/locale-provider"
+import { safeParseJson } from "@/lib/safe-json"
 import {
   isIntervalRecurringForProcessor,
   type BillingInterval,
@@ -33,9 +34,18 @@ interface TransformedPlan {
   isCurrentPlan: boolean
 }
 
+interface AppliedPromo {
+  code: string
+  discountType: "PERCENTAGE" | "FIXED_AMOUNT"
+  discountValue: number
+  message?: string
+}
+
 interface PublicPlansClientProps {
   plans: TransformedPlan[]
   subscriptionProcessor?: PaymentProcessor
+  initialPromoCode?: string | null
+  highlightedPlanSlug?: string | null
 }
 
 const INTERVAL_ORDER: BillingInterval[] = ["monthly", "quarterly", "yearly"]
@@ -43,11 +53,14 @@ const INTERVAL_ORDER: BillingInterval[] = ["monthly", "quarterly", "yearly"]
 export function PublicPlansClient({
   plans,
   subscriptionProcessor = "easierpay",
+  initialPromoCode = null,
+  highlightedPlanSlug = null,
 }: PublicPlansClientProps) {
   const { openAuthModal } = useAuthModal()
   const t = useTranslations("subscriptions")
   const tCheckout = useTranslations("checkout")
   const [appliedReferral, setAppliedReferral] = useState<AppliedReferral | null>(null)
+  const [appliedPromo, setAppliedPromo] = useState<AppliedPromo | null>(null)
   const [selectedInterval, setSelectedInterval] = useState<BillingInterval>("monthly")
 
   // Show cycle switcher only when at least one plan offers multiple billing cycles (Case A)
@@ -101,6 +114,45 @@ export function PublicPlansClient({
     return Math.min(...prices)
   }, [plans, selectedInterval, hasMultiCyclePlan])
 
+  useEffect(() => {
+    if (!initialPromoCode) return
+    let active = true
+    const validateInitial = async () => {
+      try {
+        const res = await fetch("/api/promo-codes/validate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            code: initialPromoCode,
+            context: "subscription",
+            subtotal: referralAmount || 10,
+          }),
+        })
+        const data = await safeParseJson<{
+          valid?: boolean
+          code?: string
+          discountType?: "PERCENTAGE" | "FIXED_AMOUNT"
+          discountValue?: number
+          message?: string
+        }>(res)
+        if (active && res.ok && data?.valid && data.code && data.discountType) {
+          setAppliedPromo({
+            code: data.code,
+            discountType: data.discountType,
+            discountValue: Number(data.discountValue ?? 0),
+            message: data.message,
+          })
+        }
+      } catch {
+        // Ignore silent pre-validation error
+      }
+    }
+    void validateInitial()
+    return () => {
+      active = false
+    }
+  }, [initialPromoCode, referralAmount])
+
   const getPeriodLabel = (interval: BillingInterval): string => {
     if (interval === "quarterly") return t("perQuarterShort")
     if (interval === "yearly") return t("perYearShort")
@@ -120,10 +172,16 @@ export function PublicPlansClient({
       : t("autoRenewsMonthly")
   }
 
-  // Visitante sin cuenta: cualquier plan pasa primero por el registro.
-  // El cupón queda guardado en la cookie ref_code y se aplica al suscribirse.
+  // Visitante sin cuenta: cualquier plan pasa primero por el registro preservando ?promo y ?plan
   const handleSubscribe = (_planId: string) => {
-    openAuthModal({ view: "register", callbackUrl: "/my-account/subscription" })
+    const qs = new URLSearchParams()
+    if (highlightedPlanSlug) qs.set("plan", highlightedPlanSlug)
+    const activePromo = appliedPromo?.code || initialPromoCode || ""
+    if (activePromo) qs.set("promo", activePromo)
+    const callbackUrl = qs.toString()
+      ? `/my-account/subscription?${qs.toString()}`
+      : "/my-account/subscription"
+    openAuthModal({ view: "register", callbackUrl })
   }
 
   const gridClass =
@@ -143,6 +201,35 @@ export function PublicPlansClient({
         />
       )}
 
+      {appliedPromo && (
+        <div
+          className="max-w-xl mx-auto border px-4 py-3 flex items-center justify-between gap-4"
+          style={{
+            borderColor: "var(--accent-color, #FA4860)",
+            backgroundColor: "color-mix(in srgb, var(--accent-color, #FA4860) 10%, transparent)",
+          }}
+        >
+          <div className="text-sm">
+            <span className="font-mono font-bold tracking-wider mr-2" style={{ color: "var(--accent-color, #FA4860)" }}>
+              {appliedPromo.code}
+            </span>
+            <span style={{ color: "var(--text-primary)" }}>
+              {appliedPromo.discountType === "PERCENTAGE"
+                ? `-${appliedPromo.discountValue}%`
+                : `-${appliedPromo.discountValue.toFixed(2)} €`}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAppliedPromo(null)}
+            className="text-xs underline cursor-pointer"
+            style={{ color: "var(--text-muted)" }}
+          >
+            {tCheckout("remove")}
+          </button>
+        </div>
+      )}
+
       <div className="max-w-md mx-auto">
         <ReferralCodeInput
           context="subscription"
@@ -158,6 +245,14 @@ export function PublicPlansClient({
             style={{ color: "var(--text-muted)" }}
           >
             {t("referralFirstPaymentNote")}
+          </p>
+        )}
+        {appliedPromo && appliedReferral && appliedReferral.discountPercent > 0 && (
+          <p
+            className="text-xs text-center mt-1.5"
+            style={{ color: "var(--text-muted)" }}
+          >
+            {t("bestSingleDiscountNote")}
           </p>
         )}
       </div>
@@ -193,6 +288,7 @@ export function PublicPlansClient({
               features={plan.features}
               buttonText={plan.buttonText}
               isCurrentPlan={plan.isCurrentPlan}
+              isRecommended={highlightedPlanSlug === plan.slug}
               recommendedBadgeText={t("recommendedBadge")}
               planId={plan.id}
               onSubscribe={handleSubscribe}

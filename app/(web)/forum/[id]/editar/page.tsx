@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma"
 import { auth } from "@/auth"
 import { SectionHeader } from "@/components/section-header"
 import { EditPostForm } from "./edit-post-form"
-import { getRequestLocale } from "@/lib/i18n/server"
+import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
 import { getCachedTranslationsBatch, pickBatchTranslation } from "@/lib/i18n/content-translation"
 
 interface Props {
@@ -15,6 +15,7 @@ interface Props {
 export default async function EditarTemaPage({ params }: Props) {
   const { id } = await params
   const [session, locale] = await Promise.all([auth(), getRequestLocale()])
+  const t = await getTranslations("forum", locale)
 
   if (!session?.user?.id) {
     redirect(`/login?callbackUrl=/forum/${id}/editar`)
@@ -24,6 +25,16 @@ export default async function EditarTemaPage({ params }: Props) {
     where: { id },
     include: {
       ForumCategory: { select: { id: true, name: true } },
+      poll: {
+        include: {
+          options: {
+            orderBy: { order: "asc" },
+            include: {
+              _count: { select: { votes: true } },
+            },
+          },
+        },
+      },
     },
   })
 
@@ -52,7 +63,7 @@ export default async function EditarTemaPage({ params }: Props) {
       >
         <div className="w-full max-w-[1400px] mx-auto px-4 md:px-8 pt-6 md:pt-8 pb-16 flex-1 flex flex-col">
           <div className="mb-8">
-            <SectionHeader title="EDIT TOPIC" />
+            <SectionHeader title={t("editTopic").toUpperCase()} />
           </div>
           <div className="flex-1 flex items-center justify-center py-8">
             <div
@@ -70,17 +81,17 @@ export default async function EditarTemaPage({ params }: Props) {
                 className="font-montserrat text-[22px] font-bold mb-3"
                 style={{ color: "var(--text-primary)" }}
               >
-                Access Denied
+                {t("accessDeniedTitle")}
               </h1>
               <p
                 className="font-montserrat text-[14px] mb-6"
                 style={{ color: "var(--text-secondary)" }}
               >
-                You do not have permission to edit this topic.
+                {t("editDeniedDesc")}
               </p>
               <Link href={`/forum/${id}`} className="btn-primary inline-flex items-center gap-2">
                 <ArrowLeft className="w-4 h-4" />
-                Back to Topic
+                {t("backToTopic")}
               </Link>
             </div>
           </div>
@@ -97,7 +108,7 @@ export default async function EditarTemaPage({ params }: Props) {
       >
         <div className="w-full max-w-[1400px] mx-auto px-4 md:px-8 pt-6 md:pt-8 pb-16 flex-1 flex flex-col">
           <div className="mb-8">
-            <SectionHeader title="EDIT TOPIC" />
+            <SectionHeader title={t("editTopic").toUpperCase()} />
           </div>
           <div className="flex-1 flex items-center justify-center py-8">
             <div
@@ -115,17 +126,17 @@ export default async function EditarTemaPage({ params }: Props) {
                 className="font-montserrat text-[22px] font-bold mb-3"
                 style={{ color: "var(--text-primary)" }}
               >
-                Topic Closed
+                {t("topicClosedTitle")}
               </h1>
               <p
                 className="font-montserrat text-[14px] mb-6"
                 style={{ color: "var(--text-secondary)" }}
               >
-                This topic is locked and can no longer be edited.
+                {t("topicClosedDesc")}
               </p>
               <Link href={`/forum/${id}`} className="btn-primary inline-flex items-center gap-2">
                 <ArrowLeft className="w-4 h-4" />
-                Back to Topic
+                {t("backToTopic")}
               </Link>
             </div>
           </div>
@@ -136,16 +147,18 @@ export default async function EditarTemaPage({ params }: Props) {
 
   const userLevel = user?.SubscriptionPlan?.level ?? 0
   const rawCategories = await prisma.forumCategory.findMany({
-    where: {
-      OR: [
-        { minTierPlanId: null },
-        {
-          SubscriptionPlan: {
-            level: { lte: userLevel },
-          },
+    where: isAdminOrMod
+      ? undefined
+      : {
+          OR: [
+            { minTierPlanId: null },
+            {
+              SubscriptionPlan: {
+                level: { lte: userLevel },
+              },
+            },
+          ],
         },
-      ],
-    },
     orderBy: { order: "asc" },
     select: {
       id: true,
@@ -165,6 +178,20 @@ export default async function EditarTemaPage({ params }: Props) {
     name: pickBatchTranslation(forumCategoryCache, c.id, "name", c.name),
   }))
 
+  const initialPoll = post.poll
+    ? {
+        id: post.poll.id,
+        question: post.poll.question,
+        multiple: post.poll.multiple,
+        endsAt: post.poll.endsAt ? post.poll.endsAt.toISOString() : null,
+        options: post.poll.options.map((opt) => ({
+          id: opt.id,
+          text: opt.text,
+          votes: opt._count.votes,
+        })),
+      }
+    : null
+
   return (
     <div
       className="flex-1 flex flex-col font-sans"
@@ -172,7 +199,7 @@ export default async function EditarTemaPage({ params }: Props) {
     >
       <div className="w-full max-w-[1400px] mx-auto px-4 md:px-8 pt-6 md:pt-8 pb-16">
         <div className="mb-6 md:mb-8">
-          <SectionHeader title="EDIT TOPIC" />
+          <SectionHeader title={t("editTopic").toUpperCase()} />
         </div>
 
         <div className="mb-5">
@@ -182,7 +209,7 @@ export default async function EditarTemaPage({ params }: Props) {
             style={{ color: "var(--text-muted)" }}
           >
             <ArrowLeft className="w-4 h-4" />
-            Back to Topic
+            {t("backToTopic")}
           </Link>
         </div>
 
@@ -199,9 +226,12 @@ export default async function EditarTemaPage({ params }: Props) {
             initialContent={post.content}
             initialCategoryId={post.categoryId}
             categories={categories}
+            initialPoll={initialPoll}
+            canDeleteVotedPoll={isAdminOrMod}
           />
         </div>
       </div>
     </div>
   )
 }
+

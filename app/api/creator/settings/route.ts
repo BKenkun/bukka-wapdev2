@@ -2,7 +2,14 @@ import { NextRequest, NextResponse } from "next/server"
 import { compare, hash } from "bcryptjs"
 import { prisma } from "@/lib/prisma"
 import { ensureDbSchemaSynced } from "@/lib/db-schema-sync"
-import { getCreatorSession, verifySameOriginRequest } from "@/lib/creator-auth"
+import {
+  checkCreatorAuthRateLimit,
+  getCreatorSession,
+  getRequestClientIp,
+  verifySameOriginRequest,
+} from "@/lib/creator-auth"
+import { sendEmail, CreatorSecurityAlertTemplate } from "@/lib/email"
+import { updateCreatorNotificationPrefs } from "@/lib/creator-notifications"
 import { z } from "zod"
 
 const settingsSchema = z.object({
@@ -13,6 +20,13 @@ const settingsSchema = z.object({
     .string()
     .min(8, "La nueva contraseña debe tener al menos 8 caracteres")
     .max(128)
+    .optional(),
+  notificationPrefs: z
+    .object({
+      instantSale: z.boolean().optional(),
+      milestones: z.boolean().optional(),
+      monthlySummary: z.boolean().optional(),
+    })
     .optional(),
 })
 
@@ -53,8 +67,26 @@ export async function PATCH(req: NextRequest) {
   }
 
   const isPartner = session.accountType === "partner"
+  let passwordChanged = false
 
   if (parsed.data.newPassword) {
+    const ip = getRequestClientIp(req)
+    const limit = checkCreatorAuthRateLimit({
+      bucket: "creator_settings_password",
+      key: `${session.accountType}:${session.accountId}:${ip}`,
+      maxAttempts: 10,
+      windowMs: 15 * 60 * 1000,
+    })
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: "Demasiados intentos. Espera unos minutos antes de reintentar." },
+        {
+          status: 429,
+          headers: { "Retry-After": String(limit.retryAfterSeconds) },
+        }
+      )
+    }
+
     if (!parsed.data.currentPassword) {
       return NextResponse.json(
         { error: "Introduce tu contraseña actual para cambiarla" },
@@ -91,10 +123,23 @@ export async function PATCH(req: NextRequest) {
     }
 
     data.portalPassword = await hash(parsed.data.newPassword, 12)
+    passwordChanged = true
+  }
+
+  let updatedNotificationPrefs = null
+  if (parsed.data.notificationPrefs) {
+    updatedNotificationPrefs = await updateCreatorNotificationPrefs(
+      session.accountType,
+      session.accountId,
+      parsed.data.notificationPrefs
+    )
   }
 
   if (Object.keys(data).length === 0) {
-    return NextResponse.json({ ok: true })
+    return NextResponse.json({
+      ok: true,
+      ...(updatedNotificationPrefs ? { notificationPrefs: updatedNotificationPrefs } : {}),
+    })
   }
 
   const updated =
@@ -116,9 +161,39 @@ export async function PATCH(req: NextRequest) {
           },
         })
 
+  if (passwordChanged && session.portalEmail) {
+    const baseUrl = (
+      process.env.NEXT_PUBLIC_APP_URL ||
+      req.nextUrl.origin ||
+      "https://bukkakery.com"
+    ).replace(/\/$/, "")
+    const loginUrl = `${baseUrl}/creadoras/login`
+
+    void sendEmail({
+      to: session.portalEmail,
+      subject: `Aviso de seguridad: tu contraseña ha sido cambiada · BUKKAKERY`,
+      template: "performer/creator-security",
+      skipPreferenceCheck: true,
+      react: CreatorSecurityAlertTemplate({
+        creatorName: session.name,
+        mode: "password-changed",
+        isPartner,
+        loginUrl,
+      }),
+      metadata: {
+        accountType: session.accountType,
+        accountId: session.accountId,
+        action: "password_changed_settings",
+      },
+    }).catch((err) =>
+      console.error("[CreatorSettings] Password alert email error:", err)
+    )
+  }
+
   return NextResponse.json({
     ok: true,
     portalPayoutMethod: updated.portalPayoutMethod,
     portalPayoutDetails: updated.portalPayoutDetails,
+    ...(updatedNotificationPrefs ? { notificationPrefs: updatedNotificationPrefs } : {}),
   })
 }

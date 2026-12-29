@@ -11,6 +11,10 @@ import {
   getCachedTranslationsBatch,
   pickBatchTranslation,
 } from "@/lib/i18n/content-translation"
+import { isDigitalProductMetadata } from "@/lib/calendar-config"
+import { getCalendarCartDraftsForOwner } from "@/lib/calendar-server"
+import { releaseDueProducts } from "@/lib/product-release"
+import { isProductScheduled } from "@/lib/product-status"
 
 export const dynamic = "force-dynamic"
 
@@ -88,6 +92,7 @@ export async function GET() {
                 trackInventory: true,
                 status: true,
                 productType: true,
+                metadata: true,
               },
             },
             variant: {
@@ -142,16 +147,37 @@ export async function GET() {
       ["name"]
     )
 
+    const ownerKey = owner.userId ? `u:${owner.userId}` : `s:${owner.sessionId}`
+    const digitalProductIds = cart.items
+      .filter((item) => isDigitalProductMetadata(item.product.metadata))
+      .map((item) => item.product.id)
+    const calendarDrafts = await getCalendarCartDraftsForOwner(ownerKey, digitalProductIds)
+
     const items = cart.items.map((item) => {
       const hasVariant = item.variant !== null
       const variant = item.variant
-      const variantLabel = variant
+      const isDigital = isDigitalProductMetadata(item.product.metadata)
+      const calDraft = isDigital ? calendarDrafts.get(item.product.id) || null : null
+
+      const variantLabel = calDraft
+        ? `${calDraft.year} · ${
+            calDraft.orientation === "horizontal" ? "A4 Apaisado" : "A4 Vertical"
+          } · ${calDraft.theme === "ivory" ? "Galería Marfil" : "Noir Collector"}${
+            calDraft.dedication ? ` · "${calDraft.dedication}"` : ""
+          }`
+        : variant
         ? variant.attributeValues
             .map((av) => `${av.attributeValue.attribute.name}: ${av.attributeValue.value}`)
             .join(", ")
+        : isDigital
+        ? "Descarga Digital PDF"
         : null
 
-      const price = hasVariant ? Number(variant!.price) : Number(item.product.price)
+      const price = calDraft
+        ? calDraft.unitPrice
+        : hasVariant
+        ? Number(variant!.price)
+        : Number(item.product.price)
       const compareAtPrice = hasVariant
         ? variant!.compareAtPrice
           ? Number(variant!.compareAtPrice)
@@ -160,13 +186,15 @@ export async function GET() {
           ? Number(item.product.compareAtPrice)
           : null
       const stock = hasVariant ? variant!.stock : item.product.stock
-      const imageUrl = hasVariant && variant!.imageUrl
+      const imageUrl = calDraft?.slots[0]?.imageUrl
+        ? calDraft.slots[0].imageUrl
+        : hasVariant && variant!.imageUrl
         ? variant!.imageUrl
         : item.product.images[0] || null
 
       const isAvailable =
         item.product.status === "ACTIVE" &&
-        (!item.product.trackInventory || stock > 0) &&
+        (isDigital || !item.product.trackInventory || stock > 0) &&
         (!hasVariant || variant!.isActive)
 
       return {
@@ -174,19 +202,36 @@ export async function GET() {
         quantity: item.quantity,
         variantId: item.variantId,
         variantLabel,
+        isDigital,
+        calendarSummary: calDraft
+          ? {
+              year: calDraft.year,
+              mode: calDraft.mode,
+              editionTitle: calDraft.editionTitle,
+              orientation: calDraft.orientation,
+              theme: calDraft.theme,
+              dedication: calDraft.dedication,
+            }
+          : null,
         product: {
           id: item.product.id,
           slug: item.product.slug,
-          name: pickBatchTranslation(productCache, item.product.id, "name", item.product.name, locale),
+          name: calDraft?.editionTitle
+            ? calDraft.editionTitle
+            : pickBatchTranslation(productCache, item.product.id, "name", item.product.name, locale),
           price,
           compareAtPrice,
           imageUrl,
           stock,
           available: isAvailable,
           productType: item.product.productType,
+          isDigital,
         },
       }
     })
+
+    const allDigital = items.length > 0 && items.every((i) => i.isDigital)
+    const hasDigitalItems = items.some((i) => i.isDigital)
 
     const subtotal = items.reduce(
       (sum, item) => sum + item.product.price * item.quantity,
@@ -214,6 +259,8 @@ export async function GET() {
           discount,
           discountPercent,
           total,
+          allDigital,
+          hasDigitalItems,
         },
       },
       { headers: NO_STORE_HEADERS }
@@ -249,6 +296,8 @@ export async function POST(request: NextRequest) {
 
     const { productId, quantity, variantId } = validatedData.data
 
+    await releaseDueProducts()
+
     const product = await prisma.product.findUnique({
       where: { id: productId },
       select: {
@@ -257,11 +306,19 @@ export async function POST(request: NextRequest) {
         stock: true,
         trackInventory: true,
         productType: true,
+        metadata: true,
       },
     })
 
     if (!product) {
       return NextResponse.json({ error: "Product not found" }, { status: 404 })
+    }
+
+    if (isProductScheduled(product)) {
+      return NextResponse.json(
+        { error: "Este producto aún no ha salido a la venta" },
+        { status: 400 }
+      )
     }
 
     if (product.status !== "ACTIVE") {

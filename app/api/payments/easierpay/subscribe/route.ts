@@ -5,6 +5,10 @@ import { getEasierPayConfig, initTransaction, generateTransactionId, stringToNum
 import { headers } from "next/headers"
 import { validateReferralCode } from "@/lib/referral-codes"
 import {
+  resolveBestSubscriptionDiscount,
+  validatePromoCodeServer,
+} from "@/lib/promo-codes"
+import {
   getPlanBillingConfig,
   resolveCheckoutBilling,
 } from "@/lib/subscription-billing"
@@ -20,6 +24,8 @@ export async function POST(request: NextRequest) {
     const planId = typeof body?.planId === "string" ? body.planId.trim() : ""
     const referralCode =
       typeof body?.referralCode === "string" ? body.referralCode.trim() : ""
+    const promoCodeInput =
+      typeof body?.promoCode === "string" ? body.promoCode.trim() : ""
     const requestedInterval = body?.billingInterval
 
     if (!planId) {
@@ -72,23 +78,43 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Validar código de referido (si se envía) y aplicar descuento al primer pago
+    // Validar código de referido (atribución + porcentaje de descuento)
     let referralCodeId: string | null = null
-    let referralDiscountPercent = 0
-    let chargeAmount = billing.basePrice
+    let rawReferralDiscountPercent = 0
     if (referralCode) {
       const refResult = await validateReferralCode(referralCode, "subscription", billing.basePrice)
       if (refResult.ok && refResult.referral) {
         referralCodeId = refResult.referral.id
-        referralDiscountPercent = refResult.referral.discountPercent
-        if (referralDiscountPercent > 0) {
-          chargeAmount = Math.max(
-            0,
-            Math.round((billing.basePrice * (1 - referralDiscountPercent / 100)) * 100) / 100,
-          )
-        }
+        rawReferralDiscountPercent = refResult.referral.discountPercent
       }
     }
+
+    // Validar código promocional de campaña sobre el precio base (sin acumular)
+    let validPromoCode: string | null = null
+    let rawPromoDiscountAmount = 0
+    if (promoCodeInput) {
+      const promoResult = await validatePromoCodeServer(
+        promoCodeInput,
+        "subscription",
+        billing.basePrice
+      )
+      if (promoResult.ok && promoResult.promo.discountAmount > 0) {
+        validPromoCode = promoResult.promo.code
+        rawPromoDiscountAmount = promoResult.promo.discountAmount
+      }
+    }
+
+    // Aplicar solo el descuento mayor manteniendo intacta la atribución de referido
+    const discountResolution = resolveBestSubscriptionDiscount({
+      baseAmount: billing.basePrice,
+      referralDiscountPercent: rawReferralDiscountPercent,
+      promoDiscountAmount: rawPromoDiscountAmount,
+      promoCode: validPromoCode,
+    })
+
+    const chargeAmount = discountResolution.chargedAmount
+    const appliedPromoCode = discountResolution.appliedPromoCode
+    const referralDiscountPercent = discountResolution.effectiveReferralDiscountPercent
 
     if (!Number.isFinite(chargeAmount) || chargeAmount <= 0) {
       return NextResponse.json(
@@ -150,9 +176,15 @@ export async function POST(request: NextRequest) {
         billingInterval: billing.interval,
         durationDays: billing.durationDays,
         baseAmount: billing.basePrice,
+        chargedAmount: chargeAmount,
         autoRenew: billing.isRecurring,
         referralCodeId: referralCodeId ?? undefined,
         referralDiscountPercent: referralDiscountPercent || undefined,
+        promoCode: appliedPromoCode ?? undefined,
+        promoDiscountAmount:
+          discountResolution.winningSource === "promo"
+            ? discountResolution.discountAmount
+            : undefined,
       },
     })
 

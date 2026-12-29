@@ -2,17 +2,34 @@
 
 import * as React from "react"
 import Image from "next/image"
-import { ChevronLeft, ChevronRight, X, Plus, Minus, Package, Shield, Lock, RotateCcw, Truck, ShieldCheck, Heart, Star, Award, CheckCircle, Clock, Gift, CreditCard, Eye, EyeOff, Headphones, ThumbsUp, Zap, Share2 } from "lucide-react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { useSession } from "next-auth/react"
+import { ChevronLeft, ChevronRight, X, Plus, Minus, Package, Shield, Lock, RotateCcw, Truck, ShieldCheck, Heart, Star, Award, CheckCircle, Clock, Gift, CreditCard, Eye, EyeOff, Headphones, ThumbsUp, Zap, Share2, Play, Film, Maximize2, Bell, Calendar, Check, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { VariantSelector } from "@/components/shop/variant-selector"
 import { StarRating } from "@/components/shop/star-rating"
+import { useCountdown } from "@/components/coming-soon-card"
+import { useAuthModal } from "@/components/auth/auth-modal-provider"
+import { safeParseJson } from "@/lib/safe-json"
+import { formatLocaleDate } from "@/lib/i18n/format"
+import {
+  ProductVideoSlide,
+  type ResolvedProductGalleryVideoItem,
+} from "@/components/shop/product-video-slide"
+import {
+  formatVideoDuration,
+  type ProductGalleryImageItem,
+} from "@/lib/product-media"
 import {
   TranslatedHtml,
   TranslatedText,
   TranslationStatusToggle,
 } from "@/components/i18n/entity-translation-provider"
 import type { ShopSettingsTrustBadge, ShopSettingsCareInstruction, SectionStyles } from "@/lib/get-shop-settings"
-import { useTranslations } from "@/components/locale-provider"
+import { useLocale, useTranslations } from "@/components/locale-provider"
+
+type DisplayGalleryItem = ProductGalleryImageItem | ResolvedProductGalleryVideoItem
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string; style?: React.CSSProperties }>> = {
   Package, Shield, Lock, RotateCcw, Truck, ShieldCheck,
@@ -58,12 +75,33 @@ interface ProductDetailClientProps {
     stock: number
     trackInventory: boolean
     images: string[]
+    galleryMedia?: DisplayGalleryItem[]
     productType: "SIMPLE" | "VARIABLE"
+    calendarStudioUrl?: string | null
+    comingSoon?: boolean
+    releaseDate?: string | null
   }
   attributes: Attribute[]
   trustBadges?: ShopSettingsTrustBadge[]
   trustBadgesStyles?: SectionStyles
   careInstructions?: ShopSettingsCareInstruction[]
+}
+
+function buildBaseGallery(
+  images: string[],
+  galleryMedia?: DisplayGalleryItem[]
+): DisplayGalleryItem[] {
+  if (galleryMedia && galleryMedia.length > 0) {
+    return galleryMedia
+  }
+  if (images.length > 0) {
+    return images.map((url, idx) => ({
+      id: `img-${idx}`,
+      type: "image" as const,
+      url,
+    }))
+  }
+  return [{ id: "placeholder", type: "image", url: "/images/placeholder-product.jpg" }]
 }
 
 export function ProductDetailClient({
@@ -72,14 +110,98 @@ export function ProductDetailClient({
   trustBadges = [],
   trustBadgesStyles,
 }: ProductDetailClientProps) {
+  const router = useRouter()
+  const { status: sessionStatus } = useSession()
+  const { locale } = useLocale()
+  const { openAuthModal } = useAuthModal()
   const tShop = useTranslations("shop")
+  const tVideos = useTranslations("videos")
   const tCommon = useTranslations("common")
 
-  // Image state
-  const [currentImageIndex, setCurrentImageIndex] = React.useState(0)
-  const [displayImages, setDisplayImages] = React.useState<string[]>(
-    product.images.length > 0 ? product.images : ["/images/placeholder-product.jpg"]
+  // Scheduled release state
+  const [liveUnlocked, setLiveUnlocked] = React.useState(false)
+  const isComingSoon = Boolean(product.comingSoon && !liveUnlocked)
+  const [notifySubscribed, setNotifySubscribed] = React.useState(false)
+  const [notifyLoading, setNotifyLoading] = React.useState(false)
+
+  const handleReleaseExpire = React.useCallback(() => {
+    setLiveUnlocked(true)
+    fetch("/api/products/release", { method: "POST" }).catch(() => {})
+    router.refresh()
+  }, [router])
+
+  const timeLeft = useCountdown(isComingSoon ? product.releaseDate : null, handleReleaseExpire)
+
+  React.useEffect(() => {
+    if (!isComingSoon || sessionStatus !== "authenticated") {
+      setNotifySubscribed(false)
+      return
+    }
+    let active = true
+    fetch(`/api/products/${encodeURIComponent(product.id)}/notify`, {
+      credentials: "include",
+    })
+      .then((r) => (r.ok ? safeParseJson<{ subscribed?: boolean }>(r) : null))
+      .then((data) => {
+        if (active && data) setNotifySubscribed(Boolean(data.subscribed))
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [isComingSoon, product.id, sessionStatus])
+
+  const handleToggleNotify = async () => {
+    setNotifyLoading(true)
+    try {
+      const res = await fetch(`/api/products/${encodeURIComponent(product.id)}/notify`, {
+        method: "POST",
+        credentials: "include",
+      })
+      if (res.status === 401) {
+        openAuthModal({ view: "login" })
+        return
+      }
+      if (!res.ok) return
+      const data = await safeParseJson<{ subscribed?: boolean }>(res)
+      if (!data) return
+      const next = Boolean(data.subscribed)
+      setNotifySubscribed(next)
+      toast.success(next ? tShop("notifyProductConfirm") : tVideos("notificationRemoved"))
+    } catch {
+      // ignore network error
+    } finally {
+      setNotifyLoading(false)
+    }
+  }
+
+  const formattedReleaseDate = React.useMemo(() => {
+    if (!product.releaseDate) return null
+    return formatLocaleDate(
+      product.releaseDate,
+      locale,
+      {
+        day: "2-digit",
+        month: "long",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      },
+      true
+    )
+  }, [product.releaseDate, locale])
+
+  const pad = (n: number) => n.toString().padStart(2, "0")
+
+  const baseGallery = React.useMemo(
+    () => buildBaseGallery(product.images, product.galleryMedia),
+    [product.images, product.galleryMedia]
   )
+
+  // Gallery state (images + videos)
+  const [currentMediaIndex, setCurrentMediaIndex] = React.useState(0)
+  const [displayMedia, setDisplayMedia] = React.useState<DisplayGalleryItem[]>(baseGallery)
+  const [isVideoPlaying, setIsVideoPlaying] = React.useState(false)
   const [touchStart, setTouchStart] = React.useState(0)
   const [touchEnd, setTouchEnd] = React.useState(0)
 
@@ -112,31 +234,46 @@ export function ProductDetailClient({
     : product.trackInventory && product.stock === 0
   const maxQuantity = product.trackInventory ? currentStock : 99
 
-  // Handle variant change
+  const activeItem = displayMedia[currentMediaIndex] ?? displayMedia[0]
+  const isActiveVideo = activeItem?.type === "video"
+
+  // Handle variant change (keeps product videos intact in the gallery!)
   const handleVariantChange = React.useCallback((variant: VariantInfo | null) => {
     setSelectedVariant(variant)
     setQuantity(1)
+    setIsVideoPlaying(false)
 
     if (variant?.imageUrl) {
-      setDisplayImages([variant.imageUrl, ...product.images.filter(img => img !== variant.imageUrl)])
-      setCurrentImageIndex(0)
+      const variantSlide: DisplayGalleryItem = {
+        id: `variant-${variant.id}`,
+        type: "image",
+        url: variant.imageUrl,
+      }
+      const rest = baseGallery.filter(
+        (item) => !(item.type === "image" && item.url === variant.imageUrl)
+      )
+      setDisplayMedia([variantSlide, ...rest])
+      setCurrentMediaIndex(0)
     } else {
-      setDisplayImages(product.images.length > 0 ? product.images : ["/images/placeholder-product.jpg"])
-      setCurrentImageIndex(0)
+      setDisplayMedia(baseGallery)
+      setCurrentMediaIndex(0)
     }
-  }, [product.images])
+  }, [baseGallery])
 
-  // Image navigation
-  const nextImage = () => {
-    setCurrentImageIndex((prev) => (prev + 1) % displayImages.length)
+  // Media navigation
+  const nextMedia = () => {
+    setIsVideoPlaying(false)
+    setCurrentMediaIndex((prev) => (prev + 1) % displayMedia.length)
   }
 
-  const prevImage = () => {
-    setCurrentImageIndex((prev) => (prev - 1 + displayImages.length) % displayImages.length)
+  const prevMedia = () => {
+    setIsVideoPlaying(false)
+    setCurrentMediaIndex((prev) => (prev - 1 + displayMedia.length) % displayMedia.length)
   }
 
   const handleTouchStart = (e: React.TouchEvent) => {
     setTouchStart(e.targetTouches[0].clientX)
+    setTouchEnd(e.targetTouches[0].clientX)
   }
 
   const handleTouchMove = (e: React.TouchEvent) => {
@@ -144,12 +281,14 @@ export function ProductDetailClient({
   }
 
   const handleTouchEnd = () => {
-    if (touchStart - touchEnd > 75) nextImage()
-    if (touchStart - touchEnd < -75) prevImage()
+    if (isVideoPlaying) return
+    if (touchStart - touchEnd > 75) nextMedia()
+    if (touchStart - touchEnd < -75) prevMedia()
   }
 
   // Lightbox
   const openLightbox = (index: number) => {
+    setIsVideoPlaying(false)
     setLightboxIndex(index)
     setLightboxOpen(true)
   }
@@ -158,8 +297,8 @@ export function ProductDetailClient({
     if (!lightboxOpen) return
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setLightboxOpen(false)
-      if (e.key === "ArrowRight") setLightboxIndex((prev) => (prev + 1) % displayImages.length)
-      if (e.key === "ArrowLeft") setLightboxIndex((prev) => (prev - 1 + displayImages.length) % displayImages.length)
+      if (e.key === "ArrowRight") setLightboxIndex((prev) => (prev + 1) % displayMedia.length)
+      if (e.key === "ArrowLeft") setLightboxIndex((prev) => (prev - 1 + displayMedia.length) % displayMedia.length)
     }
     document.body.style.overflow = "hidden"
     window.addEventListener("keydown", handleKeyDown)
@@ -167,7 +306,7 @@ export function ProductDetailClient({
       document.body.style.overflow = ""
       window.removeEventListener("keydown", handleKeyDown)
     }
-  }, [lightboxOpen, displayImages.length])
+  }, [lightboxOpen, displayMedia.length])
 
   // Add to cart
   const handleAddToCart = async () => {
@@ -219,65 +358,107 @@ export function ProductDetailClient({
   return (
     <>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-16">
-        {/* Left Side - Image Gallery */}
+        {/* Left Side - Unified Image & Video Gallery */}
         <div className="space-y-4">
-          {/* Main Image */}
+          {/* Main Stage */}
           <div
-            className="relative w-full aspect-square overflow-hidden cursor-zoom-in"
-            style={{ backgroundColor: "var(--surface-bg, #f3f4f6)" }}
-            onClick={() => openLightbox(currentImageIndex)}
+            className={`relative w-full aspect-square overflow-hidden ${
+              isActiveVideo ? "" : "cursor-zoom-in"
+            }`}
+            style={{
+              backgroundColor: isActiveVideo ? "#0a0a0a" : "var(--surface-bg, #f3f4f6)",
+            }}
+            onClick={() => {
+              if (!isActiveVideo) openLightbox(currentMediaIndex)
+            }}
             onTouchStart={handleTouchStart}
             onTouchMove={handleTouchMove}
             onTouchEnd={handleTouchEnd}
           >
-            <Image
-              src={displayImages[currentImageIndex]}
-              alt={`${product.name} - Image ${currentImageIndex + 1}`}
-              fill
-              className="object-contain p-6"
-              sizes="(max-width: 1024px) 100vw, 50vw"
-              priority
-            />
+            {activeItem?.type === "video" ? (
+              <ProductVideoSlide
+                key={activeItem.id}
+                item={activeItem}
+                productSlug={product.slug}
+                productName={product.name}
+                isActive={true}
+                onPlayingChange={setIsVideoPlaying}
+              />
+            ) : (
+              <Image
+                src={activeItem?.url || "/images/placeholder-product.jpg"}
+                alt={`${product.name} - Image ${currentMediaIndex + 1}`}
+                fill
+                className="object-contain p-6"
+                sizes="(max-width: 1024px) 100vw, 50vw"
+                priority
+              />
+            )}
 
-            {/* Discount Badge */}
-            {hasDiscount && discountPercent > 0 && (
+            {/* Discount Badge (hide while video is actively playing so player stays clean) */}
+            {hasDiscount && discountPercent > 0 && !isVideoPlaying && (
               <span
-                className="absolute top-4 left-4 z-10 text-xs font-bold px-3 py-1.5 text-white"
+                className="absolute top-4 left-4 z-20 text-xs font-bold px-3 py-1.5 text-white pointer-events-none"
                 style={{ backgroundColor: "var(--brand-color, #E03E54)" }}
               >
                 {tShop("discountOffBadge", { percent: discountPercent })}
               </span>
             )}
 
-            {/* Share Button */}
-            <button
-              onClick={(e) => { e.stopPropagation(); handleShare() }}
-              className="absolute top-4 right-4 z-10 w-10 h-10 flex items-center justify-center transition-colors border"
-              style={{
-                backgroundColor: "rgba(255,255,255,0.9)",
-                borderColor: "var(--border-color, #e5e7eb)",
-                color: "var(--text-primary, #000)",
-              }}
-              aria-label={tShop("share")}
-            >
-              <Share2 className="w-4 h-4" />
-            </button>
+            {/* Top-Right Controls: Expand (for video slides when not playing) + Share */}
+            {!isVideoPlaying && (
+              <div className="absolute top-4 right-4 z-20 flex items-center gap-2">
+                {isActiveVideo && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      openLightbox(currentMediaIndex)
+                    }}
+                    className="w-10 h-10 flex items-center justify-center transition-colors border cursor-pointer"
+                    style={{
+                      backgroundColor: "rgba(0,0,0,0.65)",
+                      borderColor: "rgba(255,255,255,0.2)",
+                      color: "#fff",
+                    }}
+                    aria-label={tShop("expandMedia")}
+                  >
+                    <Maximize2 className="w-4 h-4" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); handleShare() }}
+                  className="w-10 h-10 flex items-center justify-center transition-colors border cursor-pointer"
+                  style={{
+                    backgroundColor: "rgba(255,255,255,0.9)",
+                    borderColor: "var(--border-color, #e5e7eb)",
+                    color: "var(--text-primary, #000)",
+                  }}
+                  aria-label={tShop("share")}
+                >
+                  <Share2 className="w-4 h-4" />
+                </button>
+              </div>
+            )}
 
             {/* Navigation Arrows */}
-            {displayImages.length > 1 && (
+            {displayMedia.length > 1 && (
               <>
                 <button
-                  onClick={(e) => { e.stopPropagation(); prevImage() }}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 p-2.5 transition-all hover:scale-110"
-                  style={{ backgroundColor: "rgba(0,0,0,0.5)", color: "#fff" }}
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); prevMedia() }}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 z-20 p-2.5 transition-all hover:scale-110 cursor-pointer"
+                  style={{ backgroundColor: "rgba(0,0,0,0.55)", color: "#fff" }}
                   aria-label={tShop("prevImage")}
                 >
                   <ChevronLeft className="w-5 h-5" />
                 </button>
                 <button
-                  onClick={(e) => { e.stopPropagation(); nextImage() }}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 p-2.5 transition-all hover:scale-110"
-                  style={{ backgroundColor: "rgba(0,0,0,0.5)", color: "#fff" }}
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); nextMedia() }}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 z-20 p-2.5 transition-all hover:scale-110 cursor-pointer"
+                  style={{ backgroundColor: "rgba(0,0,0,0.55)", color: "#fff" }}
                   aria-label={tShop("nextImage")}
                 >
                   <ChevronRight className="w-5 h-5" />
@@ -286,32 +467,82 @@ export function ProductDetailClient({
             )}
           </div>
 
-          {/* Thumbnail Images */}
-          {displayImages.length > 1 && (
+          {/* Unified Thumbnails Strip (Images + Videos) */}
+          {displayMedia.length > 1 && (
             <div className="grid grid-cols-4 gap-3">
-              {displayImages.map((img, index) => (
-                <button
-                  key={`${img}-${index}`}
-                  onClick={() => setCurrentImageIndex(index)}
-                  className="relative aspect-square overflow-hidden transition-all"
-                  style={{
-                    outline: index === currentImageIndex
-                      ? "3px solid var(--brand-color, #E03E54)"
-                      : "2px solid var(--border-color, #e5e7eb)",
-                    outlineOffset: "2px",
-                    opacity: index === currentImageIndex ? 1 : 0.6,
-                    backgroundColor: "var(--surface-bg, #f3f4f6)",
-                  }}
-                >
-                  <Image
-                    src={img}
-                    alt={`${product.name} - Thumbnail ${index + 1}`}
-                    fill
-                    className="object-contain p-2 hover:opacity-100 transition-opacity"
-                    sizes="100px"
-                  />
-                </button>
-              ))}
+              {displayMedia.map((item, index) => {
+                const isSelected = index === currentMediaIndex
+                const videoThumb = item.type === "video" ? (item.resolvedPosterUrl || item.posterUrl) : null
+                const durationLabel = item.type === "video" ? formatVideoDuration(item.duration) : null
+
+                return (
+                  <button
+                    key={`${item.id}-${index}`}
+                    type="button"
+                    onClick={() => {
+                      setIsVideoPlaying(false)
+                      setCurrentMediaIndex(index)
+                    }}
+                    className="relative aspect-square overflow-hidden transition-all cursor-pointer"
+                    style={{
+                      outline: isSelected
+                        ? "3px solid var(--brand-color, #E03E54)"
+                        : "2px solid var(--border-color, #e5e7eb)",
+                      outlineOffset: "2px",
+                      opacity: isSelected ? 1 : 0.65,
+                      backgroundColor: item.type === "video" ? "#0a0a0a" : "var(--surface-bg, #f3f4f6)",
+                    }}
+                    aria-label={
+                      item.type === "video"
+                        ? `${product.name} - ${tShop("videoSlide")} ${index + 1}`
+                        : `${product.name} - ${index + 1}`
+                    }
+                  >
+                    {item.type === "video" ? (
+                      <>
+                        {videoThumb ? (
+                          <img
+                            src={videoThumb}
+                            alt={item.title || `${product.name} - ${tShop("videoSlide")}`}
+                            className="w-full h-full object-cover"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-white/50">
+                            <Film className="w-6 h-6" />
+                          </div>
+                        )}
+                        <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
+                          <div
+                            className="w-8 h-8 flex items-center justify-center shadow-md"
+                            style={{
+                              backgroundColor: isSelected
+                                ? "var(--brand-color, #FA4860)"
+                                : "rgba(0,0,0,0.7)",
+                              color: "#FFFFFF",
+                            }}
+                          >
+                            <Play className="w-4 h-4 fill-current ml-0.5" />
+                          </div>
+                        </div>
+                        {durationLabel && (
+                          <span className="absolute bottom-1 right-1.5 text-[10px] font-semibold text-white/95 tabular-nums drop-shadow">
+                            {durationLabel}
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <Image
+                        src={item.url}
+                        alt={`${product.name} - Thumbnail ${index + 1}`}
+                        fill
+                        className="object-contain p-2 hover:opacity-100 transition-opacity"
+                        sizes="100px"
+                      />
+                    )}
+                  </button>
+                )
+              })}
             </div>
           )}
         </div>
@@ -383,8 +614,8 @@ export function ProductDetailClient({
             )}
           </div>
 
-          {/* Stock Status */}
-          {product.trackInventory && (
+          {/* Stock Status (hidden while scheduled for future launch) */}
+          {product.trackInventory && !isComingSoon && (
             <div
               className="mt-4 inline-flex items-center gap-2 px-4 py-2 text-sm font-medium"
               style={{
@@ -441,118 +672,223 @@ export function ProductDetailClient({
             </div>
           )}
 
-          {/* Quantity + Add to Cart */}
-          <div className="space-y-4 mb-6">
-            {/* Quantity Selector */}
-            <div className="flex items-center gap-4">
-              <span
-                className="text-sm font-medium"
-                style={{ color: "var(--text-primary, #000)" }}
-              >
-                {tShop("quantity")}
-              </span>
-              <div
-                className="flex items-center overflow-hidden"
-                style={{ border: `1px solid var(--border-color, #e5e7eb)` }}
-              >
-                <button
-                  onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                  disabled={quantity <= 1}
-                  className="w-14 h-14 flex items-center justify-center transition-colors disabled:opacity-30"
-                  style={{ color: "var(--text-primary, #000)" }}
-                  onMouseEnter={(e) => {
-                    if (!e.currentTarget.disabled) {
-                      e.currentTarget.style.backgroundColor = "var(--brand-color, #E03E54)"
-                      e.currentTarget.style.color = "#fff"
-                    }
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.backgroundColor = "transparent"
-                    e.currentTarget.style.color = "var(--text-primary, #000)"
-                  }}
-                  aria-label={tShop("decreaseQuantity")}
-                >
-                  <Minus className="w-4 h-4" />
-                </button>
+          {/* Scheduled Launch Countdown OR Quantity + Add to Cart */}
+          {isComingSoon ? (
+            <div
+              className="mb-6 p-6 border space-y-5"
+              style={{
+                backgroundColor: "var(--surface-bg, #111113)",
+                borderColor: "var(--border-color, #27272a)",
+              }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span
-                  className="w-14 h-14 flex items-center justify-center text-center font-bold text-lg"
-                  style={{
-                    color: "var(--text-primary, #000)",
-                    fontFamily: "var(--global-font)",
-                    borderLeft: `1px solid var(--border-color, #e5e7eb)`,
-                    borderRight: `1px solid var(--border-color, #e5e7eb)`,
-                  }}
+                  className="text-xs font-bold uppercase tracking-[0.16em]"
+                  style={{ color: "var(--brand-color, #E03E54)" }}
                 >
-                  {quantity}
+                  {tShop("upcomingReleaseTitle")}
                 </span>
-                <button
-                  onClick={() => setQuantity((q) => Math.min(maxQuantity, q + 1))}
-                  disabled={quantity >= maxQuantity}
-                  className="w-14 h-14 flex items-center justify-center transition-colors disabled:opacity-30"
-                  style={{ color: "var(--text-primary, #000)" }}
-                  onMouseEnter={(e) => {
-                    if (!e.currentTarget.disabled) {
-                      e.currentTarget.style.backgroundColor = "var(--brand-color, #E03E54)"
-                      e.currentTarget.style.color = "#fff"
-                    }
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.backgroundColor = "transparent"
-                    e.currentTarget.style.color = "var(--text-primary, #000)"
-                  }}
-                  aria-label={tShop("increaseQuantity")}
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
+                {formattedReleaseDate && (
+                  <span
+                    className="inline-flex items-center gap-1.5 text-xs font-medium"
+                    style={{ color: "var(--text-muted, #9ca3af)" }}
+                  >
+                    <Calendar className="w-3.5 h-3.5 shrink-0" />
+                    {tShop("availableOnDate", { date: formattedReleaseDate })}
+                  </span>
+                )}
               </div>
-            </div>
 
-            {/* Action Buttons */}
-            <div className="flex flex-col gap-3">
-              {/* Add to Cart */}
+              {/* Tabular D / H / M / S Countdown */}
+              <div className="grid grid-cols-4 gap-3">
+                {[
+                  { key: "d", value: timeLeft.days, label: tVideos("dayShort").toUpperCase() },
+                  { key: "h", value: timeLeft.hours, label: tVideos("hourShort").toUpperCase() },
+                  { key: "m", value: timeLeft.minutes, label: tVideos("minShort").toUpperCase() },
+                  { key: "s", value: timeLeft.seconds, label: tVideos("secShort").toUpperCase() },
+                ].map((unit) => (
+                  <div
+                    key={unit.key}
+                    className="py-3.5 px-2 text-center border"
+                    style={{
+                      backgroundColor: "var(--global-bg, #0a0a0b)",
+                      borderColor: "var(--border-color, #27272a)",
+                    }}
+                  >
+                    <div
+                      className="text-2xl sm:text-3xl font-bold tabular-nums leading-none"
+                      style={{
+                        color: "var(--text-primary, #ffffff)",
+                        fontFamily: "var(--global-font)",
+                      }}
+                    >
+                      {pad(unit.value)}
+                    </div>
+                    <div
+                      className="text-[11px] font-semibold tracking-widest uppercase mt-1.5"
+                      style={{ color: "var(--text-muted, #9ca3af)" }}
+                    >
+                      {unit.label}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
               <button
-                onClick={handleAddToCart}
-                disabled={loading || isOutOfStock}
-                className="w-full py-5 text-lg font-bold text-white transition-all hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
+                type="button"
+                onClick={handleToggleNotify}
+                disabled={notifyLoading}
+                className="w-full py-4 px-6 flex items-center justify-center gap-2.5 text-base font-bold uppercase tracking-wider text-white transition-opacity hover:opacity-90 disabled:opacity-50 cursor-pointer"
                 style={{
-                  backgroundColor: isOutOfStock
-                    ? "var(--text-muted, #9ca3af)"
+                  backgroundColor: notifySubscribed
+                    ? "#1f2937"
                     : "var(--brand-color, #E03E54)",
                 }}
               >
-                {loading
-                  ? tShop("adding")
-                  : isOutOfStock
-                    ? isVariable && !selectedVariant
-                      ? tShop("selectVariants")
-                      : tShop("soldOut")
-                    : tShop("addToCartWithPrice", { price: `${(currentPrice * quantity).toFixed(2)}€` })}
+                {notifyLoading ? (
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                ) : notifySubscribed ? (
+                  <Check className="w-5 h-5" />
+                ) : (
+                  <Bell className="w-5 h-5" />
+                )}
+                <span>
+                  {notifyLoading
+                    ? "..."
+                    : notifySubscribed
+                      ? tVideos("subscribed")
+                      : tVideos("notifyMe")}
+                </span>
               </button>
 
-              {/* Buy Now */}
-              {!isOutOfStock && (
+              <p
+                className="text-xs leading-relaxed"
+                style={{ color: "var(--text-muted, #9ca3af)" }}
+              >
+                {tShop("releaseCountdownNotice")}
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4 mb-6">
+              {/* Quantity Selector */}
+              <div className="flex items-center gap-4">
+                <span
+                  className="text-sm font-medium"
+                  style={{ color: "var(--text-primary, #000)" }}
+                >
+                  {tShop("quantity")}
+                </span>
+                <div
+                  className="flex items-center overflow-hidden"
+                  style={{ border: `1px solid var(--border-color, #e5e7eb)` }}
+                >
+                  <button
+                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                    disabled={quantity <= 1}
+                    className="w-14 h-14 flex items-center justify-center transition-colors disabled:opacity-30"
+                    style={{ color: "var(--text-primary, #000)" }}
+                    onMouseEnter={(e) => {
+                      if (!e.currentTarget.disabled) {
+                        e.currentTarget.style.backgroundColor = "var(--brand-color, #E03E54)"
+                        e.currentTarget.style.color = "#fff"
+                      }
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.backgroundColor = "transparent"
+                      e.currentTarget.style.color = "var(--text-primary, #000)"
+                    }}
+                    aria-label={tShop("decreaseQuantity")}
+                  >
+                    <Minus className="w-4 h-4" />
+                  </button>
+                  <span
+                    className="w-14 h-14 flex items-center justify-center text-center font-bold text-lg"
+                    style={{
+                      color: "var(--text-primary, #000)",
+                      fontFamily: "var(--global-font)",
+                      borderLeft: `1px solid var(--border-color, #e5e7eb)`,
+                      borderRight: `1px solid var(--border-color, #e5e7eb)`,
+                    }}
+                  >
+                    {quantity}
+                  </span>
+                  <button
+                    onClick={() => setQuantity((q) => Math.min(maxQuantity, q + 1))}
+                    disabled={quantity >= maxQuantity}
+                    className="w-14 h-14 flex items-center justify-center transition-colors disabled:opacity-30"
+                    style={{ color: "var(--text-primary, #000)" }}
+                    onMouseEnter={(e) => {
+                      if (!e.currentTarget.disabled) {
+                        e.currentTarget.style.backgroundColor = "var(--brand-color, #E03E54)"
+                        e.currentTarget.style.color = "#fff"
+                      }
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.backgroundColor = "transparent"
+                      e.currentTarget.style.color = "var(--text-primary, #000)"
+                    }}
+                    aria-label={tShop("increaseQuantity")}
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex flex-col gap-3">
+                {product.calendarStudioUrl && (
+                  <Link
+                    href={product.calendarStudioUrl}
+                    className="w-full py-4 text-center text-sm font-semibold tracking-wide bg-[#141416] text-white border border-[#FA4860] hover:bg-[#FA4860] transition-colors"
+                  >
+                    {tShop("openCalendarStudio")}
+                  </Link>
+                )}
+                {/* Add to Cart */}
                 <button
                   onClick={handleAddToCart}
-                  className="w-full py-5 text-lg font-bold transition-all hover:opacity-90 border-2"
+                  disabled={loading || isOutOfStock}
+                  className="w-full py-5 text-lg font-bold text-white transition-all hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
                   style={{
-                    color: "var(--text-primary, #000)",
-                    borderColor: "var(--text-primary, #000)",
-                    backgroundColor: "transparent",
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.backgroundColor = "var(--text-primary, #000)"
-                    e.currentTarget.style.color = "#fff"
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.backgroundColor = "transparent"
-                    e.currentTarget.style.color = "var(--text-primary, #000)"
+                    backgroundColor: isOutOfStock
+                      ? "var(--text-muted, #9ca3af)"
+                      : "var(--brand-color, #E03E54)",
                   }}
                 >
-                  {tShop("buyNow")}
+                  {loading
+                    ? tShop("adding")
+                    : isOutOfStock
+                      ? isVariable && !selectedVariant
+                        ? tShop("selectVariants")
+                        : tShop("soldOut")
+                      : tShop("addToCartWithPrice", { price: `${(currentPrice * quantity).toFixed(2)}€` })}
                 </button>
-              )}
+
+                {/* Buy Now */}
+                {!isOutOfStock && (
+                  <button
+                    onClick={handleAddToCart}
+                    className="w-full py-5 text-lg font-bold transition-all hover:opacity-90 border-2"
+                    style={{
+                      color: "var(--text-primary, #000)",
+                      borderColor: "var(--text-primary, #000)",
+                      backgroundColor: "transparent",
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.backgroundColor = "var(--text-primary, #000)"
+                      e.currentTarget.style.color = "#fff"
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.backgroundColor = "transparent"
+                      e.currentTarget.style.color = "var(--text-primary, #000)"
+                    }}
+                  >
+                    {tShop("buyNow")}
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Trust Badges */}
           {trustBadges.length > 0 && (
@@ -597,64 +933,90 @@ export function ProductDetailClient({
         </div>
       </div>
 
-      {/* Lightbox Modal */}
-      {lightboxOpen && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center"
-          style={{ backgroundColor: "rgba(0,0,0,0.95)" }}
-          onClick={() => setLightboxOpen(false)}
-        >
-          <button
-            onClick={() => setLightboxOpen(false)}
-            className="absolute top-4 right-4 p-3 transition-colors z-10"
-            style={{ color: "#FFFFFF", backgroundColor: "rgba(255,255,255,0.1)" }}
-            aria-label={tCommon("close")}
-          >
-            <X className="w-6 h-6" />
-          </button>
-
-          {displayImages.length > 1 && (
-            <button
-              onClick={(e) => { e.stopPropagation(); setLightboxIndex((prev) => (prev - 1 + displayImages.length) % displayImages.length) }}
-              className="absolute left-4 top-1/2 -translate-y-1/2 p-3 transition-colors z-10"
-              style={{ color: "#FFFFFF", backgroundColor: "rgba(255,255,255,0.1)" }}
-              aria-label={tCommon("previous")}
-            >
-              <ChevronLeft className="w-8 h-8" />
-            </button>
-          )}
-
+      {/* Lightbox Modal (supports both images and vertical/horizontal videos) */}
+      {lightboxOpen && (() => {
+        const lightboxItem = displayMedia[lightboxIndex] ?? displayMedia[0]
+        return (
           <div
-            className="relative w-[90vw] h-[80vh] max-w-4xl"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-[100] flex items-center justify-center"
+            style={{ backgroundColor: "rgba(0,0,0,0.95)" }}
+            onClick={() => setLightboxOpen(false)}
           >
-            <Image
-              src={displayImages[lightboxIndex]}
-              alt={`${product.name} - Image ${lightboxIndex + 1}`}
-              fill
-              className="object-contain"
-              sizes="90vw"
-            />
-          </div>
-
-          {displayImages.length > 1 && (
             <button
-              onClick={(e) => { e.stopPropagation(); setLightboxIndex((prev) => (prev + 1) % displayImages.length) }}
-              className="absolute right-4 top-1/2 -translate-y-1/2 p-3 transition-colors z-10"
+              type="button"
+              onClick={() => setLightboxOpen(false)}
+              className="absolute top-4 right-4 p-3 transition-colors z-30 cursor-pointer"
               style={{ color: "#FFFFFF", backgroundColor: "rgba(255,255,255,0.1)" }}
-              aria-label={tCommon("next")}
+              aria-label={tCommon("close")}
             >
-              <ChevronRight className="w-8 h-8" />
+              <X className="w-6 h-6" />
             </button>
-          )}
 
-          {displayImages.length > 1 && (
-            <span className="absolute bottom-6 left-1/2 -translate-x-1/2 text-sm" style={{ color: "rgba(255,255,255,0.7)" }}>
-              {lightboxIndex + 1} / {displayImages.length}
-            </span>
-          )}
-        </div>
-      )}
+            {displayMedia.length > 1 && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setLightboxIndex((prev) => (prev - 1 + displayMedia.length) % displayMedia.length)
+                }}
+                className="absolute left-4 top-1/2 -translate-y-1/2 p-3 transition-colors z-30 cursor-pointer"
+                style={{ color: "#FFFFFF", backgroundColor: "rgba(255,255,255,0.1)" }}
+                aria-label={tCommon("previous")}
+              >
+                <ChevronLeft className="w-8 h-8" />
+              </button>
+            )}
+
+            <div
+              className="relative w-[90vw] h-[82vh] max-w-5xl flex items-center justify-center"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {lightboxItem?.type === "video" ? (
+                <ProductVideoSlide
+                  key={`lightbox-${lightboxItem.id}`}
+                  item={lightboxItem}
+                  productSlug={product.slug}
+                  productName={product.name}
+                  isActive={true}
+                  inLightbox={true}
+                />
+              ) : (
+                <Image
+                  src={lightboxItem?.url || "/images/placeholder-product.jpg"}
+                  alt={`${product.name} - Image ${lightboxIndex + 1}`}
+                  fill
+                  className="object-contain"
+                  sizes="90vw"
+                />
+              )}
+            </div>
+
+            {displayMedia.length > 1 && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setLightboxIndex((prev) => (prev + 1) % displayMedia.length)
+                }}
+                className="absolute right-4 top-1/2 -translate-y-1/2 p-3 transition-colors z-30 cursor-pointer"
+                style={{ color: "#FFFFFF", backgroundColor: "rgba(255,255,255,0.1)" }}
+                aria-label={tCommon("next")}
+              >
+                <ChevronRight className="w-8 h-8" />
+              </button>
+            )}
+
+            {displayMedia.length > 1 && (
+              <span
+                className="absolute bottom-5 left-1/2 -translate-x-1/2 text-sm tabular-nums z-30"
+                style={{ color: "rgba(255,255,255,0.75)" }}
+              >
+                {lightboxIndex + 1} / {displayMedia.length}
+              </span>
+            )}
+          </div>
+        )
+      })()}
     </>
   )
 }

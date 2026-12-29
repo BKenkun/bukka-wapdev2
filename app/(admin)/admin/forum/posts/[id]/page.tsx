@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge"
 import { IconArrowLeft, IconEye, IconTrash, IconCornerDownRight } from "@tabler/icons-react"
 import { PostModeratorActions } from "./post-moderator-actions"
+import { AdminForumPollManager } from "./admin-forum-poll-manager"
 import { revalidatePath } from "next/cache"
 
 interface Props {
@@ -28,6 +29,16 @@ export default async function AdminForumPostPage({ params }: Props) {
     include: {
       user: { select: { id: true, name: true, email: true, image: true } },
       ForumCategory: { select: { id: true, name: true, slug: true } },
+      poll: {
+        include: {
+          options: {
+            orderBy: { order: "asc" },
+            include: {
+              _count: { select: { votes: true } },
+            },
+          },
+        },
+      },
       ForumReply: {
         orderBy: { createdAt: "asc" },
         select: {
@@ -48,6 +59,20 @@ export default async function AdminForumPostPage({ params }: Props) {
   const categories = await prisma.forumCategory.findMany({
     orderBy: { order: "asc" },
   })
+
+  const initialPoll = post.poll
+    ? {
+        id: post.poll.id,
+        question: post.poll.question,
+        multiple: post.poll.multiple,
+        endsAt: post.poll.endsAt ? post.poll.endsAt.toISOString() : null,
+        options: post.poll.options.map((opt) => ({
+          id: opt.id,
+          text: opt.text,
+          votes: opt._count.votes,
+        })),
+      }
+    : null
 
   // Capture values before server actions (post is guaranteed non-null after notFound() check)
   const isPinned = post.isPinned
@@ -73,7 +98,7 @@ export default async function AdminForumPostPage({ params }: Props) {
     })
     revalidatePath(`/admin/forum/posts/${id}`)
     revalidatePath("/admin/forum")
-    revalidatePath(`/foro/${id}`)
+    revalidatePath(`/forum/${id}`)
   }
 
   async function updateCategory(formData: FormData) {
@@ -122,7 +147,7 @@ export default async function AdminForumPostPage({ params }: Props) {
           <h1 className="text-2xl font-bold text-foreground">Moderar Tema</h1>
           <p className="text-muted-foreground">Gestiona este tema del foro</p>
         </div>
-        <Link href={`/foro/${post.id}`} target="_blank">
+        <Link href={`/forum/${post.id}`} target="_blank">
           <Button variant="outline">
             <IconEye className="mr-2 size-4" />
             Ver en el foro
@@ -159,6 +184,9 @@ export default async function AdminForumPostPage({ params }: Props) {
               </div>
             </CardContent>
           </Card>
+
+          {/* Poll Management */}
+          <AdminForumPollManager postId={post.id} initialPoll={initialPoll} />
 
           {/* Replies */}
           <Card>

@@ -1,8 +1,11 @@
-import { HomeSectionType } from "@prisma/client"
+import Link from "next/link"
+import { HomeSectionType, Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { SectionHeader } from "@/components/section-header"
 import { VideoGrid } from "@/components/video-grid"
 import { VideoCarousel } from "@/components/video-carousel"
+import { ProductCard, type ProductCardItem } from "@/components/shop/product-card"
+import { ProductCarousel } from "@/components/shop/product-carousel"
 import { CtaBanner } from "@/components/cta-banner"
 import { ActressesCarousel } from "@/components/actresses-carousel"
 import { CountdownTimer } from "@/components/countdown-timer"
@@ -10,6 +13,17 @@ import { getVideoToken, getVideoPreviewUrl, isMuxSigningConfigured } from "@/lib
 import { releaseDuePerformers } from "@/lib/performer-release"
 import { isPerformerNew, isPerformerScheduled } from "@/lib/performer-status"
 import { releaseDueVideos } from "@/lib/video-release"
+import { releaseDueProducts } from "@/lib/product-release"
+import {
+  getProductReleaseDateIso,
+  isProductInUpcomingPool,
+  isProductNew,
+  isProductScheduled,
+} from "@/lib/product-status"
+import {
+  isHomeProductGridSection,
+  type HomeProductGridConfig,
+} from "@/lib/home-section-utils"
 import {
   getPublicVideoPoolWhere,
   getUpcomingWindowVideosWhere,
@@ -20,7 +34,7 @@ import { resolveUpcomingScene, type CountdownSectionConfig } from "@/lib/upcomin
 import { resolveBannerSection } from "@/lib/banner-resolver"
 import type { UnifiedBannerConfig } from "@/lib/banner-config"
 import type { AppLocale } from "@/lib/i18n/config"
-import { getRequestLocale } from "@/lib/i18n/server"
+import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
 import {
   getCachedTranslationsBatch,
   pickBatchTranslation,
@@ -484,9 +498,288 @@ function calculateLikePercentage(likes: number, views: number): string {
   return `${percentage}%`
 }
 
+async function getProductsForSection(
+  config: HomeProductGridConfig,
+  locale: AppLocale
+): Promise<ProductCardItem[]> {
+  const limit = Math.max(1, Math.min(24, Number(config.limit) || 8))
+  const includeUpcoming = config.includeUpcoming !== false
+  const source = config.source || "latest"
+
+  try {
+    await releaseDueProducts()
+    const nowMs = Date.now()
+
+    const productInclude = {
+      performers: {
+        include: { performer: { select: { name: true, slug: true } } },
+      },
+      ProductToCategory: {
+        include: { ShopCategory: { select: { id: true, name: true, slug: true } } },
+        take: 1,
+      },
+      variants: {
+        where: { isActive: true },
+        select: { stock: true },
+      },
+      _count: {
+        select: { OrderItem: true },
+      },
+    } as const
+
+    type RawProduct = Prisma.ProductGetPayload<{ include: typeof productInclude }>
+
+    const filterCategoryOrTag: Prisma.ProductWhereInput =
+      source === "category" && config.categorySlug
+        ? {
+            ProductToCategory: {
+              some: { ShopCategory: { slug: config.categorySlug } },
+            },
+          }
+        : source === "tag" && config.tagSlug
+        ? {
+            ProductTag: {
+              some: { tag: { slug: config.tagSlug } },
+            },
+          }
+        : {}
+
+    const fetchUpcomingScheduled = async (extraWhere: Prisma.ProductWhereInput = {}) => {
+      const drafts = await prisma.product.findMany({
+        where: {
+          status: "DRAFT",
+          metadata: { not: Prisma.JsonNull },
+          ...extraWhere,
+        },
+        include: productInclude,
+        take: 40,
+      })
+      return drafts
+        .filter((p) => isProductInUpcomingPool(p, nowMs))
+        .sort((a, b) => {
+          const da = new Date(getProductReleaseDateIso(a) || 0).getTime()
+          const db = new Date(getProductReleaseDateIso(b) || 0).getTime()
+          return da - db
+        })
+    }
+
+    let selected: RawProduct[] = []
+
+    switch (source) {
+      case "manual": {
+        const ids = Array.isArray(config.productIds)
+          ? config.productIds.filter((id): id is string => typeof id === "string" && id.trim().length > 0)
+          : []
+        if (ids.length > 0) {
+          const fetched = await prisma.product.findMany({
+            where: {
+              id: { in: ids },
+              status: { in: ["ACTIVE", "DRAFT"] },
+            },
+            include: productInclude,
+          })
+          selected = ids
+            .map((id) => fetched.find((p) => p.id === id))
+            .filter(
+              (p): p is RawProduct =>
+                Boolean(p) && (p!.status === "ACTIVE" || isProductScheduled(p!, nowMs))
+            )
+        }
+        break
+      }
+
+      case "upcoming": {
+        const upcoming = await fetchUpcomingScheduled()
+        selected = upcoming.slice(0, limit)
+        break
+      }
+
+      case "popular": {
+        const active = await prisma.product.findMany({
+          where: { status: "ACTIVE" },
+          orderBy: [
+            { OrderItem: { _count: "desc" } },
+            { createdAt: "desc" },
+          ],
+          take: limit,
+          include: productInclude,
+        })
+        selected = active
+        break
+      }
+
+      case "offers": {
+        const active = await prisma.product.findMany({
+          where: {
+            status: "ACTIVE",
+            compareAtPrice: { not: null },
+          },
+          orderBy: { createdAt: "desc" },
+          take: limit * 2,
+          include: productInclude,
+        })
+        selected = active
+          .filter((p) => p.compareAtPrice && Number(p.compareAtPrice) > Number(p.price))
+          .slice(0, limit)
+        break
+      }
+
+      case "category":
+      case "tag": {
+        const upcoming = includeUpcoming
+          ? (await fetchUpcomingScheduled(filterCategoryOrTag)).slice(0, limit)
+          : []
+        const remaining = Math.max(0, limit - upcoming.length)
+        const active =
+          remaining > 0
+            ? await prisma.product.findMany({
+                where: {
+                  status: "ACTIVE",
+                  ...filterCategoryOrTag,
+                },
+                orderBy: { createdAt: "desc" },
+                take: remaining,
+                include: productInclude,
+              })
+            : []
+        selected = [...upcoming, ...active]
+        break
+      }
+
+      case "latest":
+      default: {
+        const upcoming = includeUpcoming
+          ? (await fetchUpcomingScheduled()).slice(0, limit)
+          : []
+        const remaining = Math.max(0, limit - upcoming.length)
+        const active =
+          remaining > 0
+            ? await prisma.product.findMany({
+                where: { status: "ACTIVE" },
+                orderBy: { createdAt: "desc" },
+                take: remaining,
+                include: productInclude,
+              })
+            : []
+        selected = [...upcoming, ...active]
+        break
+      }
+    }
+
+    if (selected.length === 0) return []
+
+    const categoryIds = Array.from(
+      new Set(
+        selected
+          .map((p) => p.ProductToCategory[0]?.ShopCategory?.id)
+          .filter((id): id is string => Boolean(id))
+      )
+    )
+
+    const [productCache, shopCategoryCache] = await Promise.all([
+      getCachedTranslationsBatch(
+        "PRODUCT",
+        selected.map((p) => p.id),
+        locale,
+        ["name"]
+      ),
+      categoryIds.length > 0
+        ? getCachedTranslationsBatch("SHOP_CATEGORY", categoryIds, locale, ["name"])
+        : Promise.resolve(new Map()),
+    ])
+
+    return selected.map((product) => {
+      const effectiveStock =
+        product.productType === "VARIABLE"
+          ? product.variants.reduce((sum, v) => sum + v.stock, 0)
+          : product.stock
+      const firstCategory = product.ProductToCategory[0]?.ShopCategory
+
+      return {
+        id: product.id,
+        slug: product.slug,
+        name: pickBatchTranslation(productCache, product.id, "name", product.name),
+        price: Number(product.price),
+        compareAtPrice: product.compareAtPrice ? Number(product.compareAtPrice) : null,
+        images: product.images,
+        stock: effectiveStock,
+        trackInventory: product.trackInventory,
+        productType: product.productType,
+        performers: product.performers.map((pp) => pp.performer),
+        category: firstCategory
+          ? pickBatchTranslation(shopCategoryCache, firstCategory.id, "name", firstCategory.name)
+          : null,
+        createdAt: product.createdAt?.toISOString(),
+        comingSoon: isProductScheduled(product, nowMs),
+        releaseDate: getProductReleaseDateIso(product),
+        isNew: isProductNew(product, nowMs),
+      }
+    })
+  } catch (error) {
+    console.error("Error fetching products for home section:", error)
+    return []
+  }
+}
+
 export async function HomeSectionRenderer({ section, locale }: HomeSectionRendererProps) {
   const activeLocale = locale ?? (await getRequestLocale())
   const config = section.config || {}
+
+  if (isHomeProductGridSection(section)) {
+    const productConfig = config as unknown as HomeProductGridConfig
+    const [products, tShop] = await Promise.all([
+      getProductsForSection(productConfig, activeLocale),
+      getTranslations("shop", activeLocale),
+    ])
+
+    if (products.length === 0) return null
+
+    const columns = productConfig.columns || 4
+    const colsClass =
+      columns === 2
+        ? "grid-cols-1 sm:grid-cols-2"
+        : columns === 3
+        ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
+        : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
+
+    const showViewAll = productConfig.showViewAllButton !== false
+    const viewAllHref =
+      typeof productConfig.viewAllUrl === "string" && productConfig.viewAllUrl.trim().startsWith("/")
+        ? productConfig.viewAllUrl.trim()
+        : "/shop"
+    const viewAllLabel =
+      typeof productConfig.viewAllLabel === "string" && productConfig.viewAllLabel.trim()
+        ? productConfig.viewAllLabel.trim()
+        : tShop("viewAllProducts")
+
+    return (
+      <>
+        {section.title && <SectionHeader title={section.title} />}
+        {productConfig.displayMode === "grid" ? (
+          <div className="w-full max-w-7xl mx-auto px-4 md:px-8 py-6">
+            <div className={`grid ${colsClass} gap-6 md:gap-8`}>
+              {products.map((product) => (
+                <ProductCard key={product.id} product={product} />
+              ))}
+            </div>
+          </div>
+        ) : (
+          <ProductCarousel products={products} />
+        )}
+        {showViewAll && (
+          <div className="w-full flex justify-center pb-8 pt-2">
+            <Link
+              href={viewAllHref}
+              className="inline-flex items-center px-8 py-3 font-bold text-sm uppercase tracking-wider text-white transition-opacity hover:opacity-90"
+              style={{ backgroundColor: "var(--brand-color, #E03E54)" }}
+            >
+              {viewAllLabel}
+            </Link>
+          </div>
+        )}
+      </>
+    )
+  }
 
   switch (section.type) {
     case "HERO": {

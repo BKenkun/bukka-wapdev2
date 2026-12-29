@@ -1,13 +1,20 @@
 import { prisma } from "@/lib/prisma"
 import {
+  sendEmail,
   sendTemplateEmail,
   PaymentReceivedTemplate,
   PaymentFailedTemplate,
+  CalendarDeliveryTemplate,
   SubscriptionActivatedTemplate,
   SubscriptionRenewedTemplate,
   SubscriptionCancelledTemplate,
   SubscriptionPaymentFailedTemplate,
 } from "@/lib/email"
+import {
+  extractCalendarOrderConfig,
+  isDigitalProductMetadata,
+} from "@/lib/calendar-config"
+import { signCalendarDownloadToken } from "@/lib/calendar-server"
 import { createAdminNotification } from "@/lib/admin-notifications"
 import { formatPaymentGatewayLabel, type PaymentProcessor } from "@/lib/payment-settings"
 import {
@@ -27,6 +34,8 @@ import {
   isSelfReferralEmail,
   resolveSubscriptionCommissionPercent,
 } from "@/lib/referral-tiers-shared"
+import { notifyCreatorConversionAndMilestones } from "@/lib/creator-notifications"
+import { recordPromoCodeRedemption } from "@/lib/promo-codes"
 
 // ─── Shared Referral Attribution & Reversal ──────────────────────────
 
@@ -43,6 +52,15 @@ interface AttributeReferralInput {
 
 export async function attributePaymentReferral(input: AttributeReferralInput) {
   try {
+    let createdAlertPayload: {
+      referralCodeId: string
+      type: "SHOP_PURCHASE" | "SUBSCRIPTION"
+      isRenewal: boolean
+      amount: number
+      commissionPercent: number
+      commissionAmount: number
+    } | null = null
+
     await prisma.$transaction(async (tx) => {
       if (input.orderId) {
         const existing = await tx.referralConversion.findUnique({
@@ -154,7 +172,22 @@ export async function attributePaymentReferral(input: AttributeReferralInput) {
           totalRevenue: { increment: input.amount },
         },
       })
+
+      createdAlertPayload = {
+        referralCodeId: input.referralCodeId,
+        type: input.type,
+        isRenewal: Boolean(input.isRenewal),
+        amount: input.amount,
+        commissionPercent,
+        commissionAmount,
+      }
     })
+
+    if (createdAlertPayload) {
+      void notifyCreatorConversionAndMilestones(createdAlertPayload).catch((err) => {
+        console.error("[Payments] Creator alert notification error:", err)
+      })
+    }
   } catch (err) {
     console.error("[Payments] Referral attribution error:", err)
   }
@@ -270,6 +303,11 @@ export async function fulfillOrderPaid(params: {
     where: { id: params.orderId },
     include: {
       user: { select: { id: true, name: true, email: true } },
+      OrderItem: {
+        include: {
+          product: { select: { id: true, name: true, metadata: true } },
+        },
+      },
     },
   })
 
@@ -283,10 +321,19 @@ export async function fulfillOrderPaid(params: {
     return { handled: true, duplicate: true as const }
   }
 
+  const isAllDigital =
+    order.OrderItem.length > 0 &&
+    order.OrderItem.every(
+      (item) =>
+        isDigitalProductMetadata(item.product.metadata) ||
+        Boolean(extractCalendarOrderConfig(item.variantSnapshot))
+    )
+
   await prisma.order.update({
     where: { id: order.id },
     data: {
       paymentStatus: "PAID",
+      ...(isAllDigital ? { status: "DELIVERED" } : {}),
       paymentGateway: params.paymentGateway,
       transactionId: params.transactionId,
     },
@@ -330,6 +377,42 @@ export async function fulfillOrderPaid(params: {
       }),
       metadata: { orderId: order.id },
     })
+
+    // Send dedicated digital PDF calendar delivery email with signed download links
+    const appBaseUrl = (
+      process.env.NEXT_PUBLIC_APP_URL ||
+      process.env.NEXTAUTH_URL ||
+      "https://bukkakery.com"
+    ).replace(/\/$/, "")
+
+    const calendarDeliveryItems = order.OrderItem.map((item) => {
+      const cal = extractCalendarOrderConfig(item.variantSnapshot)
+      if (!cal) return null
+      const token = signCalendarDownloadToken(order.id, item.id)
+      return {
+        title: cal.editionTitle,
+        year: cal.year,
+        orientationLabel: cal.orientation === "horizontal" ? "A4 Apaisado" : "A4 Vertical Editorial",
+        themeLabel: cal.theme === "ivory" ? "Galería Marfil" : "Noir Collector",
+        dedication: cal.dedication,
+        downloadUrl: `${appBaseUrl}/api/calendar/download/${order.id}/${item.id}?token=${token}`,
+      }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+
+    if (calendarDeliveryItems.length > 0) {
+      await sendEmail({
+        to: userEmail,
+        subject: `Tu Calendario Digital PDF está listo · Pedido #${order.orderNumber}`,
+        react: CalendarDeliveryTemplate({
+          customerName: userName,
+          orderNumber: order.orderNumber,
+          items: calendarDeliveryItems,
+        }),
+        metadata: { orderId: order.id, type: "calendar_delivery" },
+      }).catch((err) => {
+        console.error("[Payments] Failed sending calendar delivery email:", err)
+      })
+    }
   }
 
   await createAdminNotification({
@@ -480,6 +563,8 @@ export async function fulfillSubscriptionActivated(params: {
   billingInterval?: BillingInterval | string | null
   durationDays?: number | null
   baseAmount?: number | null
+  chargedAmount?: number | null
+  promoCode?: string | null
 }) {
   const [user, plan, planBillingConfig] = await Promise.all([
     prisma.user.findUnique({
@@ -570,10 +655,15 @@ export async function fulfillSubscriptionActivated(params: {
 
   const cycleBaseAmount = toPositivePrice(params.baseAmount) || resolvedBilling.basePrice
   const refDiscountPct = Number(params.referralDiscountPercent || 0)
-  const chargedAmount =
+  const explicitCharged = toPositivePrice(params.chargedAmount)
+  const fallbackCharged =
     refDiscountPct > 0
       ? Math.max(0, Math.round(cycleBaseAmount * (1 - refDiscountPct / 100) * 100) / 100)
       : cycleBaseAmount
+  const chargedAmount =
+    explicitCharged && explicitCharged <= cycleBaseAmount
+      ? explicitCharged
+      : fallbackCharged
   const refDiscountAmount = Math.max(
     0,
     Math.round((cycleBaseAmount - chargedAmount) * 100) / 100
@@ -592,6 +682,10 @@ export async function fulfillSubscriptionActivated(params: {
       referralCodeId: params.referralCodeId || null,
     },
   })
+
+  if (params.promoCode) {
+    await recordPromoCodeRedemption(params.promoCode)
+  }
 
   if (params.referralCodeId) {
     await attributePaymentReferral({

@@ -12,6 +12,7 @@ export { OrderShippedTemplate } from "./orders/shipped"
 export { OrderDeliveredTemplate } from "./orders/delivered"
 export { OrderCancelledTemplate } from "./orders/cancelled"
 export { PaymentFailedTemplate } from "./orders/payment-failed"
+export { CalendarDeliveryTemplate } from "./orders/calendar-delivery"
 
 // Subscription templates
 export { SubscriptionActivatedTemplate } from "./subscriptions/activated"
@@ -35,12 +36,19 @@ export { CastingCampaignClosedTemplate } from "./casting/campaign-closed"
 export { PerformerAvailableTemplate } from "./performers/available"
 export { CreatorPortalInviteTemplate } from "./performers/creator-portal-invite"
 export { CreatorPayoutUpdateTemplate } from "./performers/creator-payout-update"
+export { CreatorSecurityAlertTemplate } from "./performers/creator-security-alert"
+export { CreatorReferralSaleTemplate } from "./performers/referral-sale"
+export { CreatorReferralMilestoneTemplate } from "./performers/referral-milestone"
+export { CreatorMonthlySummaryTemplate } from "./performers/monthly-summary"
 
 // Video templates
 export { VideoAvailableTemplate } from "./videos/available"
 
 // Product templates
 export { ProductAvailableTemplate } from "./products/available"
+
+// Marketing templates
+export { MarketingCampaignTemplate } from "./marketing/campaign"
 
 // Preference templates
 export { ManagePreferencesLinkTemplate } from "./preferences/manage-link"

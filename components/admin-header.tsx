@@ -17,6 +17,7 @@ const pageTitles: Record<string, string> = {
   "/admin/users": "Usuarios",
   "/admin/products": "Productos",
   "/admin/products/new": "Nuevo Producto",
+  "/admin/calendario": "Calendario Digital PDF",
   "/admin/orders": "Pedidos",
   "/admin/subscriptions": "Suscripciones",
   "/admin/payment-gateways": "Pasarelas de Pago",

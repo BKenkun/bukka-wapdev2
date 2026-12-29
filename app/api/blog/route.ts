@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/auth"
+import {
+  upsertEditorialPollForSource,
+  validatePollInput,
+  type EditorialPollInput,
+} from "@/lib/editorial-polls"
 
 // GET - List blog posts (public)
 export async function GET(request: NextRequest) {
@@ -69,7 +74,14 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
-    const { title, slug, excerpt, content, featuredImage, categoryId, type, status } = body
+    const { title, slug, excerpt, content, featuredImage, categoryId, type, status, poll } = body
+
+    if (poll) {
+      const pollCheck = validatePollInput(poll as EditorialPollInput)
+      if (!pollCheck.ok) {
+        return NextResponse.json({ error: pollCheck.error }, { status: 400 })
+      }
+    }
 
     // Check slug uniqueness
     const existing = await prisma.blogPost.findUnique({ where: { slug } })
@@ -91,6 +103,10 @@ export async function POST(request: NextRequest) {
         publishedAt: status === "PUBLISHED" ? new Date() : null,
       },
     })
+
+    if (poll) {
+      await upsertEditorialPollForSource("blog", post.id, poll as EditorialPollInput)
+    }
 
     return NextResponse.json(post, { status: 201 })
   } catch (error) {

@@ -31,6 +31,7 @@ export async function GET(request: NextRequest) {
       thumbnailUrl: true,
       previewUrl: true,
       muxPlaybackId: true,
+      duration: true,
       status: true,
       releaseDate: true,
       performers: {

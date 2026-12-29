@@ -23,11 +23,27 @@ import {
 } from "@/lib/i18n/content-translation"
 import { translateBuiltinContent } from "@/lib/i18n/builtin-content-translations"
 import {
+  resolveProductGallery,
+  type ProductGalleryItem,
+} from "@/lib/product-media"
+import { getDigitalCalendarProductMeta } from "@/lib/calendar-config"
+import {
+  getThumbnailToken,
+  getThumbnailUrl,
+  isMuxSigningConfigured,
+} from "@/lib/mux/client"
+import {
   EntityTranslationProvider,
   TranslatedHtml,
   TranslatedText,
   TranslationStatusToggle,
 } from "@/components/i18n/entity-translation-provider"
+import { releaseDueProducts } from "@/lib/product-release"
+import {
+  getProductReleaseDateIso,
+  isProductNew,
+  isProductScheduled,
+} from "@/lib/product-status"
 
 interface ProductDetailPageProps {
   params: Promise<{
@@ -36,13 +52,14 @@ interface ProductDetailPageProps {
 }
 
 export async function generateMetadata({ params }: ProductDetailPageProps): Promise<Metadata> {
+  await releaseDueProducts()
   const [{ slug }, locale] = await Promise.all([params, getRequestLocale()])
   const product = await prisma.product.findUnique({
-    where: { slug, status: "ACTIVE" },
-    select: { id: true, name: true, description: true, images: true },
+    where: { slug },
+    select: { id: true, name: true, description: true, images: true, status: true, metadata: true },
   })
 
-  if (!product) {
+  if (!product || (product.status !== "ACTIVE" && !isProductScheduled(product))) {
     const tShop = await getTranslations("shop", locale)
     return { title: tShop("productNotFound") }
   }
@@ -67,12 +84,14 @@ export async function generateMetadata({ params }: ProductDetailPageProps): Prom
 }
 
 export default async function ProductDetailPage({ params }: ProductDetailPageProps) {
+  await releaseDueProducts()
+  const nowMs = Date.now()
   const [{ slug }, locale] = await Promise.all([params, getRequestLocale()])
   const tShop = await getTranslations("shop", locale)
 
   const [product, shopSettings] = await Promise.all([
     prisma.product.findUnique({
-      where: { slug, status: "ACTIVE" },
+      where: { slug },
       include: {
         performers: {
           include: {
@@ -131,9 +150,12 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
     getShopSettings(),
   ])
 
-  if (!product) {
+  if (!product || (product.status !== "ACTIVE" && !isProductScheduled(product, nowMs))) {
     notFound()
   }
+
+  const productComingSoon = isProductScheduled(product, nowMs)
+  const productReleaseDate = getProductReleaseDateIso(product)
 
   const performerIds = product.performers.map((pp) => pp.performer.id)
 
@@ -269,6 +291,50 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
     answer: translateBuiltinContent(item.answer, locale),
   }))
 
+  // Resolve unified product gallery (images + vertical/horizontal videos) and pre-sign Mux poster thumbnails
+  const rawGallery = resolveProductGallery(product.images, product.metadata)
+  const muxSigningAvailable = isMuxSigningConfigured()
+  const resolvedGallery: (ProductGalleryItem & { resolvedPosterUrl?: string | null })[] =
+    await Promise.all(
+      rawGallery.map(async (item) => {
+        if (item.type !== "video") return item
+        if (item.posterUrl) {
+          return { ...item, resolvedPosterUrl: item.posterUrl }
+        }
+        if (item.source === "mux" && item.muxPlaybackId) {
+          try {
+            if (muxSigningAvailable) {
+              const thumbToken = await getThumbnailToken(item.muxPlaybackId)
+              return {
+                ...item,
+                resolvedPosterUrl: getThumbnailUrl(item.muxPlaybackId, thumbToken),
+              }
+            }
+            return {
+              ...item,
+              resolvedPosterUrl: getThumbnailUrl(item.muxPlaybackId),
+            }
+          } catch {
+            return { ...item, resolvedPosterUrl: null }
+          }
+        }
+        return { ...item, resolvedPosterUrl: null }
+      })
+    )
+
+  const calendarMeta = getDigitalCalendarProductMeta(product.metadata)
+  const calendarStudioUrl = calendarMeta
+    ? `/calendar?mode=${encodeURIComponent(calendarMeta.calendarMode || "curated")}${
+        calendarMeta.calendarEditionId
+          ? `&edition=${encodeURIComponent(calendarMeta.calendarEditionId)}`
+          : ""
+      }${
+        calendarMeta.performerId
+          ? `&performer=${encodeURIComponent(calendarMeta.performerId)}`
+          : ""
+      }`
+    : null
+
   return (
     <main className="flex-1 flex flex-col">
       <EntityTranslationProvider
@@ -328,8 +394,12 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
               compareAtPrice: product.compareAtPrice ? Number(product.compareAtPrice) : null,
               stock: totalVariantStock,
               trackInventory: product.trackInventory,
+              calendarStudioUrl,
               images: product.images,
+              galleryMedia: resolvedGallery,
               productType: product.productType as "SIMPLE" | "VARIABLE",
+              comingSoon: productComingSoon,
+              releaseDate: productReleaseDate,
             }}
             attributes={productAttributes}
             trustBadges={localizedTrustBadges}
@@ -531,6 +601,7 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
                       productType: relProduct.productType,
                       performers: relProduct.performers.map((pp) => pp.performer),
                       createdAt: relProduct.createdAt?.toISOString(),
+                      isNew: isProductNew(relProduct, nowMs),
                     }}
                   />
                 )

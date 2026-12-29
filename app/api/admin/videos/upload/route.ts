@@ -84,6 +84,7 @@ export async function GET(request: Request) {
           assetStatus: asset.status,
           playbackId: asset.playback_ids?.[0]?.id || null,
           duration: asset.duration ? Math.round(asset.duration) : null,
+          aspectRatio: asset.aspect_ratio || null,
         })
       } catch (assetError) {
         // Asset might not be ready yet

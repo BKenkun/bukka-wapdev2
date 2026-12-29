@@ -90,6 +90,8 @@ export function getCategoryForEmailTemplate(
     case "casting/campaign-opened":
     case "casting/campaign-closed":
       return "casting"
+    case "marketing/campaign":
+      return "marketing"
     default:
       return null
   }
@@ -186,6 +188,18 @@ export function verifyUnsubscribeToken(
   } catch {
     return null
   }
+}
+
+export function isUserFacingEmailTemplate(template: EmailTemplate): boolean {
+  if (template.startsWith("admin/")) return false
+  if (template === "contact/notification") return false
+  return true
+}
+
+export function buildEmailPreferencesUrl(email: string): string {
+  const appUrl = getAppBaseUrl()
+  const token = createUnsubscribeToken(email, "all")
+  return `${appUrl}/unsubscribe?token=${encodeURIComponent(token)}`
 }
 
 export function buildEmailUnsubscribeLinks(

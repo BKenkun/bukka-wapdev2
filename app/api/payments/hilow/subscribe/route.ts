@@ -3,6 +3,10 @@ import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import { validateReferralCode } from "@/lib/referral-codes"
 import {
+  resolveBestSubscriptionDiscount,
+  validatePromoCodeServer,
+} from "@/lib/promo-codes"
+import {
   HilowGatewayError,
   createHilowOrder,
   getHilowConfig,
@@ -31,6 +35,8 @@ export async function POST(request: NextRequest) {
     const planId = typeof body?.planId === "string" ? body.planId.trim() : ""
     const referralCode =
       typeof body?.referralCode === "string" ? body.referralCode.trim() : ""
+    const promoCodeInput =
+      typeof body?.promoCode === "string" ? body.promoCode.trim() : ""
     const requestedInterval = body?.billingInterval
 
     if (!planId) {
@@ -75,8 +81,7 @@ export async function POST(request: NextRequest) {
 
     // Validate referral code on server and apply discount to first cycle only
     let referralCodeId: string | null = null
-    let referralDiscountPercent = 0
-    let firstChargeEur = billing.basePrice
+    let rawReferralDiscountPercent = 0
 
     if (referralCode) {
       const refResult = await validateReferralCode(
@@ -86,15 +91,36 @@ export async function POST(request: NextRequest) {
       )
       if (refResult.ok && refResult.referral) {
         referralCodeId = refResult.referral.id
-        referralDiscountPercent = refResult.referral.discountPercent
-        if (referralDiscountPercent > 0) {
-          firstChargeEur = Math.max(
-            0,
-            Math.round(billing.basePrice * (1 - referralDiscountPercent / 100) * 100) / 100
-          )
-        }
+        rawReferralDiscountPercent = refResult.referral.discountPercent
       }
     }
+
+    // Validate optional campaign promo code on base price (no stacking)
+    let validPromoCode: string | null = null
+    let rawPromoDiscountAmount = 0
+    if (promoCodeInput) {
+      const promoResult = await validatePromoCodeServer(
+        promoCodeInput,
+        "subscription",
+        billing.basePrice
+      )
+      if (promoResult.ok && promoResult.promo.discountAmount > 0) {
+        validPromoCode = promoResult.promo.code
+        rawPromoDiscountAmount = promoResult.promo.discountAmount
+      }
+    }
+
+    // Apply only the highest discount while preserving creator referral attribution
+    const discountResolution = resolveBestSubscriptionDiscount({
+      baseAmount: billing.basePrice,
+      referralDiscountPercent: rawReferralDiscountPercent,
+      promoDiscountAmount: rawPromoDiscountAmount,
+      promoCode: validPromoCode,
+    })
+
+    const firstChargeEur = discountResolution.chargedAmount
+    const appliedPromoCode = discountResolution.appliedPromoCode
+    const referralDiscountPercent = discountResolution.effectiveReferralDiscountPercent
 
     const amountInCents = Math.round(firstChargeEur * 100)
     const rebillAmountInCents = billing.isRecurring
@@ -152,9 +178,14 @@ export async function POST(request: NextRequest) {
         billingInterval: billing.interval,
         durationDays: billing.durationDays,
         baseAmount: billing.basePrice,
+        chargedAmount: firstChargeEur,
         autoRenew: billing.isRecurring,
         ...(referralCodeId ? { referralCodeId } : {}),
         ...(referralDiscountPercent > 0 ? { referralDiscountPercent } : {}),
+        ...(appliedPromoCode ? { promoCode: appliedPromoCode } : {}),
+        ...(discountResolution.winningSource === "promo"
+          ? { promoDiscountAmount: discountResolution.discountAmount }
+          : {}),
       },
       successUrl: `${config.baseUrl}/suscripcion/resultado?plan=${encodeURIComponent(plan.slug)}&status=success`,
       cancelUrl: `${config.baseUrl}/suscripcion/resultado?plan=${encodeURIComponent(plan.slug)}&status=failed`,

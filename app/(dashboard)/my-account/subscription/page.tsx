@@ -44,7 +44,7 @@ function formatMonthYear(date: Date, locale: string): string {
 export default async function SuscripcionPage({
   searchParams,
 }: {
-  searchParams: Promise<{ plan?: string }>
+  searchParams: Promise<{ plan?: string; promo?: string }>
 }) {
   const [session, locale] = await Promise.all([auth(), getRequestLocale()])
 
@@ -94,6 +94,7 @@ export default async function SuscripcionPage({
     getPaymentProcessorSettings(),
   ])
   const highlightedPlanSlug = resolvedParams?.plan || upsellOffer?.targetPlanSlug || null
+  const initialPromoCode = resolvedParams?.promo?.trim().toUpperCase() || null
 
   if (!user) {
     redirect("/login")
@@ -443,6 +444,7 @@ export default async function SuscripcionPage({
               <SubscriptionPlansClient
                 plans={transformedPlans}
                 highlightedPlanSlug={highlightedPlanSlug}
+                initialPromoCode={initialPromoCode}
                 subscriptionProcessor={paymentSettings.subscriptionProcessor}
                 currentBillingInterval={isActive && !isFreeOrNoPlan ? currentBillingInterval : null}
               />

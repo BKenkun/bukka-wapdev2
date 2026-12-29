@@ -7,6 +7,18 @@ import { clearCartSessionCookie, getCartSessionId } from "@/lib/cart-session"
 import { createAdminNotification } from "@/lib/admin-notifications"
 import { validateReferralCode } from "@/lib/referral-codes"
 import { getPaymentProcessorSettings } from "@/lib/payment-settings"
+import {
+  extractCalendarOrderConfig,
+  isDigitalProductMetadata,
+  type CalendarOrderSelection,
+} from "@/lib/calendar-config"
+import {
+  clearCalendarCartDraftsForOwner,
+  getCalendarCampaignConfig,
+  getCalendarCartDraftsForOwner,
+  resolveDefaultCalendarSelectionForProduct,
+  signCalendarDownloadToken,
+} from "@/lib/calendar-server"
 
 // GET - Listar órdenes del usuario
 export async function GET(request: NextRequest) {
@@ -65,17 +77,34 @@ export async function GET(request: NextRequest) {
       tierDiscountPercent: order.tierDiscountPercent,
       trackingNumber: order.trackingNumber,
       createdAt: order.createdAt.toISOString(),
-      items: order.OrderItem.map((item) => ({
-        id: item.id,
-        quantity: item.quantity,
-        price: Number(item.price),
-        product: {
-          id: item.product.id,
-          slug: item.product.slug,
-          name: item.product.name,
-          imageUrl: item.product.images[0] || null,
-        },
-      })),
+      items: order.OrderItem.map((item) => {
+        const cal = extractCalendarOrderConfig(item.variantSnapshot)
+        const token = cal ? signCalendarDownloadToken(order.id, item.id) : null
+        return {
+          id: item.id,
+          quantity: item.quantity,
+          price: Number(item.price),
+          product: {
+            id: item.product.id,
+            slug: item.product.slug,
+            name: cal?.editionTitle || item.product.name,
+            imageUrl: cal?.slots[0]?.imageUrl || item.product.images[0] || null,
+          },
+          calendarDownload: cal
+            ? {
+                editionTitle: cal.editionTitle,
+                year: cal.year,
+                orientation: cal.orientation,
+                theme: cal.theme,
+                ready: order.paymentStatus === "PAID",
+                downloadUrl:
+                  order.paymentStatus === "PAID" && token
+                    ? `/api/calendar/download/${order.id}/${item.id}?token=${token}`
+                    : null,
+              }
+            : null,
+        }
+      }),
     }))
 
     return NextResponse.json({
@@ -100,12 +129,12 @@ const shippingAddressSchema = z.object({
   firstName: z.string().min(1),
   lastName: z.string().min(1),
   email: z.string().email(),
-  address: z.string().min(1),
+  address: z.string().optional().default(""),
   address2: z.string().optional(),
-  city: z.string().min(1),
+  city: z.string().optional().default(""),
   state: z.string().optional(),
-  postalCode: z.string().min(1),
-  country: z.string().min(1),
+  postalCode: z.string().optional().default(""),
+  country: z.string().optional().default("ES"),
   phone: z.string().optional(),
 })
 
@@ -161,6 +190,7 @@ export async function POST(request: NextRequest) {
                 status: true,
                 riskLevel: true,
                 productType: true,
+                metadata: true,
               },
             },
             variant: {
@@ -234,6 +264,56 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const allDigital = cart.items.every((item) =>
+      isDigitalProductMetadata(item.product.metadata)
+    )
+    const hasDigitalItems = cart.items.some((item) =>
+      isDigitalProductMetadata(item.product.metadata)
+    )
+
+    // For physical orders, enforce complete shipping address
+    if (!allDigital) {
+      if (
+        !shippingAddress.address?.trim() ||
+        !shippingAddress.city?.trim() ||
+        !shippingAddress.postalCode?.trim() ||
+        !shippingAddress.country?.trim()
+      ) {
+        return NextResponse.json(
+          { error: "Shipping address is required for physical items" },
+          { status: 400 }
+        )
+      }
+    }
+
+    // Load saved calendar drafts and resolve fallback calendar config for direct /shop purchases
+    const ownerKey = userId ? `u:${userId}` : `s:${cartSessionId}`
+    const digitalProductIds = cart.items
+      .filter((item) => isDigitalProductMetadata(item.product.metadata))
+      .map((item) => item.product.id)
+
+    const calendarDraftMap = await getCalendarCartDraftsForOwner(ownerKey, digitalProductIds)
+    const resolvedCalendarMap = new Map<string, CalendarOrderSelection>()
+
+    if (digitalProductIds.length > 0) {
+      const campaignConfig = await getCalendarCampaignConfig()
+      for (const item of cart.items) {
+        if (!isDigitalProductMetadata(item.product.metadata)) continue
+        const draft = calendarDraftMap.get(item.product.id)
+        if (draft) {
+          resolvedCalendarMap.set(item.product.id, draft)
+        } else {
+          const fallbackSel = await resolveDefaultCalendarSelectionForProduct(
+            item.product.metadata,
+            campaignConfig
+          )
+          if (fallbackSel) {
+            resolvedCalendarMap.set(item.product.id, fallbackSel)
+          }
+        }
+      }
+    }
+
     // Get user's subscription plan for discount (only logged-in users get tier discounts)
     const user = userId
       ? await prisma.user.findUnique({
@@ -244,9 +324,14 @@ export async function POST(request: NextRequest) {
 
     const discountPercent = user?.SubscriptionPlan?.shopDiscount || 0
 
-    // Calculate totals - use variant price when applicable
+    // Calculate totals - use server-verified calendar unit price or variant price when applicable
     const subtotal = cart.items.reduce((sum, item) => {
-      const itemPrice = item.variant ? Number(item.variant.price) : Number(item.product.price)
+      const calSel = resolvedCalendarMap.get(item.product.id)
+      const itemPrice = calSel
+        ? calSel.unitPrice
+        : item.variant
+        ? Number(item.variant.price)
+        : Number(item.product.price)
       return sum + itemPrice * item.quantity
     }, 0)
     const tierDiscount = (subtotal * discountPercent) / 100
@@ -265,7 +350,7 @@ export async function POST(request: NextRequest) {
 
     const discount = tierDiscount + (promoDiscount || 0) + referralDiscountAmount
     const tax = 0 // Could calculate based on shipping address
-    const shipping = shippingCost // Use shipping cost from request
+    const shipping = allDigital ? 0 : shippingCost
     const total = Math.max(0, subtotal - discount + tax + shipping)
 
     // Validate and update promo code usage if provided
@@ -314,13 +399,15 @@ export async function POST(request: NextRequest) {
           riskLevel: riskLevel as "LOW_RISK" | "HIGH_RISK",
           shippingAddress: shippingAddress as object,
           billingAddress: (sameAsBilling ? shippingAddress : billingAddress) as object,
-          shippingMethod: shippingMethod || null,
+          shippingMethod: allDigital ? "DIGITAL_INSTANT" : shippingMethod || null,
           paymentGateway: resolvedPaymentGateway || null,
           referralCodeId,
           OrderItem: {
             create: cart.items.map((item) => {
-              // Build variant snapshot for variable products
-              const variantSnapshot = item.variant
+              const calSel = resolvedCalendarMap.get(item.product.id)
+
+              // Build variant snapshot for variable products or digital calendar items
+              const baseVariantSnapshot = item.variant
                 ? Object.fromEntries(
                     item.variant.attributeValues.map((av) => [
                       av.attributeValue.attribute.name,
@@ -329,8 +416,19 @@ export async function POST(request: NextRequest) {
                   )
                 : null
 
-              // Use variant price if available
-              const itemPrice = item.variant ? item.variant.price : item.product.price
+              const variantSnapshot = calSel
+                ? {
+                    ...(baseVariantSnapshot || {}),
+                    isDigital: true,
+                    calendarConfig: calSel,
+                  }
+                : baseVariantSnapshot
+
+              const itemPrice = calSel
+                ? calSel.unitPrice
+                : item.variant
+                ? item.variant.price
+                : item.product.price
 
               return {
                 product: { connect: { id: item.product.id } },
@@ -441,6 +539,11 @@ export async function POST(request: NextRequest) {
       metadata: { orderId: order.id, orderNumber: order.orderNumber },
     })
 
+    // Clear saved calendar drafts after freezing them into OrderItem.variantSnapshot
+    if (digitalProductIds.length > 0) {
+      await clearCalendarCartDraftsForOwner(ownerKey, digitalProductIds).catch(() => {})
+    }
+
     // Clear guest cart cookie after successful order
     if (!userId) {
       await clearCartSessionCookie()
@@ -452,6 +555,8 @@ export async function POST(request: NextRequest) {
         orderNumber: order.orderNumber,
         status: order.status,
         total: Number(order.total),
+        isAllDigital: allDigital,
+        hasDigitalItems,
         createdAt: order.createdAt.toISOString(),
       },
     }, { status: 201 })

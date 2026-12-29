@@ -36,6 +36,8 @@ interface CartData {
   discount: number
   discountPercent: number
   total: number
+  allDigital?: boolean
+  hasDigitalItems?: boolean
 }
 
 interface AppliedPromoCode {
@@ -141,9 +143,68 @@ export default function CheckoutPage() {
     fetchCart()
   }, [status, session, router, t])
 
+  // Auto-apply ?promo=CODE when landing page routes directly to product checkout
+  useEffect(() => {
+    if (!cart || appliedPromoCode) return
+    if (typeof window === "undefined") return
+    const params = new URLSearchParams(window.location.search)
+    const urlPromo = params.get("promo")?.trim().toUpperCase()
+    if (!urlPromo) return
+
+    let active = true
+    setPromoCodeInput(urlPromo)
+    const applyFromUrl = async () => {
+      try {
+        const res = await fetch("/api/promo-codes/validate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            code: urlPromo,
+            context: "shop",
+            subtotal: cart.total ?? 0,
+          }),
+        })
+        const data = await safeParseJson<{
+          valid?: boolean
+          code?: string
+          discountType?: "PERCENTAGE" | "FIXED_AMOUNT"
+          discountValue?: number
+          discountAmount?: number
+          message?: string
+        }>(res)
+        if (active && res.ok && data?.valid && data.code && data.discountType) {
+          setAppliedPromoCode({
+            code: data.code,
+            discountType: data.discountType,
+            discountValue: Number(data.discountValue ?? 0),
+            discountAmount: Number(data.discountAmount ?? 0),
+          })
+          if (data.message) toast.success(data.message)
+        }
+      } catch {
+        // Silent fallback if guest or invalid
+      }
+    }
+    void applyFromUrl()
+    return () => {
+      active = false
+    }
+  }, [cart, appliedPromoCode])
+
+  const isAllDigital = Boolean(cart?.allDigital)
+
   const handleShippingSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    // Validate required fields
+    if (isAllDigital) {
+      if (!shippingAddress.firstName || !shippingAddress.lastName || !shippingAddress.email) {
+        toast.error(t("errRequiredFields"))
+        return
+      }
+      setStep("payment")
+      return
+    }
+    // Validate required fields for physical shipments
     if (
       !shippingAddress.firstName ||
       !shippingAddress.lastName ||
@@ -216,7 +277,7 @@ export default function CheckoutPage() {
   }
 
   // Calculate totals with shipping, promo code y referido
-  const shippingCost = selectedShippingRate?.price ?? 0
+  const shippingCost = isAllDigital ? 0 : (selectedShippingRate?.price ?? 0)
   const promoDiscount = appliedPromoCode?.discountAmount ?? 0
   const referralDiscount = appliedReferral?.discountAmount ?? 0
   const grandTotal = Math.max(
@@ -236,9 +297,9 @@ export default function CheckoutPage() {
         body: JSON.stringify({
           shippingAddress,
           paymentGateway: paymentMethod === "card" ? "card" : paymentMethod,
-          shippingRateId: selectedShippingRate?.id,
-          shippingMethod: selectedShippingRate?.name,
-          shippingCost: selectedShippingRate?.price ?? 0,
+          shippingRateId: isAllDigital ? undefined : selectedShippingRate?.id,
+          shippingMethod: isAllDigital ? "DIGITAL_INSTANT" : selectedShippingRate?.name,
+          shippingCost: isAllDigital ? 0 : (selectedShippingRate?.price ?? 0),
           promoCode: appliedPromoCode?.code || null,
           promoDiscount: promoDiscount,
           referralCode: appliedReferral?.code || null,
@@ -476,95 +537,113 @@ export default function CheckoutPage() {
                   </div>
                 </div>
 
-                <div className="mt-4">
-                  <label className="block text-sm mb-2" style={{ color: "var(--form-label-color)" }}>{t("address")}</label>
-                  <input
-                    type="text"
-                    value={shippingAddress.address}
-                    onChange={(e) =>
-                      setShippingAddress({ ...shippingAddress, address: e.target.value })
-                    }
-                    className="w-full px-4 py-3 focus:outline-none"
-                    style={{ backgroundColor: "var(--form-input-bg)", border: "1px solid var(--form-input-border)", color: "var(--form-input-text)" }}
-                    onFocus={(e) => e.currentTarget.style.borderColor = "var(--form-input-focus-border)"}
-                    onBlur={(e) => e.currentTarget.style.borderColor = "var(--form-input-border)"}
-                    placeholder={t("addressPlaceholder")}
-                    required
-                  />
-                </div>
+                {isAllDigital ? (
+                  <div
+                    className="mt-6 p-4 text-sm"
+                    style={{
+                      backgroundColor: "var(--global-bg)",
+                      border: "1px solid var(--border-color)",
+                      color: "var(--text-primary)",
+                    }}
+                  >
+                    <p className="font-semibold">Entrega Digital Instantánea · 0,00 €</p>
+                    <p className="text-xs mt-1" style={{ color: "var(--form-label-color)" }}>
+                      Tu calendario en PDF de alta resolución se desbloqueará automáticamente al confirmarse el pago y te enviaremos el enlace directo a tu correo electrónico.
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <div className="mt-4">
+                      <label className="block text-sm mb-2" style={{ color: "var(--form-label-color)" }}>{t("address")}</label>
+                      <input
+                        type="text"
+                        value={shippingAddress.address}
+                        onChange={(e) =>
+                          setShippingAddress({ ...shippingAddress, address: e.target.value })
+                        }
+                        className="w-full px-4 py-3 focus:outline-none"
+                        style={{ backgroundColor: "var(--form-input-bg)", border: "1px solid var(--form-input-border)", color: "var(--form-input-text)" }}
+                        onFocus={(e) => e.currentTarget.style.borderColor = "var(--form-input-focus-border)"}
+                        onBlur={(e) => e.currentTarget.style.borderColor = "var(--form-input-border)"}
+                        placeholder={t("addressPlaceholder")}
+                        required
+                      />
+                    </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
-                  <div>
-                    <label className="block text-sm mb-2" style={{ color: "var(--form-label-color)" }}>{t("city")}</label>
-                    <input
-                      type="text"
-                      value={shippingAddress.city}
-                      onChange={(e) =>
-                        setShippingAddress({ ...shippingAddress, city: e.target.value })
-                      }
-                      className="w-full px-4 py-3 focus:outline-none"
-                      style={{ backgroundColor: "var(--form-input-bg)", border: "1px solid var(--form-input-border)", color: "var(--form-input-text)" }}
-                      onFocus={(e) => e.currentTarget.style.borderColor = "var(--form-input-focus-border)"}
-                      onBlur={(e) => e.currentTarget.style.borderColor = "var(--form-input-border)"}
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm mb-2" style={{ color: "var(--form-label-color)" }}>{t("postalCode")}</label>
-                    <input
-                      type="text"
-                      value={shippingAddress.postalCode}
-                      onChange={(e) =>
-                        setShippingAddress({ ...shippingAddress, postalCode: e.target.value })
-                      }
-                      placeholder={t("postalCodePlaceholder")}
-                      className="w-full px-4 py-3 focus:outline-none"
-                      style={{ backgroundColor: "var(--form-input-bg)", border: "1px solid var(--form-input-border)", color: "var(--form-input-text)" }}
-                      onFocus={(e) => e.currentTarget.style.borderColor = "var(--form-input-focus-border)"}
-                      onBlur={(e) => e.currentTarget.style.borderColor = "var(--form-input-border)"}
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm mb-2" style={{ color: "var(--form-label-color)" }}>{t("country")}</label>
-                    <select
-                      value={shippingAddress.country}
-                      onChange={(e) =>
-                        setShippingAddress({ ...shippingAddress, country: e.target.value })
-                      }
-                      className="w-full px-4 py-3 focus:outline-none"
-                      style={{ backgroundColor: "var(--form-input-bg)", border: "1px solid var(--form-input-border)", color: "var(--form-input-text)" }}
-                      onFocus={(e) => e.currentTarget.style.borderColor = "var(--form-input-focus-border)"}
-                      onBlur={(e) => e.currentTarget.style.borderColor = "var(--form-input-border)"}
-                    >
-                      <option value="ES">{t("countryES")}</option>
-                      <option value="PT">{t("countryPT")}</option>
-                      <option value="FR">{t("countryFR")}</option>
-                      <option value="DE">{t("countryDE")}</option>
-                      <option value="IT">{t("countryIT")}</option>
-                      <option value="UK">{t("countryUK")}</option>
-                    </select>
-                  </div>
-                </div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
+                      <div>
+                        <label className="block text-sm mb-2" style={{ color: "var(--form-label-color)" }}>{t("city")}</label>
+                        <input
+                          type="text"
+                          value={shippingAddress.city}
+                          onChange={(e) =>
+                            setShippingAddress({ ...shippingAddress, city: e.target.value })
+                          }
+                          className="w-full px-4 py-3 focus:outline-none"
+                          style={{ backgroundColor: "var(--form-input-bg)", border: "1px solid var(--form-input-border)", color: "var(--form-input-text)" }}
+                          onFocus={(e) => e.currentTarget.style.borderColor = "var(--form-input-focus-border)"}
+                          onBlur={(e) => e.currentTarget.style.borderColor = "var(--form-input-border)"}
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm mb-2" style={{ color: "var(--form-label-color)" }}>{t("postalCode")}</label>
+                        <input
+                          type="text"
+                          value={shippingAddress.postalCode}
+                          onChange={(e) =>
+                            setShippingAddress({ ...shippingAddress, postalCode: e.target.value })
+                          }
+                          placeholder={t("postalCodePlaceholder")}
+                          className="w-full px-4 py-3 focus:outline-none"
+                          style={{ backgroundColor: "var(--form-input-bg)", border: "1px solid var(--form-input-border)", color: "var(--form-input-text)" }}
+                          onFocus={(e) => e.currentTarget.style.borderColor = "var(--form-input-focus-border)"}
+                          onBlur={(e) => e.currentTarget.style.borderColor = "var(--form-input-border)"}
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm mb-2" style={{ color: "var(--form-label-color)" }}>{t("country")}</label>
+                        <select
+                          value={shippingAddress.country}
+                          onChange={(e) =>
+                            setShippingAddress({ ...shippingAddress, country: e.target.value })
+                          }
+                          className="w-full px-4 py-3 focus:outline-none"
+                          style={{ backgroundColor: "var(--form-input-bg)", border: "1px solid var(--form-input-border)", color: "var(--form-input-text)" }}
+                          onFocus={(e) => e.currentTarget.style.borderColor = "var(--form-input-focus-border)"}
+                          onBlur={(e) => e.currentTarget.style.borderColor = "var(--form-input-border)"}
+                        >
+                          <option value="ES">{t("countryES")}</option>
+                          <option value="PT">{t("countryPT")}</option>
+                          <option value="FR">{t("countryFR")}</option>
+                          <option value="DE">{t("countryDE")}</option>
+                          <option value="IT">{t("countryIT")}</option>
+                          <option value="UK">{t("countryUK")}</option>
+                        </select>
+                      </div>
+                    </div>
 
-                {/* Shipping Calculator */}
-                <div className="mt-6 pt-6" style={{ borderTop: "1px solid var(--border-color)" }}>
-                  <h3 className="text-lg font-bold mb-4" style={{ color: "var(--text-primary)" }}>{t("shippingOptionsTitle")}</h3>
-                  <ShippingCalculator
-                    postalCode={shippingAddress.postalCode}
-                    country={shippingAddress.country}
-                    subtotal={cart?.total ?? 0}
-                    onPostalCodeChange={(pc) =>
-                      setShippingAddress({ ...shippingAddress, postalCode: pc })
-                    }
-                    onShippingRateSelect={setSelectedShippingRate}
-                    selectedRateId={selectedShippingRate?.id}
-                  />
-                </div>
+                    {/* Shipping Calculator */}
+                    <div className="mt-6 pt-6" style={{ borderTop: "1px solid var(--border-color)" }}>
+                      <h3 className="text-lg font-bold mb-4" style={{ color: "var(--text-primary)" }}>{t("shippingOptionsTitle")}</h3>
+                      <ShippingCalculator
+                        postalCode={shippingAddress.postalCode}
+                        country={shippingAddress.country}
+                        subtotal={cart?.total ?? 0}
+                        onPostalCodeChange={(pc) =>
+                          setShippingAddress({ ...shippingAddress, postalCode: pc })
+                        }
+                        onShippingRateSelect={setSelectedShippingRate}
+                        selectedRateId={selectedShippingRate?.id}
+                      />
+                    </div>
+                  </>
+                )}
 
                 <button
                   type="submit"
-                  disabled={!selectedShippingRate}
+                  disabled={!isAllDigital && !selectedShippingRate}
                   className="btn-primary mt-6 w-full"
                 >
                   {t("continueToPayment")}
@@ -576,26 +655,39 @@ export default function CheckoutPage() {
               <div className="p-6" style={{ backgroundColor: "var(--surface-bg)", border: "1px solid var(--border-color)" }}>
                 <h2 className="text-xl font-bold mb-6" style={{ color: "var(--text-primary)" }}>{t("paymentMethodTitle")}</h2>
 
-                {/* Shipping Address Summary */}
+                {/* Shipping / Digital Delivery Summary */}
                 <div className="p-4 mb-6" style={{ backgroundColor: "var(--global-bg)", border: "1px solid var(--border-color)" }}>
                   <div className="flex justify-between items-start">
                     <div>
-                      <p className="text-sm mb-1" style={{ color: "var(--form-label-color)" }}>{t("shipTo")}</p>
+                      <p className="text-sm mb-1" style={{ color: "var(--form-label-color)" }}>
+                        {isAllDigital ? "Entrega Digital" : t("shipTo")}
+                      </p>
                       <p style={{ color: "var(--text-primary)" }}>
                         {shippingAddress.firstName} {shippingAddress.lastName}
                       </p>
-                      <p className="text-sm" style={{ color: "var(--form-label-color)" }}>{shippingAddress.address}</p>
-                      <p className="text-sm" style={{ color: "var(--form-label-color)" }}>
-                        {shippingAddress.postalCode} {shippingAddress.city}
-                      </p>
-                      {selectedShippingRate && (
-                        <div className="mt-3 pt-3" style={{ borderTop: "1px solid var(--border-color)" }}>
-                          <p className="text-sm mb-1" style={{ color: "var(--form-label-color)" }}>{t("shippingMethodLabel")}</p>
-                          <p style={{ color: "var(--text-primary)" }}>{selectedShippingRate.name}</p>
-                          <p className="font-medium" style={{ color: "var(--brand-color)" }}>
-                            {selectedShippingRate.isFree ? t("freeLabel") : `${selectedShippingRate.price.toFixed(2)} €`}
+                      {isAllDigital ? (
+                        <>
+                          <p className="text-sm" style={{ color: "var(--form-label-color)" }}>{shippingAddress.email}</p>
+                          <p className="font-medium mt-1" style={{ color: "var(--brand-color)" }}>
+                            PDF Instantáneo · {t("freeLabel")}
                           </p>
-                        </div>
+                        </>
+                      ) : (
+                        <>
+                          <p className="text-sm" style={{ color: "var(--form-label-color)" }}>{shippingAddress.address}</p>
+                          <p className="text-sm" style={{ color: "var(--form-label-color)" }}>
+                            {shippingAddress.postalCode} {shippingAddress.city}
+                          </p>
+                          {selectedShippingRate && (
+                            <div className="mt-3 pt-3" style={{ borderTop: "1px solid var(--border-color)" }}>
+                              <p className="text-sm mb-1" style={{ color: "var(--form-label-color)" }}>{t("shippingMethodLabel")}</p>
+                              <p style={{ color: "var(--text-primary)" }}>{selectedShippingRate.name}</p>
+                              <p className="font-medium" style={{ color: "var(--brand-color)" }}>
+                                {selectedShippingRate.isFree ? t("freeLabel") : `${selectedShippingRate.price.toFixed(2)} €`}
+                              </p>
+                            </div>
+                          )}
+                        </>
                       )}
                     </div>
                     <button

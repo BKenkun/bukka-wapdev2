@@ -122,7 +122,12 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate optional poll
-    let pollData: { question: string; multiple: boolean; options: string[] } | null = null
+    let pollData: {
+      question: string
+      multiple: boolean
+      options: string[]
+      endsAt: Date | null
+    } | null = null
     if (poll != null) {
       if (typeof poll !== "object" || Array.isArray(poll)) {
         return NextResponse.json({ error: "Invalid poll" }, { status: 400 })
@@ -152,7 +157,26 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         )
       }
-      pollData = { question, multiple: poll.multiple === true, options }
+
+      let endsAt: Date | null = null
+      if (poll.endsAt !== undefined && poll.endsAt !== null && poll.endsAt !== "") {
+        if (typeof poll.endsAt !== "string") {
+          return NextResponse.json({ error: "Invalid poll closing date" }, { status: 400 })
+        }
+        const parsedEndsAt = new Date(poll.endsAt)
+        if (Number.isNaN(parsedEndsAt.getTime())) {
+          return NextResponse.json({ error: "Invalid poll closing date" }, { status: 400 })
+        }
+        if (parsedEndsAt.getTime() <= Date.now()) {
+          return NextResponse.json(
+            { error: "Poll closing date must be in the future" },
+            { status: 400 }
+          )
+        }
+        endsAt = parsedEndsAt
+      }
+
+      pollData = { question, multiple: poll.multiple === true, options, endsAt }
     }
 
     // Check if category exists and user has access
@@ -195,6 +219,7 @@ export async function POST(request: NextRequest) {
                 create: {
                   question: pollData.question,
                   multiple: pollData.multiple,
+                  endsAt: pollData.endsAt,
                   options: {
                     create: pollData.options.map((text, index) => ({ text, order: index })),
                   },

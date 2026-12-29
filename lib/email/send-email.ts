@@ -6,10 +6,13 @@ import { prisma } from "@/lib/prisma"
 import type { SendEmailOptions, EmailResult, EmailSettings } from "./types"
 import { DEFAULT_EMAIL_SETTINGS } from "./types"
 import {
+  buildEmailPreferencesUrl,
   buildEmailUnsubscribeLinks,
   canReceiveEmail,
   getCategoryForEmailTemplate,
+  isUserFacingEmailTemplate,
 } from "./preferences"
+import { runWithEmailFooterContext } from "./templates/base"
 import { getLocalizedEmailSubject, resolveRecipientLocale } from "./i18n"
 import { DEFAULT_LOCALE, type AppLocale } from "@/lib/i18n/config"
 
@@ -132,6 +135,26 @@ export async function sendEmail({
 
       injectedProps.unsubscribeUrl = links.quickUnsubscribeUrl
       injectedProps.preferencesUrl = links.preferencesUrl
+    } else if (isUserFacingEmailTemplate(template) && to.includes("@")) {
+      // Transactional user emails remain deliverable even if optional alerts are disabled,
+      // while still giving users a 1-click footer link to manage their email preferences.
+      injectedProps.preferencesUrl = buildEmailPreferencesUrl(to)
+    }
+
+    let footerContext: {
+      locale: AppLocale
+      unsubscribeUrl: string | null
+      preferencesUrl: string | null
+    } = {
+      locale: effectiveLocale,
+      unsubscribeUrl:
+        typeof injectedProps.unsubscribeUrl === "string"
+          ? injectedProps.unsubscribeUrl
+          : null,
+      preferencesUrl:
+        typeof injectedProps.preferencesUrl === "string"
+          ? injectedProps.preferencesUrl
+          : null,
     }
 
     if (preparedReact && React.isValidElement(preparedReact)) {
@@ -153,6 +176,18 @@ export async function sendEmail({
           preparedReact as React.ReactElement<Record<string, unknown>>,
           clonePatch
         )
+      }
+
+      footerContext = {
+        locale: effectiveLocale,
+        unsubscribeUrl:
+          typeof existingProps.unsubscribeUrl === "string"
+            ? existingProps.unsubscribeUrl
+            : footerContext.unsubscribeUrl,
+        preferencesUrl:
+          typeof existingProps.preferencesUrl === "string"
+            ? existingProps.preferencesUrl
+            : footerContext.preferencesUrl,
       }
     }
 
@@ -189,7 +224,13 @@ export async function sendEmail({
 
     if (hasMailjet) {
       // Proveedor: Mailjet (prioritario si hay claves configuradas)
-      const htmlBody = html ?? (preparedReact ? await render(preparedReact) : undefined)
+      const htmlBody =
+        html ??
+        (preparedReact
+          ? await runWithEmailFooterContext(footerContext, () =>
+              render(preparedReact as React.ReactElement)
+            )
+          : undefined)
       if (!htmlBody) {
         return { success: false, error: new Error("No email content provided") }
       }
@@ -206,13 +247,20 @@ export async function sendEmail({
       sendError = result.error ? { message: result.error } : undefined
     } else {
       // Proveedor: Resend (fallback)
+      const renderedHtml =
+        html ??
+        (preparedReact
+          ? await runWithEmailFooterContext(footerContext, () =>
+              render(preparedReact as React.ReactElement)
+            )
+          : undefined)
       const { data, error } = await resend.emails.send({
         from: from || EMAIL_FROM,
         to,
         replyTo,
         subject,
         ...(mergedHeaders && Object.keys(mergedHeaders).length > 0 ? { headers: mergedHeaders } : {}),
-        ...(html ? { html } : { react: preparedReact }),
+        ...(renderedHtml ? { html: renderedHtml } : { react: preparedReact }),
       })
       messageId = data?.id
       sendError = error ? { message: error.message } : undefined

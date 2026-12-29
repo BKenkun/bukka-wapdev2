@@ -3,65 +3,112 @@
 import * as React from "react"
 import Image from "next/image"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { ShoppingCart } from "lucide-react"
 import { AddToCartButton } from "@/components/cart/add-to-cart-button"
 import { StarRating } from "@/components/shop/star-rating"
+import { ProductComingSoonCard } from "@/components/shop/product-coming-soon-card"
 import { useTranslations } from "@/components/locale-provider"
 
-interface ProductCardProps {
-  product: {
-    id: string
-    slug: string
+export interface ProductCardItem {
+  id: string
+  slug: string
+  name: string
+  price: number
+  compareAtPrice: number | null
+  images: string[]
+  stock: number
+  trackInventory: boolean
+  productType?: "SIMPLE" | "VARIABLE"
+  performers?: {
     name: string
-    price: number
-    compareAtPrice: number | null
-    images: string[]
-    stock: number
-    trackInventory: boolean
-    productType?: "SIMPLE" | "VARIABLE"
-    performers?: {
-      name: string
-      slug: string
-    }[]
-    createdAt?: string | Date
-  }
+    slug: string
+  }[]
+  category?: string | null
+  createdAt?: string | Date
+  comingSoon?: boolean
+  releaseDate?: string | null
+  isNew?: boolean
+}
+
+interface ProductCardProps {
+  product: ProductCardItem
 }
 
 type BadgeType = "Sale" | "New" | null
 
 export function ProductCard({ product }: ProductCardProps) {
+  const router = useRouter()
   const t = useTranslations("shop")
-  const hasDiscount = product.compareAtPrice && Number(product.compareAtPrice) > Number(product.price)
+  const [liveUnlocked, setLiveUnlocked] = React.useState(false)
+
+  React.useEffect(() => {
+    setLiveUnlocked(false)
+  }, [product.comingSoon, product.releaseDate])
+
+  const handleComingSoonExpire = () => {
+    setLiveUnlocked(true)
+    fetch("/api/products/release", { method: "POST" })
+      .catch(() => {})
+      .finally(() => {
+        router.refresh()
+      })
+  }
+
+  const hasDiscount =
+    product.compareAtPrice && Number(product.compareAtPrice) > Number(product.price)
   const discountPercent = hasDiscount
     ? Math.round((1 - Number(product.price) / Number(product.compareAtPrice)) * 100)
     : 0
 
-  const [isNew, setIsNew] = React.useState(false)
+  const [computedNew, setComputedNew] = React.useState(Boolean(product.isNew))
 
   React.useEffect(() => {
+    if (product.isNew !== undefined) {
+      setComputedNew(Boolean(product.isNew))
+      return
+    }
     if (!hasDiscount && product.createdAt) {
       const created = new Date(product.createdAt)
       const daysSinceCreation = (Date.now() - created.getTime()) / (1000 * 60 * 60 * 24)
-      setIsNew(daysSinceCreation < 14)
+      setComputedNew(daysSinceCreation < 14)
     } else {
-      setIsNew(false)
+      setComputedNew(false)
     }
-  }, [hasDiscount, product.createdAt])
+  }, [hasDiscount, product.createdAt, product.isNew])
 
+  if (product.comingSoon && !liveUnlocked) {
+    return (
+      <ProductComingSoonCard
+        productId={product.id}
+        slug={product.slug}
+        name={product.name}
+        price={Number(product.price)}
+        imageUrl={product.images?.[0]?.trim() || null}
+        releaseDate={product.releaseDate}
+        category={product.category}
+        onExpire={handleComingSoonExpire}
+      />
+    )
+  }
+
+  const isNew = computedNew || liveUnlocked
   const badge: BadgeType = hasDiscount ? "Sale" : isNew ? "New" : null
 
   return (
     <div className="group">
       {/* Image Container */}
-      <div className="relative overflow-hidden mb-4" style={{ backgroundColor: "var(--surface-bg, #f3f4f6)" }}>
-        {/* Badge */}
+      <div
+        className="relative overflow-hidden mb-4"
+        style={{ backgroundColor: "var(--surface-bg, #f3f4f6)" }}
+      >
+        {/* Single subtle tag */}
         {badge && (
           <div
             className="absolute top-3 left-3 z-10 text-xs font-bold px-3 py-1.5 text-white"
             style={{
-              backgroundColor: badge === "Sale"
-                ? "var(--brand-color, #E03E54)"
-                : "#000",
+              backgroundColor:
+                badge === "Sale" ? "var(--brand-color, #E03E54)" : "#000",
               border: badge === "New" ? "1px solid rgba(255,255,255,0.3)" : "none",
             }}
           >
@@ -90,7 +137,7 @@ export function ProductCard({ product }: ProductCardProps) {
       {/* Product Info */}
       <div className="px-1">
         {/* Name */}
-        <Link href={`/tienda/${product.slug}`}>
+        <Link href={`/shop/${product.slug}`}>
           <h3
             className="font-bold mb-1 line-clamp-1 transition-colors"
             style={{
@@ -108,7 +155,7 @@ export function ProductCard({ product }: ProductCardProps) {
         <div className="flex items-center gap-2 mb-3">
           <StarRating rating={5} size={14} />
           <span
-            className="text-xs"
+            className="text-xs tabular-nums"
             style={{ color: "var(--text-muted, #6b7280)" }}
           >
             (5.0)
@@ -118,7 +165,7 @@ export function ProductCard({ product }: ProductCardProps) {
         {/* Price */}
         <div className="flex items-center gap-3 mb-4">
           <span
-            className="font-bold text-xl"
+            className="font-bold text-xl tabular-nums"
             style={{
               color: "var(--text-primary, #000)",
               fontFamily: "var(--global-font)",
@@ -129,13 +176,13 @@ export function ProductCard({ product }: ProductCardProps) {
           {hasDiscount && (
             <>
               <span
-                className="line-through text-sm"
+                className="line-through text-sm tabular-nums"
                 style={{ color: "var(--text-muted, #9ca3af)" }}
               >
                 {Number(product.compareAtPrice).toFixed(2)}€
               </span>
               <span
-                className="text-sm font-bold"
+                className="text-sm font-bold tabular-nums"
                 style={{ color: "var(--brand-color, #E03E54)" }}
               >
                 -{discountPercent}%
@@ -147,7 +194,7 @@ export function ProductCard({ product }: ProductCardProps) {
         {/* Add to Cart / Select Variants */}
         {product.productType === "VARIABLE" ? (
           <Link
-            href={`/tienda/${product.slug}`}
+            href={`/shop/${product.slug}`}
             className="w-full flex items-center justify-center gap-2 py-3 font-bold text-white text-sm transition-opacity hover:opacity-90"
             style={{ backgroundColor: "var(--brand-color, #E03E54)" }}
           >

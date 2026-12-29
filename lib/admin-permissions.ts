@@ -27,6 +27,8 @@ export type Permission =
   | "subscriptions"
   | "promo_codes"
   | "referrals"
+  | "campaigns"
+  | "landings"
   | "settings"
 
 const ROLE_PERMISSIONS: Record<AdminRole, Permission[]> = {
@@ -41,6 +43,8 @@ const ROLE_PERMISSIONS: Record<AdminRole, Permission[]> = {
     "home_sections",
     "pages",
     "menus",
+    "campaigns",
+    "landings",
   ],
   ECOMMERCE_MANAGER: ["dashboard", "products", "shop_categories", "attributes", "shipping", "orders"],
   FINANCE_MANAGER: [
@@ -86,6 +90,8 @@ export function getPermissionsForRole(role: AdminRole): Permission[] {
       "subscriptions",
       "promo_codes",
       "referrals",
+      "campaigns",
+      "landings",
       "settings",
     ]
   }
@@ -116,6 +122,8 @@ export const ROUTE_PERMISSIONS: Record<string, Permission> = {
   "/admin/subscriptions": "subscriptions",
   "/admin/promo-codes": "promo_codes",
   "/admin/referidos": "referrals",
+  "/admin/campanas": "campaigns",
+  "/admin/landings": "landings",
   "/admin/settings": "settings",
 }
 

@@ -7,6 +7,7 @@ import {
   AlignLeft,
   ArrowLeft,
   BarChart3,
+  CalendarClock,
   ChevronDown,
   Folder,
   Info,
@@ -18,6 +19,7 @@ import {
 } from "lucide-react"
 import { ForumRichTextEditor } from "@/components/forum/forum-rich-text-editor"
 import { UserBadgeStrip } from "@/components/user-badge-strip"
+import { useTranslations } from "@/components/locale-provider"
 import { stripForumHtmlToText } from "@/lib/forum-rich-text"
 import type { CommunityAuthor } from "@/lib/user-badges"
 
@@ -36,6 +38,7 @@ interface NewTopicFormProps {
 
 export function NewTopicForm({ categories, userName, author }: NewTopicFormProps) {
   const router = useRouter()
+  const t = useTranslations("forum")
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [formData, setFormData] = useState({
@@ -47,8 +50,9 @@ export function NewTopicForm({ categories, userName, author }: NewTopicFormProps
   const [pollQuestion, setPollQuestion] = useState("")
   const [pollOptions, setPollOptions] = useState<string[]>(["", ""])
   const [pollMultiple, setPollMultiple] = useState(false)
+  const [pollEndsAt, setPollEndsAt] = useState("")
 
-  const displayName = author?.name || userName || "Member"
+  const displayName = author?.name || userName || t("memberFallback")
   const plainTextLength = stripForumHtmlToText(formData.content).length
 
   const updatePollOption = (index: number, value: string) => {
@@ -68,34 +72,50 @@ export function NewTopicForm({ categories, userName, author }: NewTopicFormProps
     setError(null)
 
     if (!formData.title.trim()) {
-      setError("Title is required")
+      setError(t("titleRequiredError"))
       return
     }
     if (formData.title.trim().length < 5) {
-      setError("Title must be at least 5 characters")
+      setError(t("titleMinError"))
       return
     }
     if (plainTextLength === 0) {
-      setError("Content is required")
+      setError(t("contentRequiredError"))
       return
     }
     if (plainTextLength < 20) {
-      setError("Content must be at least 20 characters")
+      setError(t("contentMinError"))
       return
     }
     if (!formData.categoryId) {
-      setError("You must select a category")
+      setError(t("categoryRequiredError"))
       return
     }
 
-    let poll: { question: string; options: string[]; multiple: boolean } | undefined
+    let poll:
+      | { question: string; options: string[]; multiple: boolean; endsAt?: string }
+      | undefined
     if (showPoll && pollQuestion.trim()) {
       const validOptions = pollOptions.map((o) => o.trim()).filter((o) => o.length > 0)
       if (validOptions.length < 2) {
-        setError("A poll needs at least 2 options")
+        setError(t("pollMinOptionsError"))
         return
       }
-      poll = { question: pollQuestion.trim(), options: validOptions, multiple: pollMultiple }
+      let endsAtIso: string | undefined
+      if (pollEndsAt.trim()) {
+        const parsedDate = new Date(pollEndsAt)
+        if (Number.isNaN(parsedDate.getTime()) || parsedDate.getTime() <= Date.now()) {
+          setError(t("pollEndsAtFutureError"))
+          return
+        }
+        endsAtIso = parsedDate.toISOString()
+      }
+      poll = {
+        question: pollQuestion.trim(),
+        options: validOptions,
+        multiple: pollMultiple,
+        ...(endsAtIso ? { endsAt: endsAtIso } : {}),
+      }
     }
 
     setIsSubmitting(true)
@@ -107,12 +127,12 @@ export function NewTopicForm({ categories, userName, author }: NewTopicFormProps
       })
       if (!response.ok) {
         const data = await response.json().catch(() => ({}))
-        throw new Error(data.error || "Error creating topic")
+        throw new Error(data.error || t("createTopicError"))
       }
       const post = await response.json()
       router.push(`/forum/${post.id}`)
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Error creating topic")
+      setError(err instanceof Error ? err.message : t("createTopicError"))
       setIsSubmitting(false)
     }
   }
@@ -133,7 +153,7 @@ export function NewTopicForm({ categories, userName, author }: NewTopicFormProps
           className="font-montserrat text-[11px] font-semibold uppercase tracking-[0.12em] mb-1.5"
           style={{ color: "var(--text-muted)" }}
         >
-          Posting as
+          {t("postingAs")}
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <span
@@ -178,7 +198,7 @@ export function NewTopicForm({ categories, userName, author }: NewTopicFormProps
             style={{ color: "var(--text-primary)" }}
           >
             <Folder className="w-4 h-4" style={{ color: "var(--brand-color)" }} />
-            Category
+            {t("categoryLabel")}
           </label>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
             {categories.map((category) => {
@@ -230,21 +250,21 @@ export function NewTopicForm({ categories, userName, author }: NewTopicFormProps
             style={{ color: "var(--text-primary)" }}
           >
             <Type className="w-4 h-4" style={{ color: "var(--brand-color)" }} />
-            Topic Title
+            {t("topicTitleLabel")}
           </label>
           <input
             id="topic-title"
             type="text"
             value={formData.title}
             onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-            placeholder="Write a clear, descriptive title..."
+            placeholder={t("topicTitlePlaceholder")}
             className="w-full px-4 py-3 font-montserrat text-[15px] focus:outline-none transition-colors"
             style={inputStyle}
             disabled={isSubmitting}
             maxLength={200}
           />
           <div className="mt-1.5 flex items-center justify-between font-montserrat text-xs tabular-nums">
-            <span style={{ color: "var(--text-muted)" }}>Minimum 5 characters</span>
+            <span style={{ color: "var(--text-muted)" }}>{t("min5Chars")}</span>
             <span
               style={{
                 color: formData.title.length > 180 ? "var(--warning-color)" : "var(--text-muted)",
@@ -262,23 +282,23 @@ export function NewTopicForm({ categories, userName, author }: NewTopicFormProps
             style={{ color: "var(--text-primary)" }}
           >
             <AlignLeft className="w-4 h-4" style={{ color: "var(--brand-color)" }} />
-            Content
+            {t("contentLabel")}
           </label>
           <ForumRichTextEditor
             content={formData.content}
             onChange={(html) => setFormData((prev) => ({ ...prev, content: html }))}
-            placeholder="Write your topic content. Use headings, colors, lists, quotes, and links for a clear post..."
+            placeholder={t("contentPlaceholder")}
             disabled={isSubmitting}
           />
           <div className="mt-1.5 flex items-center justify-between font-montserrat text-xs tabular-nums">
-            <span style={{ color: "var(--text-muted)" }}>Minimum 20 characters</span>
+            <span style={{ color: "var(--text-muted)" }}>{t("min20Chars")}</span>
             <span
               style={{
                 color:
                   plainTextLength >= 20 ? "var(--success-color)" : "var(--text-muted)",
               }}
             >
-              {plainTextLength} characters
+              {t("charactersCount", { count: plainTextLength })}
             </span>
           </div>
         </div>
@@ -299,9 +319,9 @@ export function NewTopicForm({ categories, userName, author }: NewTopicFormProps
           >
             <span className="flex items-center gap-2">
               <BarChart3 className="w-4 h-4" style={{ color: "var(--brand-color)" }} />
-              Add a poll
+              {t("addPoll")}
               <span className="text-xs font-normal" style={{ color: "var(--text-muted)" }}>
-                (optional)
+                ({t("optional")})
               </span>
             </span>
             <ChevronDown
@@ -324,14 +344,14 @@ export function NewTopicForm({ categories, userName, author }: NewTopicFormProps
                   className="block font-montserrat text-[13px] font-semibold mb-2"
                   style={{ color: "var(--text-primary)" }}
                 >
-                  Poll question
+                  {t("pollQuestionLabel")}
                 </label>
                 <input
                   id="poll-question"
                   type="text"
                   value={pollQuestion}
                   onChange={(e) => setPollQuestion(e.target.value)}
-                  placeholder="Ask a question..."
+                  placeholder={t("pollQuestionPlaceholder")}
                   className="w-full px-4 py-2.5 font-montserrat text-[14px] focus:outline-none transition-colors"
                   style={inputStyle}
                   disabled={isSubmitting}
@@ -344,7 +364,7 @@ export function NewTopicForm({ categories, userName, author }: NewTopicFormProps
                   className="block font-montserrat text-[13px] font-semibold mb-2"
                   style={{ color: "var(--text-primary)" }}
                 >
-                  Options
+                  {t("pollOptionsLabel")}
                 </label>
                 <div className="space-y-2">
                   {pollOptions.map((option, index) => (
@@ -353,7 +373,7 @@ export function NewTopicForm({ categories, userName, author }: NewTopicFormProps
                         type="text"
                         value={option}
                         onChange={(e) => updatePollOption(index, e.target.value)}
-                        placeholder={`Option ${index + 1}`}
+                        placeholder={t("pollOptionPlaceholder", { number: index + 1 })}
                         className="flex-1 px-4 py-2.5 font-montserrat text-[14px] focus:outline-none transition-colors"
                         style={inputStyle}
                         disabled={isSubmitting}
@@ -366,7 +386,7 @@ export function NewTopicForm({ categories, userName, author }: NewTopicFormProps
                           disabled={isSubmitting}
                           className="p-2 transition-opacity hover:opacity-75 cursor-pointer"
                           style={{ color: "var(--text-muted)" }}
-                          aria-label={`Remove option ${index + 1}`}
+                          aria-label={t("removeOptionAria", { number: index + 1 })}
                         >
                           <X className="w-4 h-4" />
                         </button>
@@ -383,25 +403,67 @@ export function NewTopicForm({ categories, userName, author }: NewTopicFormProps
                     style={{ color: "var(--brand-color)" }}
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    Add option
+                    {t("addOption")}
                   </button>
                 )}
               </div>
 
-              <label
-                className="flex items-center gap-2 font-montserrat text-[13px] cursor-pointer"
-                style={{ color: "var(--text-primary)" }}
-              >
-                <input
-                  type="checkbox"
-                  checked={pollMultiple}
-                  onChange={(e) => setPollMultiple(e.target.checked)}
-                  disabled={isSubmitting}
-                  className="w-4 h-4"
-                  style={{ accentColor: "var(--brand-color)" }}
-                />
-                Allow multiple answers
-              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                <label
+                  className="flex items-center gap-2 font-montserrat text-[13px] cursor-pointer self-end pb-2.5"
+                  style={{ color: "var(--text-primary)" }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={pollMultiple}
+                    onChange={(e) => setPollMultiple(e.target.checked)}
+                    disabled={isSubmitting}
+                    className="w-4 h-4"
+                    style={{ accentColor: "var(--brand-color)" }}
+                  />
+                  {t("allowMultipleAnswers")}
+                </label>
+
+                <div>
+                  <label
+                    htmlFor="poll-ends-at"
+                    className="flex items-center gap-1.5 font-montserrat text-[12px] font-semibold mb-1.5"
+                    style={{ color: "var(--text-primary)" }}
+                  >
+                    <CalendarClock className="w-3.5 h-3.5" style={{ color: "var(--brand-color)" }} />
+                    {t("pollClosingDateLabel")}
+                    <span className="font-normal" style={{ color: "var(--text-muted)" }}>
+                      ({t("optional")})
+                    </span>
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="poll-ends-at"
+                      type="datetime-local"
+                      value={pollEndsAt}
+                      onChange={(e) => setPollEndsAt(e.target.value)}
+                      className="flex-1 px-3 py-2 font-montserrat text-[13px] focus:outline-none transition-colors"
+                      style={inputStyle}
+                      disabled={isSubmitting}
+                    />
+                    {pollEndsAt && (
+                      <button
+                        type="button"
+                        onClick={() => setPollEndsAt("")}
+                        disabled={isSubmitting}
+                        className="p-2 transition-opacity hover:opacity-75 cursor-pointer"
+                        style={{ color: "var(--text-muted)" }}
+                        aria-label={t("clearClosingDate")}
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                  <p className="mt-1 font-montserrat text-[11px]" style={{ color: "var(--text-muted)" }}>
+                    {t("pollClosingDateHint")}
+                  </p>
+                </div>
+              </div>
             </div>
           )}
         </div>
@@ -423,7 +485,7 @@ export function NewTopicForm({ categories, userName, author }: NewTopicFormProps
             disabled={isSubmitting}
           >
             <ArrowLeft className="w-4 h-4" />
-            Cancel
+            {t("cancel")}
           </button>
           <button
             type="submit"
@@ -433,12 +495,12 @@ export function NewTopicForm({ categories, userName, author }: NewTopicFormProps
             {isSubmitting ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                Publishing...
+                {t("publishing")}
               </>
             ) : (
               <>
                 <Send className="w-4 h-4" />
-                Publish Topic
+                {t("publishTopic")}
               </>
             )}
           </button>
@@ -447,3 +509,4 @@ export function NewTopicForm({ categories, userName, author }: NewTopicFormProps
     </form>
   )
 }
+

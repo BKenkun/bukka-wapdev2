@@ -18,8 +18,16 @@ const montserrat = Montserrat({
 
 export async function generateMetadata(): Promise<Metadata> {
   const seo = await getSeoMetadata()
+  const rawBaseUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || "http://localhost:3000"
+  let metadataBase: URL
+  try {
+    metadataBase = new URL(rawBaseUrl.startsWith("http") ? rawBaseUrl : `https://${rawBaseUrl}`)
+  } catch {
+    metadataBase = new URL("http://localhost:3000")
+  }
 
   return {
+    metadataBase,
     title: {
       default: seo.title,
       template: `%s | ${seo.siteName}`,

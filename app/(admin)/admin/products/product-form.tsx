@@ -58,6 +58,17 @@ import { toast } from "sonner"
 import Image from "next/image"
 import { ProductImageGallery } from "@/components/admin/product-image-gallery"
 import { PerformerSearch } from "@/components/admin/performer-search"
+import {
+  extractProductImages,
+  hasProductGalleryVideos,
+  resolveProductGallery,
+  type ProductGalleryItem,
+} from "@/lib/product-media"
+import {
+  getEffectiveProductStatus,
+  getProductReleaseSchedule,
+} from "@/lib/product-status"
+import { toDateTimeLocalInput } from "@/lib/banner-utils"
 
 const productSchema = z.object({
   name: z.string().min(1, "El nombre es requerido"),
@@ -71,7 +82,7 @@ const productSchema = z.object({
   sku: z.string().optional(),
   stock: z.string().optional(),
   trackInventory: z.boolean(),
-  status: z.enum(["DRAFT", "ACTIVE", "ARCHIVED"]),
+  status: z.enum(["DRAFT", "SCHEDULED", "ACTIVE", "ARCHIVED"]),
   riskLevel: z.enum(["LOW_RISK", "HIGH_RISK"]),
   productType: z.enum(["SIMPLE", "VARIABLE"]),
   weight: z.string().optional(),
@@ -296,12 +307,20 @@ export function ProductForm({
     product?.tags?.map((pt) => pt.tag.id) || []
   )
   const [availableTags, setAvailableTags] = React.useState<Tag[]>([])
-  const [images, setImages] = React.useState<string[]>(product?.images || [])
+  const [galleryMedia, setGalleryMedia] = React.useState<ProductGalleryItem[]>(() =>
+    resolveProductGallery(product?.images || [], product?.metadata)
+  )
+  const [images, setImages] = React.useState<string[]>(() =>
+    extractProductImages(resolveProductGallery(product?.images || [], product?.metadata))
+  )
 
   // Metadata state (per-product custom content)
   const [metadata, setMetadata] = React.useState<ProductMetadata>(() => {
-    const saved = product?.metadata as ProductMetadata | null
-    return saved || { customSectionTitle: "", blocks: [] }
+    const saved = product?.metadata as Partial<ProductMetadata> | null
+    return {
+      customSectionTitle: saved?.customSectionTitle || "",
+      blocks: Array.isArray(saved?.blocks) ? saved.blocks : [],
+    }
   })
 
   // Variants state
@@ -327,6 +346,27 @@ export function ProductForm({
     isActive: true,
   })
 
+  const initialSchedule = React.useMemo(
+    () => getProductReleaseSchedule(product?.metadata),
+    [product?.metadata]
+  )
+  const initialEffectiveStatus = React.useMemo(
+    () =>
+      (product
+        ? getEffectiveProductStatus({
+            status: product.status,
+            metadata: product.metadata,
+          })
+        : "DRAFT") as ProductFormData["status"],
+    [product]
+  )
+  const [releaseDateInput, setReleaseDateInput] = React.useState<string>(() =>
+    toDateTimeLocalInput(initialSchedule?.releaseDate)
+  )
+  const [previewWindowDays, setPreviewWindowDays] = React.useState<number>(
+    () => initialSchedule?.previewWindowDays ?? 10
+  )
+
   const {
     register,
     handleSubmit,
@@ -344,7 +384,7 @@ export function ProductForm({
       sku: product?.sku || "",
       stock: product?.stock?.toString() || "0",
       trackInventory: product?.trackInventory ?? true,
-      status: (product?.status as ProductFormData["status"]) || "DRAFT",
+      status: initialEffectiveStatus,
       riskLevel: (product?.riskLevel as ProductFormData["riskLevel"]) || "LOW_RISK",
       productType: (product?.productType as ProductFormData["productType"]) || "SIMPLE",
       weight: product?.weight?.toString() || "",
@@ -407,13 +447,31 @@ export function ProductForm({
   }, [watchName, setValue, product])
 
   const onSubmit = async (data: ProductFormData) => {
+    if (data.status === "SCHEDULED" && !releaseDateInput) {
+      toast.error("Selecciona una fecha y hora de lanzamiento para programar el producto")
+      return
+    }
+
     setIsSubmitting(true)
 
     try {
-      // Clean metadata: only include if there are blocks
-      const cleanMetadata = metadata.blocks.length > 0
-        ? metadata
-        : null
+      // Combine custom content blocks + unified galleryMedia (when videos or custom ordering exist)
+      const nextMetadata: Record<string, unknown> = {}
+      if (metadata.blocks.length > 0) {
+        nextMetadata.customSectionTitle = metadata.customSectionTitle
+        nextMetadata.blocks = metadata.blocks
+      }
+      if (hasProductGalleryVideos(galleryMedia) || galleryMedia.length > 0) {
+        nextMetadata.galleryMedia = galleryMedia
+      }
+      const cleanMetadata = Object.keys(nextMetadata).length > 0 ? nextMetadata : null
+
+      const syncedImages = extractProductImages(galleryMedia)
+
+      const releaseDateIso =
+        data.status === "SCHEDULED" && releaseDateInput
+          ? new Date(releaseDateInput).toISOString()
+          : null
 
       const payload = {
         ...data,
@@ -421,11 +479,13 @@ export function ProductForm({
         compareAtPrice: data.compareAtPrice ? parseFloat(data.compareAtPrice) : null,
         stock: data.stock ? parseInt(data.stock) : 0,
         weight: data.weight ? parseFloat(data.weight) : null,
-        images,
+        images: syncedImages,
         categoryIds: selectedCategories,
         performerIds: selectedPerformerIds,
         tagIds: selectedTagIds,
         metadata: cleanMetadata,
+        releaseDate: releaseDateIso,
+        previewWindowDays,
       }
 
       const url = product ? `/api/products/${product.slug}` : "/api/products"
@@ -843,18 +903,23 @@ export function ProductForm({
                 </CardContent>
               </Card>
 
-              {/* Images */}
+              {/* Images & Videos Gallery */}
               <Card>
                 <CardHeader>
-                  <CardTitle>Imagenes del Producto</CardTitle>
+                  <CardTitle>Galería del Producto (Imágenes y Vídeos)</CardTitle>
                   <CardDescription>
-                    Sube fotos del producto. La primera imagen sera la principal.
+                    Sube fotos y vídeos verticales u horizontales del producto. Arrástralos para definir su orden exacto en el carrusel; la primera foto será la portada en la tienda.
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
                   <ProductImageGallery
                     images={images}
                     onChange={setImages}
+                    media={galleryMedia}
+                    onMediaChange={(nextMedia) => {
+                      setGalleryMedia(nextMedia)
+                      setImages(extractProductImages(nextMedia))
+                    }}
                   />
                 </CardContent>
               </Card>
@@ -1312,28 +1377,70 @@ export function ProductForm({
             </CardContent>
           </Card>
 
-          {/* Status */}
+          {/* Status & Scheduled Release */}
           <Card>
             <CardHeader>
-              <CardTitle>Publicacion</CardTitle>
+              <CardTitle>Publicación y Lanzamiento</CardTitle>
+              <CardDescription>
+                Publica ahora o programa la fecha y hora de liberación igual que con los vídeos
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
                 <Label>Estado</Label>
                 <Select
-                  defaultValue={product?.status || "DRAFT"}
+                  value={watch("status")}
                   onValueChange={(value) => setValue("status", value as ProductFormData["status"])}
                 >
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="DRAFT">Borrador</SelectItem>
-                    <SelectItem value="ACTIVE">Activo</SelectItem>
+                    <SelectItem value="DRAFT">Borrador (oculto)</SelectItem>
+                    <SelectItem value="SCHEDULED">Programado (lanzamiento futuro)</SelectItem>
+                    <SelectItem value="ACTIVE">Activo (en venta)</SelectItem>
                     <SelectItem value="ARCHIVED">Archivado</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
+
+              {watch("status") === "SCHEDULED" && (
+                <div className="space-y-3 pt-2 border-t">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="productReleaseDate">Fecha y hora de lanzamiento</Label>
+                    <Input
+                      id="productReleaseDate"
+                      type="datetime-local"
+                      value={releaseDateInput}
+                      onChange={(e) => setReleaseDateInput(e.target.value)}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Al llegar esta fecha y hora el producto pasará automáticamente a Activo y se avisará a los interesados.
+                    </p>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="productPreviewDays">
+                      Ventana visible &quot;Próximamente&quot; (días antes)
+                    </Label>
+                    <Input
+                      id="productPreviewDays"
+                      type="number"
+                      min={0}
+                      max={365}
+                      value={previewWindowDays}
+                      onChange={(e) =>
+                        setPreviewWindowDays(
+                          Math.max(0, Math.min(365, parseInt(e.target.value, 10) || 0))
+                        )
+                      }
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Por defecto 10 días (como los vídeos). Usa 0 para mostrar la cuenta atrás desde hoy mismo.
+                    </p>
+                  </div>
+                </div>
+              )}
             </CardContent>
           </Card>
 

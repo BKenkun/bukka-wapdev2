@@ -1,8 +1,15 @@
+import { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { ProductsDataTable } from "./products-data-table"
 import { Button } from "@/components/ui/button"
 import { IconPlus } from "@tabler/icons-react"
 import Link from "next/link"
+import { releaseDueProducts } from "@/lib/product-release"
+import {
+  getEffectiveProductStatus,
+  getProductReleaseDateIso,
+  isProductScheduled,
+} from "@/lib/product-status"
 
 interface SearchParams {
   page?: string
@@ -16,13 +23,15 @@ export default async function AdminProductsPage({
 }: {
   searchParams: Promise<SearchParams>
 }) {
+  await releaseDueProducts()
+
   const params = await searchParams
   const page = Number(params.page) || 1
   const pageSize = 20
   const skip = (page - 1) * pageSize
+  const statusFilter = params.status
 
-  const where = {
-    ...(params.status && { status: params.status as "DRAFT" | "ACTIVE" | "ARCHIVED" }),
+  const baseWhere: Prisma.ProductWhereInput = {
     ...(params.riskLevel && { riskLevel: params.riskLevel as "LOW_RISK" | "HIGH_RISK" }),
     ...(params.search && {
       OR: [
@@ -33,51 +42,83 @@ export default async function AdminProductsPage({
     }),
   }
 
-  const [productsRaw, totalCount, categories] = await Promise.all([
-    prisma.product.findMany({
-      where,
-      skip,
-      take: pageSize,
-      orderBy: { createdAt: "desc" },
+  const productInclude = {
+    performers: {
       include: {
-        performers: {
-          include: {
-            performer: {
-              select: { id: true, name: true, slug: true },
-            },
-          },
-        },
-        ProductToCategory: {
-          include: {
-            ShopCategory: {
-              select: { id: true, name: true, slug: true },
-            },
-          },
-        },
-        variants: {
-          where: { isActive: true },
-          select: { stock: true },
-        },
-        _count: {
-          select: {
-            OrderItem: true,
-            favorites: true,
-          },
+        performer: {
+          select: { id: true, name: true, slug: true },
         },
       },
-    }),
-    prisma.product.count({ where }),
-    prisma.shopCategory.findMany({
-      orderBy: { name: "asc" },
-    }),
-  ])
+    },
+    ProductToCategory: {
+      include: {
+        ShopCategory: {
+          select: { id: true, name: true, slug: true },
+        },
+      },
+    },
+    variants: {
+      where: { isActive: true },
+      select: { stock: true },
+    },
+    _count: {
+      select: {
+        OrderItem: true,
+        favorites: true,
+      },
+    },
+  } as const
 
-  // Transformar para compatibilidad con el componente (convertir Decimals a números)
+  const nowMs = Date.now()
+  let productsRaw: Array<Prisma.ProductGetPayload<{ include: typeof productInclude }>> = []
+  let totalCount = 0
+
+  const categoriesPromise = prisma.shopCategory.findMany({
+    orderBy: { name: "asc" },
+  })
+
+  if (statusFilter === "SCHEDULED" || statusFilter === "DRAFT") {
+    const allDrafts = await prisma.product.findMany({
+      where: { ...baseWhere, status: "DRAFT" },
+      orderBy: { createdAt: "desc" },
+      include: productInclude,
+    })
+    const filtered = allDrafts.filter((p) =>
+      statusFilter === "SCHEDULED"
+        ? isProductScheduled(p, nowMs)
+        : !isProductScheduled(p, nowMs)
+    )
+    totalCount = filtered.length
+    productsRaw = filtered.slice(skip, skip + pageSize)
+  } else {
+    const where: Prisma.ProductWhereInput = {
+      ...baseWhere,
+      ...(statusFilter &&
+        ["ACTIVE", "ARCHIVED"].includes(statusFilter) && {
+          status: statusFilter as "ACTIVE" | "ARCHIVED",
+        }),
+    }
+    const [rows, count] = await Promise.all([
+      prisma.product.findMany({
+        where,
+        skip,
+        take: pageSize,
+        orderBy: { createdAt: "desc" },
+        include: productInclude,
+      }),
+      prisma.product.count({ where }),
+    ])
+    productsRaw = rows
+    totalCount = count
+  }
+
+  const categories = await categoriesPromise
+
   const products = productsRaw.map((p) => {
-    // For VARIABLE products, sum the stock from all active variants
-    const effectiveStock = p.productType === "VARIABLE"
-      ? p.variants.reduce((sum, v) => sum + v.stock, 0)
-      : p.stock
+    const effectiveStock =
+      p.productType === "VARIABLE"
+        ? p.variants.reduce((sum, v) => sum + v.stock, 0)
+        : p.stock
 
     return {
       ...p,
@@ -85,6 +126,8 @@ export default async function AdminProductsPage({
       compareAtPrice: p.compareAtPrice ? Number(p.compareAtPrice) : null,
       weight: p.weight ? Number(p.weight) : null,
       stock: effectiveStock,
+      effectiveStatus: getEffectiveProductStatus(p, nowMs),
+      releaseDate: getProductReleaseDateIso(p),
       performers: p.performers.map((pp) => pp.performer),
       categories: p.ProductToCategory.map((ptc) => ({
         category: ptc.ShopCategory,

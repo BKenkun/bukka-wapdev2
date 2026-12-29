@@ -20,6 +20,7 @@ import {
   resolveCheckoutBilling,
   toPositivePrice,
 } from "@/lib/subscription-billing"
+import { recordPromoCodeRedemption } from "@/lib/promo-codes"
 
 // EasierPay webhook actions
 type EasierPayAction = "BAJA" | "RENOVACION" | "VENTA" | "DEVOLUCION" | "REEMBOLSO"
@@ -46,6 +47,9 @@ interface EasierPayWebhookPayload {
     billingInterval?: string
     durationDays?: number
     baseAmount?: number
+    chargedAmount?: number
+    promoCode?: string
+    promoDiscountAmount?: number
     autoRenew?: boolean
   } | null
 }
@@ -262,6 +266,22 @@ async function handleSubscriptionWebhook(
   switch (action) {
     case "VENTA": {
       if (result === "OK") {
+        const txIdStr = String(id_transaccion)
+        if (txIdStr && txIdStr !== "0") {
+          const existingTx = await prisma.subscriptionHistory.findFirst({
+            where: {
+              userId,
+              paymentGateway: "easierpay",
+              transactionId: txIdStr,
+            },
+            select: { id: true },
+          })
+          if (existingTx) {
+            console.log(`[EasierPay Webhook] Duplicate subscription VENTA ignored: tx=${txIdStr}`)
+            return
+          }
+        }
+
         const now = new Date()
         const subscriptionEnd = new Date(now)
         subscriptionEnd.setDate(subscriptionEnd.getDate() + durationDays)
@@ -280,14 +300,23 @@ async function handleSubscriptionWebhook(
           },
         })
 
-        // Compute charged amount taking into account first-payment referral discount
+        // Compute real charged amount (supports promo code OR referral discount cleanly)
         const refDiscountPct = Number(custom.referralDiscountPercent || 0)
-        const chargedAmount = refDiscountPct > 0
-          ? Math.max(0, Math.round((cycleBaseAmount * (1 - refDiscountPct / 100)) * 100) / 100)
-          : cycleBaseAmount
-        const refDiscountAmount = Math.max(0, Math.round((cycleBaseAmount - chargedAmount) * 100) / 100)
+        const explicitCharged = toPositivePrice(custom.chargedAmount)
+        const fallbackCharged =
+          refDiscountPct > 0
+            ? Math.max(0, Math.round(cycleBaseAmount * (1 - refDiscountPct / 100) * 100) / 100)
+            : cycleBaseAmount
+        const chargedAmount =
+          explicitCharged && explicitCharged <= cycleBaseAmount
+            ? explicitCharged
+            : fallbackCharged
+        const effectiveDiscountAmount = Math.max(
+          0,
+          Math.round((cycleBaseAmount - chargedAmount) * 100) / 100
+        )
 
-        // Create history record
+        // Create history record with the real net amount charged
         const history = await prisma.subscriptionHistory.create({
           data: {
             userId,
@@ -297,10 +326,14 @@ async function handleSubscriptionWebhook(
             amount: chargedAmount,
             currency: "EUR",
             paymentGateway: "easierpay",
-            transactionId: String(id_transaccion),
+            transactionId: txIdStr,
             referralCodeId: custom.referralCodeId || null,
           },
         })
+
+        if (custom.promoCode) {
+          await recordPromoCodeRedemption(custom.promoCode)
+        }
 
         if (custom.referralCodeId) {
           await attributePaymentReferral({
@@ -310,7 +343,7 @@ async function handleSubscriptionWebhook(
             userId,
             subscriptionHistoryId: history.id,
             amount: chargedAmount,
-            discountAmount: refDiscountAmount,
+            discountAmount: effectiveDiscountAmount,
           })
         }
 

@@ -79,6 +79,8 @@ interface ProductRow {
   images: string[]
   riskLevel: "LOW_RISK" | "HIGH_RISK"
   status: "DRAFT" | "ACTIVE" | "ARCHIVED"
+  effectiveStatus?: "DRAFT" | "SCHEDULED" | "ACTIVE" | "ARCHIVED"
+  releaseDate?: string | null
   createdAt: Date
   performers: {
     id: string
@@ -114,12 +116,14 @@ interface ProductsDataTableProps {
 
 const statusLabels: Record<string, string> = {
   DRAFT: "Borrador",
+  SCHEDULED: "Programado",
   ACTIVE: "Activo",
   ARCHIVED: "Archivado",
 }
 
 const statusColors: Record<string, string> = {
   DRAFT: "bg-gray-500/20 text-gray-400 border-gray-500/30",
+  SCHEDULED: "bg-amber-500/20 text-amber-400 border-amber-500/30",
   ACTIVE: "bg-green-500/20 text-green-400 border-green-500/30",
   ARCHIVED: "bg-red-500/20 text-red-400 border-red-500/30",
 }
@@ -269,11 +273,24 @@ export function ProductsDataTable({
       accessorKey: "status",
       header: "Estado",
       cell: ({ row }) => {
-        const status = row.original.status
+        const product = row.original
+        const effective = product.effectiveStatus || product.status
         return (
-          <Badge variant="outline" className={statusColors[status]}>
-            {statusLabels[status]}
-          </Badge>
+          <div className="flex flex-col gap-1 items-start">
+            <Badge variant="outline" className={statusColors[effective] || statusColors.DRAFT}>
+              {statusLabels[effective] || effective}
+            </Badge>
+            {effective === "SCHEDULED" && product.releaseDate && (
+              <span className="text-[11px] text-muted-foreground tabular-nums">
+                {new Date(product.releaseDate).toLocaleString("es-ES", {
+                  day: "2-digit",
+                  month: "short",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </span>
+            )}
+          </div>
         )
       },
     },
@@ -436,6 +453,7 @@ export function ProductsDataTable({
             <SelectContent>
               <SelectItem value="all">Todos</SelectItem>
               <SelectItem value="DRAFT">Borrador</SelectItem>
+              <SelectItem value="SCHEDULED">Programado</SelectItem>
               <SelectItem value="ACTIVE">Activo</SelectItem>
               <SelectItem value="ARCHIVED">Archivado</SelectItem>
             </SelectContent>

@@ -40,7 +40,15 @@ import {
   IconPhoto,
   IconX,
   IconUpload,
+  IconChartBar,
 } from "@tabler/icons-react"
+import {
+  AdminPollBuilder,
+  pollDraftToPayload,
+  pollStateToDraft,
+  type AdminPollDraft,
+} from "@/components/admin/admin-poll-builder"
+import type { PollPublicState } from "@/lib/editorial-polls"
 
 const blogFormSchema = z.object({
   title: z.string().min(3, "El título debe tener al menos 3 caracteres"),
@@ -75,13 +83,17 @@ interface BlogPost {
 interface BlogFormProps {
   post?: BlogPost
   categories: BlogCategory[]
+  initialPoll?: PollPublicState | null
 }
 
-export function BlogForm({ post, categories }: BlogFormProps) {
+export function BlogForm({ post, categories, initialPoll = null }: BlogFormProps) {
   const router = useRouter()
   const [isLoading, setIsLoading] = React.useState(false)
   const [featuredImage, setFeaturedImage] = React.useState(post?.featuredImage || "")
   const [isUploading, setIsUploading] = React.useState(false)
+  const [pollDraft, setPollDraft] = React.useState<AdminPollDraft>(() =>
+    pollStateToDraft(initialPoll)
+  )
   const fileInputRef = React.useRef<HTMLInputElement>(null)
 
   const form = useForm<BlogFormValues>({
@@ -167,6 +179,18 @@ export function BlogForm({ post, categories }: BlogFormProps) {
   }
 
   async function onSubmit(data: BlogFormValues) {
+    const pollPayload = pollDraftToPayload(pollDraft)
+    if (pollDraft.enabled) {
+      if (!pollPayload || pollPayload.question.length < 3) {
+        toast.error("La pregunta de la encuesta debe tener al menos 3 caracteres")
+        return
+      }
+      if (pollPayload.options.length < 2) {
+        toast.error("Añade al menos 2 opciones para la encuesta")
+        return
+      }
+    }
+
     setIsLoading(true)
 
     try {
@@ -177,6 +201,7 @@ export function BlogForm({ post, categories }: BlogFormProps) {
         ...data,
         categoryId: data.categoryId || null,
         featuredImage: featuredImage || null,
+        poll: pollPayload,
       }
 
       const response = await fetch(url, {
@@ -297,6 +322,27 @@ export function BlogForm({ post, categories }: BlogFormProps) {
                       <FormMessage />
                     </FormItem>
                   )}
+                />
+              </CardContent>
+            </Card>
+
+            {/* Optional Interactive Poll Card */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <IconChartBar className="size-5 text-[#FA4860]" />
+                  Encuesta (opcional)
+                </CardTitle>
+                <CardDescription>
+                  Añade una votación en vivo dentro de esta publicación y reutilízala en campañas de correo si lo deseas.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <AdminPollBuilder
+                  value={pollDraft}
+                  onChange={setPollDraft}
+                  stats={initialPoll}
+                  disabled={isLoading}
                 />
               </CardContent>
             </Card>

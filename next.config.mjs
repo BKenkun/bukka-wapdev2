@@ -1,6 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone',
+  allowedDevOrigins: ['**.run.app', '*.run.app', 'localhost', '127.0.0.1'],
   async redirects() {
     return [
       { source: '/tienda', destination: '/shop', permanent: true },
@@ -46,8 +47,15 @@ const nextConfig = {
     '@aws-sdk/client-s3',
     '@aws-sdk/s3-request-presigner',
   ],
+  onDemandEntries: {
+    maxInactiveAge: 15000,
+    pagesBufferLength: 2,
+  },
   experimental: {
     turbopackFileSystemCacheForDev: false,
+    turbopackMemoryLimit: 512 * 1024 * 1024,
+    turbopackSourceMaps: false,
+    turbopackInputSourceMaps: false,
     preloadEntriesOnStart: false,
     memoryBasedWorkersCount: true,
     webpackMemoryOptimizations: true,

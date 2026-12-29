@@ -2,26 +2,62 @@ import { prisma } from "@/lib/prisma"
 import { HomeSectionList } from "./home-section-list"
 import { IconHome } from "@tabler/icons-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { releaseDueProducts } from "@/lib/product-release"
+import { getEffectiveProductStatus } from "@/lib/product-status"
 
 export default async function AdminHomePage() {
-  const [sections, pages, tags, categories] = await Promise.all([
-    prisma.homeSection.findMany({
-      orderBy: { order: "asc" },
-    }),
-    prisma.page.findMany({
-      where: { status: "PUBLISHED" },
-      select: { id: true, title: true, slug: true },
-      orderBy: { title: "asc" },
-    }),
-    prisma.tag.findMany({
-      select: { id: true, name: true, slug: true },
-      orderBy: { name: "asc" },
-    }),
-    prisma.videoCategory.findMany({
-      select: { id: true, name: true, slug: true },
-      orderBy: { order: "asc" },
-    }),
-  ])
+  await releaseDueProducts()
+
+  const [sections, pages, tags, categories, shopCategories, productsRaw] =
+    await Promise.all([
+      prisma.homeSection.findMany({
+        orderBy: { order: "asc" },
+      }),
+      prisma.page.findMany({
+        where: { status: "PUBLISHED" },
+        select: { id: true, title: true, slug: true },
+        orderBy: { title: "asc" },
+      }),
+      prisma.tag.findMany({
+        select: { id: true, name: true, slug: true },
+        orderBy: { name: "asc" },
+      }),
+      prisma.videoCategory.findMany({
+        select: { id: true, name: true, slug: true },
+        orderBy: { order: "asc" },
+      }),
+      prisma.shopCategory.findMany({
+        select: { id: true, name: true, slug: true },
+        orderBy: { order: "asc" },
+      }),
+      prisma.product.findMany({
+        where: { status: { in: ["ACTIVE", "DRAFT"] } },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          images: true,
+          status: true,
+          metadata: true,
+        },
+        orderBy: { createdAt: "desc" },
+        take: 250,
+      }),
+    ])
+
+  const nowMs = Date.now()
+  const products = productsRaw
+    .filter((p) => {
+      const eff = getEffectiveProductStatus(p, nowMs)
+      return eff === "ACTIVE" || eff === "SCHEDULED"
+    })
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      slug: p.slug,
+      images: p.images,
+      effectiveStatus: getEffectiveProductStatus(p, nowMs),
+    }))
 
   const enabledCount = sections.filter((s) => s.enabled).length
   const disabledCount = sections.filter((s) => !s.enabled).length
@@ -35,7 +71,7 @@ export default async function AdminHomePage() {
             Configuración de Home
           </h2>
           <p className="text-sm text-muted-foreground">
-            Configura las secciones de la página principal
+            Crea, elimina, reordena y configura los componentes de la página principal
           </p>
         </div>
       </div>
@@ -49,7 +85,7 @@ export default async function AdminHomePage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-bold">{sections.length}</p>
+            <p className="text-2xl font-bold tabular-nums">{sections.length}</p>
           </CardContent>
         </Card>
         <Card>
@@ -59,7 +95,7 @@ export default async function AdminHomePage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-bold">{enabledCount}</p>
+            <p className="text-2xl font-bold tabular-nums">{enabledCount}</p>
           </CardContent>
         </Card>
         <Card>
@@ -69,7 +105,7 @@ export default async function AdminHomePage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-bold">{disabledCount}</p>
+            <p className="text-2xl font-bold tabular-nums">{disabledCount}</p>
           </CardContent>
         </Card>
       </div>
@@ -77,9 +113,9 @@ export default async function AdminHomePage() {
       {/* Sections List */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Secciones</CardTitle>
+          <CardTitle className="text-base">Componentes de la Home</CardTitle>
           <p className="text-sm text-muted-foreground">
-            Arrastra para reordenar. Haz clic en una sección para editarla.
+            Arrastra o usa las flechas para reorganizar. Añade nuevos bloques (vídeos, tienda, banners, cuenta atrás) o edita cada uno.
           </p>
         </CardHeader>
         <CardContent>
@@ -91,6 +127,8 @@ export default async function AdminHomePage() {
             pages={pages}
             tags={tags}
             categories={categories}
+            shopCategories={shopCategories}
+            products={products}
           />
         </CardContent>
       </Card>

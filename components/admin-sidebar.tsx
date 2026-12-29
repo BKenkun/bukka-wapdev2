@@ -16,6 +16,7 @@ import {
   IconUserCheck,
   IconSettings,
   IconUserStar,
+  IconCalendar,
   IconCategory,
   IconReceipt,
   IconFileText,
@@ -151,6 +152,12 @@ const navShop: NavItem[] = [
     permission: "products",
   },
   {
+    title: "Calendario PDF",
+    url: "/admin/calendario",
+    icon: IconCalendar,
+    permission: "products",
+  },
+  {
     title: "Categorías",
     url: "/admin/shop-categories",
     icon: IconCategory,
@@ -210,8 +217,20 @@ const navCommunity: NavItem[] = [
   },
 ]
 
-// Negocio
+// Negocio y Marketing
 const navBusiness: NavItem[] = [
+  {
+    title: "Campañas Email",
+    url: "/admin/campanas",
+    icon: IconMail,
+    permission: "campaigns",
+  },
+  {
+    title: "Landings",
+    url: "/admin/landings",
+    icon: IconPhoto,
+    permission: "landings",
+  },
   {
     title: "Suscripciones",
     url: "/admin/subscriptions",

@@ -5,6 +5,7 @@ import { sendTemplateEmail, RenewalReminderTemplate, SubscriptionExpiredTemplate
 import { releaseDuePerformers } from "@/lib/performer-release"
 import { releaseDueVideos } from "@/lib/video-release"
 import { processScheduledCastingCampaigns } from "@/lib/casting-campaigns"
+import { processMonthlyCreatorSummaries } from "@/lib/creator-notifications"
 
 /**
  * Daily cron endpoint. Runs:
@@ -38,6 +39,11 @@ export async function POST(request: NextRequest) {
   })
 
   const castingCampaigns = await processScheduledCastingCampaigns(now)
+
+  const monthlyCreatorSummaries = await processMonthlyCreatorSummaries(now).catch((err) => {
+    console.error("Error processing monthly creator summaries:", err)
+    return { sent: 0, skipped: 0 }
+  })
 
   // Ventana ±12h centrada a 3 días desde ahora → cada user la cruza 1 sola vez.
   const in3Days = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000)
@@ -141,6 +147,7 @@ export async function POST(request: NextRequest) {
     castingAutoClosed: castingCampaigns.autoClosedStatus,
     remindersSent,
     expiredCleared,
+    monthlyCreatorSummariesSent: monthlyCreatorSummaries.sent,
     now: now.toISOString(),
   })
 }

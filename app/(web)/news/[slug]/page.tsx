@@ -1,12 +1,20 @@
 import type React from "react"
 import Image from "next/image"
 import Link from "next/link"
+import { cookies } from "next/headers"
 import { notFound } from "next/navigation"
 import { Heart, MessageCircle, ArrowLeft } from "lucide-react"
 import { prisma } from "@/lib/prisma"
+import { auth } from "@/auth"
 import { NewsShareButton } from "./news-share-button"
 import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
 import { formatLocaleDate, formatLocaleNumber } from "@/lib/i18n/format"
+import {
+  getEditorialPollBySource,
+  getPollPublicState,
+  verifyAnonVoterToken,
+} from "@/lib/editorial-polls"
+import { EditorialPollWidget } from "@/components/editorial-poll-widget"
 import {
   getCachedTranslations,
   getCachedTranslationsBatch,
@@ -71,8 +79,8 @@ export default async function BlogDetailPage({ params }: BlogDetailPageProps) {
     notFound()
   }
 
-  // Increment view count, fetch related posts, and check cached translations in parallel
-  const [, relatedPosts, cachedPost] = await Promise.all([
+  // Increment view count, fetch related posts, poll, auth/cookie, and cached translations in parallel
+  const [, relatedPosts, cachedPost, postPoll, session, cookieStore] = await Promise.all([
     prisma.blogPost.update({
       where: { id: post.id },
       data: { viewCount: { increment: 1 } },
@@ -94,7 +102,19 @@ export default async function BlogDetailPage({ params }: BlogDetailPageProps) {
       excerpt: post.excerpt,
       content: post.content,
     }),
+    getEditorialPollBySource("blog", post.id),
+    auth().catch(() => null),
+    cookies(),
   ])
+
+  let pollState = null
+  if (postPoll) {
+    const viewerKeys: string[] = []
+    if (session?.user?.id) viewerKeys.push(`user:${session.user.id}`)
+    const anonKey = verifyAnonVoterToken(cookieStore.get("bukka_poll_vid")?.value)
+    if (anonKey) viewerKeys.push(anonKey)
+    pollState = await getPollPublicState(postPoll, viewerKeys)
+  }
 
   const relatedCatIds = Array.from(
     new Set([
@@ -315,6 +335,14 @@ export default async function BlogDetailPage({ params }: BlogDetailPageProps) {
               "
               style={proseStyle}
             />
+
+            {/* Optional interactive poll attached to this article */}
+            {pollState && (
+              <EditorialPollWidget
+                initialPoll={pollState}
+                initialIsAuthenticated={Boolean(session?.user?.id)}
+              />
+            )}
 
             {/* Type label */}
             {post.type && (

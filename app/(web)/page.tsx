@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma"
 import { HomeSectionRenderer } from "@/components/home/home-section-renderer"
+import { CalendarCampaignBanner } from "@/components/calendar/calendar-campaign-banner"
 
 // Fallback sections if database is empty
 import { Hero } from "@/components/hero"
@@ -42,6 +43,7 @@ export default async function Page() {
     ])
     return (
       <main className="min-h-screen flex flex-col gap-[5px] font-sans">
+        <CalendarCampaignBanner surface="home" />
         <Hero />
         <SectionHeader title={t("latestVideosAdded")} />
         <VideoGrid />
@@ -138,6 +140,7 @@ export default async function Page() {
   // Render dynamic sections from database
   return (
     <main className="min-h-screen flex flex-col gap-[5px] font-sans">
+      <CalendarCampaignBanner surface="home" />
       {localizedSections.map((section) => (
         <HomeSectionRenderer
           key={section.id}

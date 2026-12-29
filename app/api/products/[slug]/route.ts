@@ -1,7 +1,16 @@
 import { NextRequest, NextResponse } from "next/server"
+import { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/auth"
 import { broadcastProductRelease } from "@/lib/release-broadcast"
+import { sanitizeProductMetadata } from "@/lib/product-media"
+import { releaseDueProducts } from "@/lib/product-release"
+import {
+  getProductReleaseDateIso,
+  getProductReleaseSchedule,
+  isProductNew,
+  isProductScheduled,
+} from "@/lib/product-status"
 
 interface RouteParams {
   params: Promise<{ slug: string }>
@@ -54,6 +63,8 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       productType,
       weight,
       metadata,
+      releaseDate,
+      previewWindowDays,
     } = body
 
     // Si cambia el slug, verificar que no exista
@@ -130,6 +141,92 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       }
     }
 
+    // Merge existing metadata with incoming metadata & scheduling state
+    const existingMetaObj: Record<string, unknown> =
+      existingProduct.metadata &&
+      typeof existingProduct.metadata === "object" &&
+      !Array.isArray(existingProduct.metadata)
+        ? { ...(existingProduct.metadata as Record<string, unknown>) }
+        : {}
+
+    const baseMetaObj: Record<string, unknown> =
+      metadata !== undefined
+        ? metadata && typeof metadata === "object" && !Array.isArray(metadata)
+          ? {
+              // preserve digital metadata if caller didn't send them explicitly
+              ...(existingMetaObj.isDigital !== undefined ? { isDigital: existingMetaObj.isDigital } : {}),
+              ...(existingMetaObj.digitalType !== undefined ? { digitalType: existingMetaObj.digitalType } : {}),
+              ...(existingMetaObj.calendarCampaignYear !== undefined ? { calendarCampaignYear: existingMetaObj.calendarCampaignYear } : {}),
+              ...(existingMetaObj.calendarEditionId !== undefined ? { calendarEditionId: existingMetaObj.calendarEditionId } : {}),
+              ...(existingMetaObj.calendarMode !== undefined ? { calendarMode: existingMetaObj.calendarMode } : {}),
+              ...(existingMetaObj.calendarPerformerId !== undefined ? { calendarPerformerId: existingMetaObj.calendarPerformerId } : {}),
+              ...(metadata as Record<string, unknown>),
+            }
+          : {}
+        : existingMetaObj
+
+    let resolvedDbStatus: "DRAFT" | "ACTIVE" | "ARCHIVED" | undefined =
+      status === "DRAFT" || status === "ACTIVE" || status === "ARCHIVED"
+        ? status
+        : undefined
+    let metadataTouched = metadata !== undefined
+
+    if (status === "SCHEDULED") {
+      const existingSchedule = getProductReleaseSchedule(existingMetaObj)
+      const parsedDate = releaseDate
+        ? new Date(String(releaseDate))
+        : existingSchedule?.releaseDate
+        ? new Date(existingSchedule.releaseDate)
+        : null
+      if (!parsedDate || Number.isNaN(parsedDate.getTime())) {
+        return NextResponse.json(
+          { error: "Debes indicar una fecha y hora de lanzamiento válida para programar el producto" },
+          { status: 400 }
+        )
+      }
+      const now = new Date()
+      const winDays = Number.isFinite(Number(previewWindowDays))
+        ? Number(previewWindowDays)
+        : existingSchedule?.previewWindowDays ?? 10
+      if (parsedDate <= now) {
+        resolvedDbStatus = "ACTIVE"
+        baseMetaObj.releaseSchedule = {
+          scheduled: false,
+          releaseDate: parsedDate.toISOString(),
+          publishedAt: now.toISOString(),
+          previewWindowDays: winDays,
+        }
+      } else {
+        resolvedDbStatus = "DRAFT"
+        baseMetaObj.releaseSchedule = {
+          scheduled: true,
+          releaseDate: parsedDate.toISOString(),
+          previewWindowDays: winDays,
+        }
+      }
+      metadataTouched = true
+    } else if (status === "ACTIVE") {
+      const existingSchedule = getProductReleaseSchedule(existingMetaObj)
+      if (existingSchedule?.scheduled || existingProduct.status !== "ACTIVE") {
+        baseMetaObj.releaseSchedule = {
+          scheduled: false,
+          releaseDate: existingSchedule?.releaseDate ?? new Date().toISOString(),
+          publishedAt: existingSchedule?.publishedAt ?? new Date().toISOString(),
+          previewWindowDays: existingSchedule?.previewWindowDays ?? 10,
+        }
+        metadataTouched = true
+      }
+    } else if (status === "DRAFT" || status === "ARCHIVED") {
+      if (baseMetaObj.releaseSchedule) {
+        delete baseMetaObj.releaseSchedule
+        metadataTouched = true
+      }
+    }
+
+    const sanitizedMeta = metadataTouched
+      ? (sanitizeProductMetadata(baseMetaObj) as Prisma.InputJsonValue | null) ?? Prisma.JsonNull
+      : undefined
+
     const product = await prisma.product.update({
       where: { id: existingProduct.id },
       data: {
@@ -142,11 +239,11 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         stock,
         trackInventory,
         images,
-        status,
+        ...(resolvedDbStatus !== undefined && { status: resolvedDbStatus }),
         riskLevel,
         productType: productType || undefined,
         weight: weight !== undefined ? weight : undefined,
-        metadata: metadata !== undefined ? metadata : undefined,
+        ...(metadataTouched ? { metadata: sanitizedMeta } : {}),
       },
       include: {
         performers: {
@@ -237,6 +334,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
 // GET - Obtener producto por slug
 export async function GET(request: NextRequest, { params }: RouteParams) {
   try {
+    await releaseDueProducts()
     const { slug } = await params
 
     const product = await prisma.product.findUnique({
@@ -275,6 +373,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: "Product not found" }, { status: 404 })
     }
 
+    const nowMs = Date.now()
     return NextResponse.json({
       id: product.id,
       slug: product.slug,
@@ -288,6 +387,9 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       images: product.images,
       riskLevel: product.riskLevel,
       status: product.status,
+      comingSoon: isProductScheduled(product, nowMs),
+      releaseDate: getProductReleaseDateIso(product),
+      isNew: isProductNew(product, nowMs),
       performers: product.performers.map((pp) => pp.performer),
       categories: product.ProductToCategory.map((pc) => pc.ShopCategory),
       relatedVideos: product.VideoProduct.map((pv) => pv.video),

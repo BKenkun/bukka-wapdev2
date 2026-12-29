@@ -24,9 +24,11 @@ import { Switch } from "@/components/ui/switch"
 import { FileDropzone } from "@/components/ui/file-dropzone"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { VideoSelector } from "@/components/admin/video-selector"
+import { ProductSearch } from "@/components/admin/product-search"
 import { BannerSectionEditor } from "@/components/admin/banner-section-editor"
 import { Badge } from "@/components/ui/badge"
 import { toDateTimeLocalInput } from "@/lib/banner-utils"
+import { isHomeProductGridSection } from "@/lib/home-section-utils"
 
 interface HomeSection {
   id: string
@@ -55,11 +57,21 @@ interface Category {
   slug: string
 }
 
+interface ProductOption {
+  id: string
+  name: string
+  slug: string
+  images?: string[]
+  effectiveStatus?: string
+}
+
 interface HomeSectionEditorProps {
   section: HomeSection
   pages: Page[]
   tags: Tag[]
   categories?: Category[]
+  shopCategories?: Category[]
+  products?: ProductOption[]
   onSave: (id: string, data: Partial<HomeSection>) => Promise<void>
   onClose: () => void
 }
@@ -69,9 +81,12 @@ export function HomeSectionEditor({
   pages,
   tags,
   categories = [],
+  shopCategories = [],
+  products = [],
   onSave,
   onClose,
 }: HomeSectionEditorProps) {
+  const isProductGrid = isHomeProductGridSection(section)
   const [title, setTitle] = useState(section.title || "")
   const [config, setConfig] = useState<Record<string, unknown>>(
     (section.config as Record<string, unknown>) || {}
@@ -104,7 +119,9 @@ export function HomeSectionEditor({
     <Dialog open onOpenChange={onClose}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto text-foreground">
         <DialogHeader>
-          <DialogTitle>Editar Sección: {section.type}</DialogTitle>
+          <DialogTitle>
+            Editar Sección: {isProductGrid ? "Tienda · Grid / Carrusel" : section.type}
+          </DialogTitle>
         </DialogHeader>
 
         <div className="space-y-6 py-4">
@@ -1153,17 +1170,269 @@ export function HomeSectionEditor({
             </div>
           )}
 
-          {/* CATEGORY_FEATURED Config */}
-          {section.type === "CATEGORY_FEATURED" && (
+          {/* PRODUCT_GRID Config (Shop Grid / Carousel on Home) */}
+          {isProductGrid && (
             <>
               <div className="space-y-2">
-                <Label htmlFor="categoryId">ID de categoría</Label>
-                <Input
-                  id="categoryId"
-                  value={(config.categoryId as string) || ""}
-                  onChange={(e) => updateConfig("categoryId", e.target.value)}
-                  placeholder="categoria-id"
-                />
+                <Label htmlFor="productSource">Fuente de productos</Label>
+                <Select
+                  value={(config.source as string) || "latest"}
+                  onValueChange={(value) => updateConfig("source", value)}
+                >
+                  <SelectTrigger id="productSource">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="latest">Últimos productos (+ próximos lanzamientos)</SelectItem>
+                    <SelectItem value="upcoming">Solo próximos lanzamientos programados</SelectItem>
+                    <SelectItem value="popular">Más vendidos / Populares</SelectItem>
+                    <SelectItem value="offers">En oferta / Con descuento</SelectItem>
+                    <SelectItem value="category">Por categoría de tienda</SelectItem>
+                    <SelectItem value="tag">Por tag</SelectItem>
+                    <SelectItem value="manual">Selección manual</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  {config.source === "upcoming"
+                    ? "Muestra únicamente productos con fecha de lanzamiento futura y cuenta atrás."
+                    : config.source === "offers"
+                    ? "Filtra automáticamente los productos activos con precio rebajado."
+                    : config.source === "manual"
+                    ? "Elige exactamente qué productos mostrar y en qué orden (incluidos lanzamientos programados)."
+                    : "Funciona igual que el grid de vídeos: muestra próximos lanzamientos primero y luego los más recientes."}
+                </p>
+              </div>
+
+              {config.source === "category" && (
+                <div className="space-y-2">
+                  <Label>Categoría de tienda</Label>
+                  {shopCategories.length > 0 ? (
+                    <Select
+                      value={(config.categorySlug as string) || ""}
+                      onValueChange={(value) => updateConfig("categorySlug", value)}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Selecciona una categoría de tienda" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {shopCategories.map((cat) => (
+                          <SelectItem key={cat.id} value={cat.slug}>
+                            {cat.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    <Input
+                      value={(config.categorySlug as string) || ""}
+                      onChange={(e) => updateConfig("categorySlug", e.target.value)}
+                      placeholder="slug-categoria-tienda"
+                    />
+                  )}
+                </div>
+              )}
+
+              {config.source === "tag" && (
+                <div className="space-y-2">
+                  <Label>Tag</Label>
+                  {tags.length > 0 ? (
+                    <Select
+                      value={(config.tagSlug as string) || ""}
+                      onValueChange={(value) => updateConfig("tagSlug", value)}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Selecciona un tag" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {tags.map((tag) => (
+                          <SelectItem key={tag.id} value={tag.slug}>
+                            {tag.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      No hay tags disponibles. Crea tags en Admin → Tags
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {config.source === "manual" && (
+                <div className="space-y-2">
+                  <Label>Seleccionar productos</Label>
+                  <ProductSearch
+                    products={products.map((p) => ({
+                      id: p.id,
+                      name:
+                        p.effectiveStatus === "SCHEDULED"
+                          ? `${p.name} (Programado)`
+                          : p.name,
+                      slug: p.slug,
+                      images: p.images,
+                    }))}
+                    selectedIds={
+                      Array.isArray(config.productIds)
+                        ? (config.productIds as string[])
+                        : []
+                    }
+                    onChange={(ids) => updateConfig("productIds", ids)}
+                  />
+                </div>
+              )}
+
+              {/* Modo de visualización */}
+              <div className="space-y-2">
+                <Label htmlFor="productDisplayMode">Visualización</Label>
+                <Select
+                  value={(config.displayMode as string) || "carousel"}
+                  onValueChange={(value) => updateConfig("displayMode", value)}
+                >
+                  <SelectTrigger id="productDisplayMode">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="carousel">Carrusel (scroll horizontal)</SelectItem>
+                    <SelectItem value="grid">Cuadrícula (grid fijo)</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  El carrusel permite deslizar con flechas o arrastrar igual que el carrusel de vídeos; la cuadrícula muestra todos los productos a la vez.
+                </p>
+              </div>
+
+              <div className={config.source === "manual" ? "" : "grid grid-cols-2 gap-4"}>
+                {config.source !== "manual" && (
+                  <div className="space-y-2">
+                    <Label htmlFor="productLimit">Número de productos</Label>
+                    <Select
+                      value={String((config.limit as number) || 8)}
+                      onValueChange={(value) => updateConfig("limit", parseInt(value, 10))}
+                    >
+                      <SelectTrigger id="productLimit">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="3">3 productos</SelectItem>
+                        <SelectItem value="4">4 productos</SelectItem>
+                        <SelectItem value="6">6 productos</SelectItem>
+                        <SelectItem value="8">8 productos</SelectItem>
+                        <SelectItem value="12">12 productos</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <Label htmlFor="productColumns">Columnas (en cuadrícula)</Label>
+                  <Select
+                    value={String((config.columns as number) || 4)}
+                    onValueChange={(value) => updateConfig("columns", parseInt(value, 10))}
+                  >
+                    <SelectTrigger id="productColumns">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="2">2 columnas</SelectItem>
+                      <SelectItem value="3">3 columnas</SelectItem>
+                      <SelectItem value="4">4 columnas</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              {config.source !== "upcoming" &&
+                config.source !== "popular" &&
+                config.source !== "offers" &&
+                config.source !== "manual" && (
+                  <div className="flex items-center justify-between rounded-lg border p-3">
+                    <div>
+                      <Label htmlFor="includeUpcomingProducts">
+                        Mostrar próximos lanzamientos con cuenta atrás
+                      </Label>
+                      <p className="text-xs text-muted-foreground">
+                        Incluye automáticamente los productos programados dentro de su ventana de previsualización.
+                      </p>
+                    </div>
+                    <Switch
+                      id="includeUpcomingProducts"
+                      checked={(config.includeUpcoming as boolean) ?? true}
+                      onCheckedChange={(checked) => updateConfig("includeUpcoming", checked)}
+                    />
+                  </div>
+                )}
+
+              <div className="space-y-3 pt-2 border-t">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <Label htmlFor="showViewAllButton">Botón &quot;Ver toda la tienda&quot;</Label>
+                    <p className="text-xs text-muted-foreground">
+                      Muestra un botón debajo del carrusel o cuadrícula hacia la tienda.
+                    </p>
+                  </div>
+                  <Switch
+                    id="showViewAllButton"
+                    checked={(config.showViewAllButton as boolean) ?? true}
+                    onCheckedChange={(checked) => updateConfig("showViewAllButton", checked)}
+                  />
+                </div>
+
+                {((config.showViewAllButton as boolean) ?? true) && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="viewAllLabel">Texto del botón (opcional)</Label>
+                      <Input
+                        id="viewAllLabel"
+                        value={(config.viewAllLabel as string) || ""}
+                        onChange={(e) => updateConfig("viewAllLabel", e.target.value)}
+                        placeholder="Ver todos los productos"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="viewAllUrl">URL del botón</Label>
+                      <Input
+                        id="viewAllUrl"
+                        value={(config.viewAllUrl as string) || "/shop"}
+                        onChange={(e) => updateConfig("viewAllUrl", e.target.value)}
+                        placeholder="/shop"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+
+          {/* CATEGORY_FEATURED Config (Video Category) */}
+          {section.type === "CATEGORY_FEATURED" && !isProductGrid && (
+            <>
+              <div className="space-y-2">
+                <Label htmlFor="featuredCategorySlug">Categoría de vídeos</Label>
+                {categories.length > 0 ? (
+                  <Select
+                    value={(config.categorySlug as string) || ""}
+                    onValueChange={(value) => updateConfig("categorySlug", value)}
+                  >
+                    <SelectTrigger id="featuredCategorySlug">
+                      <SelectValue placeholder="Selecciona una categoría" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {categories.map((cat) => (
+                        <SelectItem key={cat.id} value={cat.slug}>
+                          {cat.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <Input
+                    id="featuredCategorySlug"
+                    value={(config.categorySlug as string) || ""}
+                    onChange={(e) => updateConfig("categorySlug", e.target.value)}
+                    placeholder="slug-categoria"
+                  />
+                )}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="featuredLimit">Número de videos</Label>

@@ -34,6 +34,12 @@ export type EmailTemplate =
   | "performer/available"
   | "performer/creator-invite"
   | "performer/payout-update"
+  | "performer/creator-security"
+  | "performer/referral-sale"
+  | "performer/referral-milestone"
+  | "performer/monthly-summary"
+  // Marketing
+  | "marketing/campaign"
   // Video
   | "video/available"
   // Product
@@ -115,6 +121,11 @@ export const DEFAULT_EMAIL_SETTINGS: EmailSettings = {
     "performer/available": { subject: "{performerName} is now available on BUKKAKERY!", enabled: true },
     "performer/creator-invite": { subject: "Tu acceso al Portal de Creadoras de BUKKAKERY", enabled: true },
     "performer/payout-update": { subject: "Actualización de tu solicitud de pago en BUKKAKERY", enabled: true },
+    "performer/creator-security": { subject: "Aviso de seguridad · Portal de Creadoras de BUKKAKERY", enabled: true },
+    "performer/referral-sale": { subject: "Nueva comisión generada con tu código · BUKKAKERY", enabled: true },
+    "performer/referral-milestone": { subject: "¡Nuevo logro desbloqueado en BUKKAKERY!", enabled: true },
+    "performer/monthly-summary": { subject: "Tu resumen mensual de referidos · BUKKAKERY", enabled: true },
+    "marketing/campaign": { subject: "Novedades de BUKKAKERY", enabled: true },
     "video/available": { subject: "NEW SCENE: {videoTitle} is now live on BUKKAKERY!", enabled: true },
     "product/available": { subject: "NEW DROP: {productName} is now available in the BUKKAKERY Shop!", enabled: true },
     "preferences/manage-link": { subject: "Manage your BUKKAKERY email preferences", enabled: true },

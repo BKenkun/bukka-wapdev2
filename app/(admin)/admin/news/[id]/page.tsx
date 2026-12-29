@@ -4,6 +4,10 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { IconArrowLeft } from "@tabler/icons-react"
 import { Button } from "@/components/ui/button"
+import {
+  getEditorialPollBySource,
+  getPollPublicState,
+} from "@/lib/editorial-polls"
 
 interface Props {
   params: Promise<{ id: string }>
@@ -12,7 +16,7 @@ interface Props {
 export default async function EditBlogPostPage({ params }: Props) {
   const { id } = await params
 
-  const [post, categories] = await Promise.all([
+  const [post, categories, poll] = await Promise.all([
     prisma.blogPost.findUnique({
       where: { id },
       select: {
@@ -31,11 +35,14 @@ export default async function EditBlogPostPage({ params }: Props) {
       orderBy: { name: "asc" },
       select: { id: true, name: true },
     }),
+    getEditorialPollBySource("blog", id),
   ])
 
   if (!post) {
     notFound()
   }
+
+  const initialPoll = poll ? await getPollPublicState(poll) : null
 
   return (
     <div className="px-4 lg:px-6">
@@ -52,7 +59,7 @@ export default async function EditBlogPostPage({ params }: Props) {
         </p>
       </div>
 
-      <BlogForm post={post} categories={categories} />
+      <BlogForm post={post} categories={categories} initialPoll={initialPoll} />
     </div>
   )
 }

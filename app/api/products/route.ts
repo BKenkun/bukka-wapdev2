@@ -2,6 +2,13 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/auth"
 import { broadcastProductRelease } from "@/lib/release-broadcast"
+import { sanitizeProductMetadata } from "@/lib/product-media"
+import { releaseDueProducts } from "@/lib/product-release"
+import {
+  getProductReleaseDateIso,
+  isProductNew,
+  isProductScheduled,
+} from "@/lib/product-status"
 
 // POST - Crear producto (admin only)
 export async function POST(request: NextRequest) {
@@ -40,6 +47,8 @@ export async function POST(request: NextRequest) {
       productType,
       weight,
       metadata,
+      releaseDate,
+      previewWindowDays,
     } = body
 
     // Verificar slug único
@@ -67,6 +76,56 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Handle SCHEDULED product status without schema changes (stored as DRAFT + metadata.releaseSchedule)
+    let resolvedDbStatus: "DRAFT" | "ACTIVE" | "ARCHIVED" =
+      status === "ACTIVE" || status === "ARCHIVED" ? status : "DRAFT"
+    const rawMetaObj: Record<string, unknown> =
+      metadata && typeof metadata === "object" && !Array.isArray(metadata)
+        ? { ...(metadata as Record<string, unknown>) }
+        : {}
+
+    if (status === "SCHEDULED") {
+      const parsedDate = releaseDate ? new Date(String(releaseDate)) : null
+      if (!parsedDate || Number.isNaN(parsedDate.getTime())) {
+        return NextResponse.json(
+          { error: "Debes indicar una fecha y hora de lanzamiento válida para programar el producto" },
+          { status: 400 }
+        )
+      }
+      const now = new Date()
+      if (parsedDate <= now) {
+        resolvedDbStatus = "ACTIVE"
+        rawMetaObj.releaseSchedule = {
+          scheduled: false,
+          releaseDate: parsedDate.toISOString(),
+          publishedAt: now.toISOString(),
+          previewWindowDays: Number.isFinite(Number(previewWindowDays))
+            ? Number(previewWindowDays)
+            : 10,
+        }
+      } else {
+        resolvedDbStatus = "DRAFT"
+        rawMetaObj.releaseSchedule = {
+          scheduled: true,
+          releaseDate: parsedDate.toISOString(),
+          previewWindowDays: Number.isFinite(Number(previewWindowDays))
+            ? Number(previewWindowDays)
+            : 10,
+        }
+      }
+    } else if (status === "ACTIVE") {
+      rawMetaObj.releaseSchedule = {
+        scheduled: false,
+        releaseDate: new Date().toISOString(),
+        publishedAt: new Date().toISOString(),
+        previewWindowDays: 10,
+      }
+    } else if (rawMetaObj.releaseSchedule) {
+      delete rawMetaObj.releaseSchedule
+    }
+
+    const cleanMetadata = sanitizeProductMetadata(rawMetaObj)
+
     const product = await prisma.product.create({
       data: {
         name,
@@ -78,11 +137,11 @@ export async function POST(request: NextRequest) {
         stock: stock || 0,
         trackInventory: trackInventory ?? true,
         images: images || [],
-        status: status || "DRAFT",
+        status: resolvedDbStatus,
         riskLevel: riskLevel || "LOW_RISK",
         productType: productType || "SIMPLE",
         weight: weight || null,
-        metadata: metadata || undefined,
+        metadata: cleanMetadata ? (cleanMetadata as object) : undefined,
         performers: performerIds?.length
           ? {
               create: performerIds.map((performerId: string) => ({
@@ -152,6 +211,7 @@ export async function POST(request: NextRequest) {
 // GET - Listar productos
 export async function GET(request: NextRequest) {
   try {
+    await releaseDueProducts()
     const { searchParams } = new URL(request.url)
 
     const page = parseInt(searchParams.get("page") || "1")
@@ -231,6 +291,7 @@ export async function GET(request: NextRequest) {
       prisma.product.count({ where }),
     ])
 
+    const nowMs = Date.now()
     const transformedProducts = products.map((product) => ({
       id: product.id,
       slug: product.slug,
@@ -242,6 +303,9 @@ export async function GET(request: NextRequest) {
       stock: product.stock,
       trackInventory: product.trackInventory,
       riskLevel: product.riskLevel,
+      comingSoon: isProductScheduled(product, nowMs),
+      releaseDate: getProductReleaseDateIso(product),
+      isNew: isProductNew(product, nowMs),
       performers: product.performers.map((pp) => pp.performer),
       categories: product.ProductToCategory.map((pc) => pc.ShopCategory),
     }))

@@ -1,5 +1,11 @@
-import { ShopSectionType } from "@prisma/client"
+import { Prisma, ShopSectionType } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
+import { releaseDueProducts } from "@/lib/product-release"
+import {
+  getProductReleaseDateIso,
+  isProductInUpcomingPool,
+  isProductNew,
+} from "@/lib/product-status"
 import { ShopHero } from "./shop-hero"
 import { ShopTrustIcons } from "./shop-trust-icons"
 import { ShopFeaturedCollections } from "./shop-featured-collections"
@@ -327,29 +333,89 @@ async function ProductsGridSection({
     default: orderBy = { createdAt: "desc" }
   }
 
-  const products = await prisma.product.findMany({
-    where: { status: "ACTIVE" },
-    take: limit,
-    orderBy,
-    include: {
-      performers: {
-        include: {
-          performer: { select: { name: true, slug: true } },
+  await releaseDueProducts()
+  const nowMs = Date.now()
+  const includeUpcoming = sort === "newest" || sort === "popular"
+
+  const [activeProducts, upcomingDrafts] = await Promise.all([
+    prisma.product.findMany({
+      where: { status: "ACTIVE" },
+      take: limit,
+      orderBy,
+      include: {
+        performers: {
+          include: {
+            performer: { select: { name: true, slug: true } },
+          },
+        },
+        variants: {
+          where: { isActive: true },
+          select: { stock: true },
+        },
+        ProductToCategory: {
+          include: {
+            ShopCategory: { select: { id: true, name: true } },
+          },
+          take: 1,
         },
       },
-      variants: {
-        where: { isActive: true },
-        select: { stock: true },
-      },
-    },
-  })
+    }),
+    includeUpcoming
+      ? prisma.product.findMany({
+          where: {
+            status: "DRAFT",
+            metadata: { not: Prisma.JsonNull },
+          },
+          orderBy: { createdAt: "desc" },
+          include: {
+            performers: {
+              include: {
+                performer: { select: { name: true, slug: true } },
+              },
+            },
+            variants: {
+              where: { isActive: true },
+              select: { stock: true },
+            },
+            ProductToCategory: {
+              include: {
+                ShopCategory: { select: { id: true, name: true } },
+              },
+              take: 1,
+            },
+          },
+        })
+      : Promise.resolve([]),
+  ])
 
-  const productCache = await getCachedTranslationsBatch(
-    "PRODUCT",
-    products.map((p) => p.id),
-    locale,
-    ["name"]
+  const upcomingProducts = upcomingDrafts
+    .filter((p) => isProductInUpcomingPool(p, nowMs))
+    .sort((a, b) => {
+      const aTime = new Date(getProductReleaseDateIso(a) || 0).getTime()
+      const bTime = new Date(getProductReleaseDateIso(b) || 0).getTime()
+      return aTime - bTime
+    })
+
+  const products = [...upcomingProducts, ...activeProducts].slice(0, limit)
+  const categoryIds = Array.from(
+    new Set(
+      products
+        .map((p) => p.ProductToCategory[0]?.ShopCategory?.id)
+        .filter((id): id is string => Boolean(id))
+    )
   )
+
+  const [productCache, categoryCache] = await Promise.all([
+    getCachedTranslationsBatch(
+      "PRODUCT",
+      products.map((p) => p.id),
+      locale,
+      ["name"]
+    ),
+    categoryIds.length > 0
+      ? getCachedTranslationsBatch("SHOP_CATEGORY", categoryIds, locale, ["name"])
+      : Promise.resolve(new Map()),
+  ])
 
   const colsClass = columns === 2
     ? "grid-cols-1 md:grid-cols-2"
@@ -376,6 +442,8 @@ async function ProductsGridSection({
               const effectiveStock = product.productType === "VARIABLE"
                 ? product.variants.reduce((sum, v) => sum + v.stock, 0)
                 : product.stock
+              const comingSoon = isProductInUpcomingPool(product, nowMs)
+              const firstCat = product.ProductToCategory[0]?.ShopCategory
 
               return (
                 <ProductCard
@@ -392,6 +460,12 @@ async function ProductsGridSection({
                     productType: product.productType,
                     performers: product.performers.map((pp) => pp.performer),
                     createdAt: product.createdAt?.toISOString(),
+                    comingSoon,
+                    releaseDate: getProductReleaseDateIso(product),
+                    isNew: !comingSoon && isProductNew(product, nowMs),
+                    category: firstCat
+                      ? pickBatchTranslation(categoryCache, firstCat.id, "name", firstCat.name)
+                      : null,
                   }}
                 />
               )

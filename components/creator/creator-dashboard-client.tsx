@@ -28,6 +28,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import { Switch } from "@/components/ui/switch"
 import { LocaleSwitcher } from "@/components/locale-switcher"
 import { useLocale, useTranslations } from "@/components/locale-provider"
 import {
@@ -58,6 +59,8 @@ import {
   Loader2,
   ShieldCheck,
   KeyRound,
+  Mail,
+  Bell,
   ArrowUpRight,
   Share2,
 } from "lucide-react"
@@ -76,9 +79,26 @@ export interface CreatorIdentity {
   portalPayoutDetails: string | null
 }
 
+export interface CreatorNotificationPrefsState {
+  instantSale: boolean
+  milestones: boolean
+  monthlySummary: boolean
+}
+
+export interface CreatorCampaignLandingSummary {
+  id: string
+  slug: string
+  title: string
+  headline: string
+  promoCode: string | null
+  expiresAt: string | null
+}
+
 interface CreatorDashboardClientProps {
   initialPerformer: CreatorIdentity
   initialData: ReferralDashboardPayload
+  initialNotificationPrefs?: CreatorNotificationPrefsState
+  initialCampaignLandings?: CreatorCampaignLandingSummary[]
 }
 
 type CreatorTab = "overview" | "conversions" | "payouts" | "settings"
@@ -102,6 +122,8 @@ const labelStyle: React.CSSProperties = {
 export function CreatorDashboardClient({
   initialPerformer,
   initialData,
+  initialNotificationPrefs,
+  initialCampaignLandings = [],
 }: CreatorDashboardClientProps) {
   const router = useRouter()
   const t = useTranslations("affiliatePortal")
@@ -127,6 +149,18 @@ export function CreatorDashboardClient({
   const [copiedMessageCode, setCopiedMessageCode] = React.useState<string | null>(
     null
   )
+  const [campaignLandings, setCampaignLandings] = React.useState<
+    CreatorCampaignLandingSummary[]
+  >(initialCampaignLandings)
+  const [copiedCampaignSlug, setCopiedCampaignSlug] = React.useState<string | null>(
+    null
+  )
+  const [campaignShareCode, setCampaignShareCode] = React.useState<string>(
+    () =>
+      initialData.codes.find((c) => c.isActive)?.code ||
+      initialData.codes[0]?.code ||
+      ""
+  )
 
   // Payout modal
   const [payoutOpen, setPayoutOpen] = React.useState(false)
@@ -149,6 +183,25 @@ export function CreatorDashboardClient({
   const [currentPassword, setCurrentPassword] = React.useState("")
   const [newPassword, setNewPassword] = React.useState("")
   const [savingSettings, setSavingSettings] = React.useState(false)
+  const [notificationPrefs, setNotificationPrefs] =
+    React.useState<CreatorNotificationPrefsState>(
+      initialNotificationPrefs ?? {
+        instantSale: true,
+        milestones: true,
+        monthlySummary: false,
+      }
+    )
+  const [savingNotifications, setSavingNotifications] = React.useState(false)
+
+  // Email change state
+  const [newEmailInput, setNewEmailInput] = React.useState("")
+  const [emailCurrentPassword, setEmailCurrentPassword] = React.useState("")
+  const [savingEmail, setSavingEmail] = React.useState(false)
+  const [cancellingEmail, setCancellingEmail] = React.useState(false)
+  const [pendingEmailChange, setPendingEmailChange] = React.useState<{
+    newEmail: string
+    expiresAt: string
+  } | null>(null)
 
   const periodLabels = React.useMemo<PeriodFilterLabels>(
     () => ({
@@ -217,6 +270,16 @@ export function CreatorDashboardClient({
         const json = await res.json()
         if (json?.performer) setPerformer(json.performer)
         if (json?.summary) setData(json)
+        if (json?.notificationPrefs) {
+          setNotificationPrefs({
+            instantSale: Boolean(json.notificationPrefs.instantSale),
+            milestones: Boolean(json.notificationPrefs.milestones),
+            monthlySummary: Boolean(json.notificationPrefs.monthlySummary),
+          })
+        }
+        if (Array.isArray(json?.activeCampaignLandings)) {
+          setCampaignLandings(json.activeCampaignLandings)
+        }
       } catch {
         toast.error(t("errMetricsFailed"))
       } finally {
@@ -230,6 +293,24 @@ export function CreatorDashboardClient({
     if (preset === "custom" && !from) return
     refreshDashboard(preset, from, to, conversionType, selectedCodeId)
   }, [preset, from, to, conversionType, selectedCodeId, refreshDashboard])
+
+  React.useEffect(() => {
+    if (tab !== "settings") return
+    let active = true
+    fetch("/api/creator/settings/email-change")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!active || !json) return
+        if (typeof json.currentEmail === "string" && json.currentEmail) {
+          setPerformer((prev) => ({ ...prev, portalEmail: json.currentEmail }))
+        }
+        setPendingEmailChange(json.pending ?? null)
+      })
+      .catch(() => null)
+    return () => {
+      active = false
+    }
+  }, [tab])
 
   async function handleLogout() {
     await fetch("/api/creator/auth/logout", { method: "POST" }).catch(() => null)
@@ -265,6 +346,19 @@ export function CreatorDashboardClient({
         setCopiedMessageCode(code)
         toast.success(t("toastMessageCopied"))
         setTimeout(() => setCopiedMessageCode(null), 2000)
+      })
+      .catch(() => toast.error(t("toastCopyFailed")))
+  }
+
+  function copyCampaignLandingLink(slug: string, code: string) {
+    if (!code) return
+    const url = `${window.location.origin}/oferta/${encodeURIComponent(slug)}?ref=${encodeURIComponent(code)}`
+    navigator.clipboard
+      .writeText(url)
+      .then(() => {
+        setCopiedCampaignSlug(slug)
+        toast.success(t("toastCampaignLinkCopied", { code }))
+        setTimeout(() => setCopiedCampaignSlug(null), 2000)
       })
       .catch(() => toast.error(t("toastCopyFailed")))
   }
@@ -339,6 +433,34 @@ export function CreatorDashboardClient({
     }
   }
 
+  async function saveNotificationPrefs(e: React.FormEvent) {
+    e.preventDefault()
+    setSavingNotifications(true)
+    try {
+      const res = await fetch("/api/creator/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ notificationPrefs }),
+      })
+      const json = await res.json().catch(() => null)
+      if (!res.ok) throw new Error(json?.error || t("errNotificationsFailed"))
+      if (json?.notificationPrefs) {
+        setNotificationPrefs({
+          instantSale: Boolean(json.notificationPrefs.instantSale),
+          milestones: Boolean(json.notificationPrefs.milestones),
+          monthlySummary: Boolean(json.notificationPrefs.monthlySummary),
+        })
+      }
+      toast.success(t("toastNotificationsSaved"))
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : t("errNotificationsFailed")
+      )
+    } finally {
+      setSavingNotifications(false)
+    }
+  }
+
   async function changePassword(e: React.FormEvent) {
     e.preventDefault()
     if (newPassword.length < 8) {
@@ -361,6 +483,57 @@ export function CreatorDashboardClient({
       toast.error(err instanceof Error ? err.message : t("errActivateFailed"))
     } finally {
       setSavingSettings(false)
+    }
+  }
+
+  async function requestEmailChange(e: React.FormEvent) {
+    e.preventDefault()
+    const trimmed = newEmailInput.trim().toLowerCase()
+    if (!trimmed || !emailCurrentPassword) return
+    setSavingEmail(true)
+    try {
+      const res = await fetch("/api/creator/settings/email-change", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          newEmail: trimmed,
+          currentPassword: emailCurrentPassword,
+        }),
+      })
+      const json = await res.json().catch(() => null)
+      if (!res.ok) {
+        throw new Error(json?.error || t("errEmailChangeFailed"))
+      }
+      setPendingEmailChange(json?.pending ?? null)
+      setNewEmailInput("")
+      setEmailCurrentPassword("")
+      toast.success(t("toastEmailChangeSent", { email: trimmed }))
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : t("errEmailChangeFailed")
+      )
+    } finally {
+      setSavingEmail(false)
+    }
+  }
+
+  async function cancelPendingEmail() {
+    setCancellingEmail(true)
+    try {
+      const res = await fetch("/api/creator/settings/email-change", {
+        method: "DELETE",
+      })
+      if (!res.ok) {
+        throw new Error(t("errEmailChangeFailed"))
+      }
+      setPendingEmailChange(null)
+      toast.success(t("toastEmailChangeCancelled"))
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : t("errEmailChangeFailed")
+      )
+    } finally {
+      setCancellingEmail(false)
     }
   }
 
@@ -834,6 +1007,157 @@ export function CreatorDashboardClient({
               )}
             </section>
 
+            {/* Active Launch Campaign Landings for 1-Click Referral Sharing */}
+            {campaignLandings.length > 0 && data.codes.length > 0 && (() => {
+              const activeCodeList = data.codes.filter((c) => c.isActive)
+              const selectableCodes =
+                activeCodeList.length > 0 ? activeCodeList : data.codes
+              const activeShareCode =
+                selectableCodes.find((c) => c.code === campaignShareCode)?.code ||
+                selectableCodes[0]?.code ||
+                ""
+
+              return (
+                <section className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2
+                        className="text-xs font-bold uppercase tracking-[0.16em]"
+                        style={{ color: "var(--text-primary)" }}
+                      >
+                        {t("activeCampaignsTitle")}
+                      </h2>
+                      <p
+                        className="text-xs mt-0.5"
+                        style={{ color: "var(--text-muted)" }}
+                      >
+                        {t("activeCampaignsDesc")}
+                      </p>
+                    </div>
+                    {selectableCodes.length > 1 && (
+                      <Select
+                        value={activeShareCode}
+                        onValueChange={setCampaignShareCode}
+                      >
+                        <SelectTrigger
+                          className="h-8 w-[190px] rounded-none text-xs font-mono"
+                          style={inputStyle}
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent className="rounded-none" style={surfaceStyle}>
+                          {selectableCodes.map((c) => (
+                            <SelectItem key={c.id} value={c.code} className="font-mono">
+                              {c.code}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  </div>
+
+                  <div
+                    className="border divide-y"
+                    style={{
+                      ...surfaceStyle,
+                      borderColor: "var(--border-color)",
+                    }}
+                  >
+                    {campaignLandings.map((landing) => {
+                      const expiryStr = landing.expiresAt
+                        ? new Date(landing.expiresAt).toLocaleDateString(activeLocale, {
+                            day: "2-digit",
+                            month: "short",
+                            year: "numeric",
+                          })
+                        : null
+                      const fullPath = `/oferta/${landing.slug}?ref=${encodeURIComponent(activeShareCode)}`
+
+                      return (
+                        <div
+                          key={landing.id}
+                          className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <div
+                              className="text-sm font-bold truncate"
+                              style={{ color: "var(--text-primary)" }}
+                            >
+                              {landing.title}
+                            </div>
+                            <div
+                              className="text-xs flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums"
+                              style={{ color: "var(--text-muted)" }}
+                            >
+                              <span className="font-mono">{fullPath}</span>
+                              {landing.promoCode && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span>
+                                    {t("campaignPromoLabel")}{" "}
+                                    <strong
+                                      className="font-mono"
+                                      style={{ color: "var(--accent-color, #FA4860)" }}
+                                    >
+                                      {landing.promoCode}
+                                    </strong>
+                                  </span>
+                                </>
+                              )}
+                              {expiryStr && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span>
+                                    {t("campaignEndsLabel", { date: expiryStr })}
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                copyCampaignLandingLink(landing.slug, activeShareCode)
+                              }
+                              className="h-9 px-3.5 border text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 hover:opacity-80 transition-opacity cursor-pointer whitespace-nowrap shrink-0"
+                              style={{
+                                borderColor: "var(--border-color)",
+                                backgroundColor: "var(--form-input-bg)",
+                                color: "var(--text-primary)",
+                              }}
+                            >
+                              {copiedCampaignSlug === landing.slug ? (
+                                <Check className="size-3.5 text-emerald-600" />
+                              ) : (
+                                <Copy className="size-3.5 opacity-70" />
+                              )}
+                              {t("copyCampaignLink")}
+                            </button>
+                            <a
+                              href={fullPath}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label={landing.title}
+                              className="h-9 w-9 border inline-flex items-center justify-center hover:opacity-80 transition-opacity shrink-0"
+                              style={{
+                                borderColor: "var(--border-color)",
+                                backgroundColor: "var(--form-input-bg)",
+                                color: "var(--text-primary)",
+                              }}
+                            >
+                              <ArrowUpRight className="size-4" />
+                            </a>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </section>
+              )
+            })()}
+
             {/* Period Filters */}
             <PeriodFilterBar
               preset={preset}
@@ -1161,7 +1485,7 @@ export function CreatorDashboardClient({
         )}
 
         {tab === "settings" && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="space-y-6">
             <section className="border p-6 space-y-5" style={surfaceStyle}>
               <div>
                 <h3
@@ -1179,36 +1503,38 @@ export function CreatorDashboardClient({
               </div>
 
               <form onSubmit={savePayoutSettings} className="space-y-4">
-                <div className="space-y-2">
-                  <label
-                    className="block text-xs font-bold uppercase tracking-wider"
-                    style={labelStyle}
-                  >
-                    {t("preferredMethodLabel")}
-                  </label>
-                  <Input
-                    value={settingsMethod}
-                    onChange={(e) => setSettingsMethod(e.target.value)}
-                    placeholder={t("preferredMethodPlaceholder")}
-                    className="rounded-none h-11"
-                    style={inputStyle}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label
-                    className="block text-xs font-bold uppercase tracking-wider"
-                    style={labelStyle}
-                  >
-                    {t("payoutDetailsLabel")}
-                  </label>
-                  <Textarea
-                    rows={3}
-                    value={settingsDetails}
-                    onChange={(e) => setSettingsDetails(e.target.value)}
-                    placeholder={t("payoutDetailsPlaceholder")}
-                    className="rounded-none"
-                    style={inputStyle}
-                  />
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <label
+                      className="block text-xs font-bold uppercase tracking-wider"
+                      style={labelStyle}
+                    >
+                      {t("preferredMethodLabel")}
+                    </label>
+                    <Input
+                      value={settingsMethod}
+                      onChange={(e) => setSettingsMethod(e.target.value)}
+                      placeholder={t("preferredMethodPlaceholder")}
+                      className="rounded-none h-11"
+                      style={inputStyle}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label
+                      className="block text-xs font-bold uppercase tracking-wider"
+                      style={labelStyle}
+                    >
+                      {t("payoutDetailsLabel")}
+                    </label>
+                    <Textarea
+                      rows={3}
+                      value={settingsDetails}
+                      onChange={(e) => setSettingsDetails(e.target.value)}
+                      placeholder={t("payoutDetailsPlaceholder")}
+                      className="rounded-none"
+                      style={inputStyle}
+                    />
+                  </div>
                 </div>
                 <button
                   type="submit"
@@ -1227,70 +1553,330 @@ export function CreatorDashboardClient({
                   className="text-sm font-bold uppercase tracking-wider flex items-center gap-2"
                   style={{ color: "var(--text-primary)" }}
                 >
-                  <KeyRound
+                  <Bell
                     className="size-4"
                     style={{ color: "var(--accent-color, #FA4860)" }}
                   />
-                  {t("settingsSecurityTitle")}
+                  {t("settingsNotificationsTitle")}
                 </h3>
                 <p
-                  className="text-xs mt-1"
+                  className="text-xs mt-1 leading-relaxed"
                   style={{ color: "var(--text-muted)" }}
                 >
-                  {t("settingsSecurityDesc")}
+                  {t("settingsNotificationsDesc")}
                 </p>
               </div>
 
-              <form onSubmit={changePassword} className="space-y-4">
-                <div className="space-y-2">
-                  <label
-                    className="block text-xs font-bold uppercase tracking-wider"
-                    style={labelStyle}
-                  >
-                    {t("currentPasswordLabel")}
-                  </label>
-                  <Input
-                    type="password"
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                    className="rounded-none h-11"
-                    style={inputStyle}
-                    required
-                  />
+              <form onSubmit={saveNotificationPrefs} className="space-y-4">
+                <div
+                  className="divide-y border"
+                  style={{ borderColor: "var(--border-color)" }}
+                >
+                  <div className="p-4 flex items-center justify-between gap-4">
+                    <div className="space-y-0.5 min-w-0">
+                      <div
+                        className="text-xs font-bold uppercase tracking-wider"
+                        style={{ color: "var(--text-primary)" }}
+                      >
+                        {t("notifInstantSaleTitle")}
+                      </div>
+                      <p
+                        className="text-xs leading-relaxed"
+                        style={{ color: "var(--text-muted)" }}
+                      >
+                        {t("notifInstantSaleDesc")}
+                      </p>
+                    </div>
+                    <Switch
+                      checked={notificationPrefs.instantSale}
+                      onCheckedChange={(checked) =>
+                        setNotificationPrefs((prev) => ({
+                          ...prev,
+                          instantSale: Boolean(checked),
+                        }))
+                      }
+                      aria-label={t("notifInstantSaleTitle")}
+                    />
+                  </div>
+
+                  <div className="p-4 flex items-center justify-between gap-4">
+                    <div className="space-y-0.5 min-w-0">
+                      <div
+                        className="text-xs font-bold uppercase tracking-wider"
+                        style={{ color: "var(--text-primary)" }}
+                      >
+                        {t("notifMilestonesTitle")}
+                      </div>
+                      <p
+                        className="text-xs leading-relaxed"
+                        style={{ color: "var(--text-muted)" }}
+                      >
+                        {t("notifMilestonesDesc")}
+                      </p>
+                    </div>
+                    <Switch
+                      checked={notificationPrefs.milestones}
+                      onCheckedChange={(checked) =>
+                        setNotificationPrefs((prev) => ({
+                          ...prev,
+                          milestones: Boolean(checked),
+                        }))
+                      }
+                      aria-label={t("notifMilestonesTitle")}
+                    />
+                  </div>
+
+                  <div className="p-4 flex items-center justify-between gap-4">
+                    <div className="space-y-0.5 min-w-0">
+                      <div
+                        className="text-xs font-bold uppercase tracking-wider"
+                        style={{ color: "var(--text-primary)" }}
+                      >
+                        {t("notifMonthlySummaryTitle")}
+                      </div>
+                      <p
+                        className="text-xs leading-relaxed"
+                        style={{ color: "var(--text-muted)" }}
+                      >
+                        {t("notifMonthlySummaryDesc")}
+                      </p>
+                    </div>
+                    <Switch
+                      checked={notificationPrefs.monthlySummary}
+                      onCheckedChange={(checked) =>
+                        setNotificationPrefs((prev) => ({
+                          ...prev,
+                          monthlySummary: Boolean(checked),
+                        }))
+                      }
+                      aria-label={t("notifMonthlySummaryTitle")}
+                    />
+                  </div>
                 </div>
-                <div className="space-y-2">
-                  <label
-                    className="block text-xs font-bold uppercase tracking-wider"
-                    style={labelStyle}
-                  >
-                    {t("newPasswordLabel")}
-                  </label>
-                  <Input
-                    type="password"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder={t("newPasswordPlaceholder")}
-                    className="rounded-none h-11"
-                    style={inputStyle}
-                    required
-                    minLength={8}
-                  />
-                </div>
+
                 <button
                   type="submit"
-                  disabled={savingSettings}
-                  className="px-6 py-3 border text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 hover:opacity-80 transition-opacity cursor-pointer disabled:opacity-50"
-                  style={{
-                    borderColor: "var(--border-color)",
-                    backgroundColor: "var(--form-input-bg)",
-                    color: "var(--text-primary)",
-                  }}
+                  disabled={savingNotifications}
+                  className="btn-primary uppercase tracking-wider inline-flex items-center justify-center gap-2 px-6 py-3 text-xs font-bold disabled:opacity-50"
                 >
-                  {savingSettings && <Loader2 className="size-4 animate-spin" />}
-                  {t("updatePasswordBtn")}
+                  {savingNotifications && (
+                    <Loader2 className="size-4 animate-spin" />
+                  )}
+                  {t("saveNotificationsBtn")}
                 </button>
               </form>
             </section>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <section className="border p-6 space-y-5" style={surfaceStyle}>
+                <div>
+                  <h3
+                    className="text-sm font-bold uppercase tracking-wider flex items-center gap-2"
+                    style={{ color: "var(--text-primary)" }}
+                  >
+                    <Mail
+                      className="size-4"
+                      style={{ color: "var(--accent-color, #FA4860)" }}
+                    />
+                    {t("settingsEmailTitle")}
+                  </h3>
+                  <p
+                    className="text-xs mt-1 leading-relaxed"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    {t("settingsEmailDesc")}
+                  </p>
+                </div>
+
+                <div
+                  className="border px-3.5 py-2.5 flex items-center justify-between gap-3"
+                  style={{
+                    borderColor: "var(--border-color)",
+                    backgroundColor: "var(--form-input-bg)",
+                  }}
+                >
+                  <div className="min-w-0">
+                    <div
+                      className="text-[10px] font-bold uppercase tracking-wider"
+                      style={{ color: "var(--text-muted)" }}
+                    >
+                      {t("currentEmailLabel")}
+                    </div>
+                    <div
+                      className="text-xs font-semibold truncate mt-0.5"
+                      style={{ color: "var(--text-primary)" }}
+                    >
+                      {performer.portalEmail}
+                    </div>
+                  </div>
+                </div>
+
+                {pendingEmailChange && (
+                  <div
+                    className="border p-3.5 space-y-2.5"
+                    style={{
+                      borderColor: "rgba(217, 119, 6, 0.45)",
+                      backgroundColor: "rgba(217, 119, 6, 0.08)",
+                    }}
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <p
+                        className="text-[11px] font-bold uppercase tracking-wider"
+                        style={{ color: "#d97706" }}
+                      >
+                        {t("pendingEmailTitle")}
+                      </p>
+                      <p
+                        className="text-xs leading-relaxed break-words"
+                        style={{ color: "var(--text-primary)" }}
+                      >
+                        {t("pendingEmailDesc", {
+                          email: pendingEmailChange.newEmail,
+                        })}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={cancelPendingEmail}
+                      disabled={cancellingEmail}
+                      className="text-[11px] font-bold uppercase tracking-wider underline hover:opacity-80 cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
+                      style={{ color: "var(--text-primary)" }}
+                    >
+                      {cancellingEmail && (
+                        <Loader2 className="size-3 animate-spin" />
+                      )}
+                      {t("cancelEmailChangeBtn")}
+                    </button>
+                  </div>
+                )}
+
+                <form onSubmit={requestEmailChange} className="space-y-4">
+                  <div className="space-y-2">
+                    <label
+                      className="block text-xs font-bold uppercase tracking-wider"
+                      style={labelStyle}
+                    >
+                      {t("newEmailLabel")}
+                    </label>
+                    <Input
+                      type="email"
+                      autoComplete="email"
+                      value={newEmailInput}
+                      onChange={(e) => setNewEmailInput(e.target.value)}
+                      placeholder={t("newEmailPlaceholder")}
+                      className="rounded-none h-11"
+                      style={inputStyle}
+                      required
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label
+                      className="block text-xs font-bold uppercase tracking-wider"
+                      style={labelStyle}
+                    >
+                      {t("currentPasswordLabel")}
+                    </label>
+                    <Input
+                      type="password"
+                      autoComplete="current-password"
+                      value={emailCurrentPassword}
+                      onChange={(e) => setEmailCurrentPassword(e.target.value)}
+                      className="rounded-none h-11"
+                      style={inputStyle}
+                      required
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={savingEmail}
+                    className="px-6 py-3 border text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 hover:opacity-80 transition-opacity cursor-pointer disabled:opacity-50"
+                    style={{
+                      borderColor: "var(--border-color)",
+                      backgroundColor: "var(--form-input-bg)",
+                      color: "var(--text-primary)",
+                    }}
+                  >
+                    {savingEmail && <Loader2 className="size-4 animate-spin" />}
+                    {t("requestEmailChangeBtn")}
+                  </button>
+                </form>
+              </section>
+
+              <section className="border p-6 space-y-5" style={surfaceStyle}>
+                <div>
+                  <h3
+                    className="text-sm font-bold uppercase tracking-wider flex items-center gap-2"
+                    style={{ color: "var(--text-primary)" }}
+                  >
+                    <KeyRound
+                      className="size-4"
+                      style={{ color: "var(--accent-color, #FA4860)" }}
+                    />
+                    {t("settingsSecurityTitle")}
+                  </h3>
+                  <p
+                    className="text-xs mt-1 leading-relaxed"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    {t("settingsSecurityDesc")}
+                  </p>
+                </div>
+
+                <form onSubmit={changePassword} className="space-y-4">
+                  <div className="space-y-2">
+                    <label
+                      className="block text-xs font-bold uppercase tracking-wider"
+                      style={labelStyle}
+                    >
+                      {t("currentPasswordLabel")}
+                    </label>
+                    <Input
+                      type="password"
+                      autoComplete="current-password"
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      className="rounded-none h-11"
+                      style={inputStyle}
+                      required
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label
+                      className="block text-xs font-bold uppercase tracking-wider"
+                      style={labelStyle}
+                    >
+                      {t("newPasswordLabel")}
+                    </label>
+                    <Input
+                      type="password"
+                      autoComplete="new-password"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder={t("newPasswordPlaceholder")}
+                      className="rounded-none h-11"
+                      style={inputStyle}
+                      required
+                      minLength={8}
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={savingSettings}
+                    className="px-6 py-3 border text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 hover:opacity-80 transition-opacity cursor-pointer disabled:opacity-50"
+                    style={{
+                      borderColor: "var(--border-color)",
+                      backgroundColor: "var(--form-input-bg)",
+                      color: "var(--text-primary)",
+                    }}
+                  >
+                    {savingSettings && (
+                      <Loader2 className="size-4 animate-spin" />
+                    )}
+                    {t("updatePasswordBtn")}
+                  </button>
+                </form>
+              </section>
+            </div>
           </div>
         )}
 

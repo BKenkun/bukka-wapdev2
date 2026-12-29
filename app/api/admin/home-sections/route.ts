@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/auth"
+import {
+  buildNewHomeSectionPayload,
+  type VirtualHomeSectionType,
+} from "@/lib/home-section-utils"
 
 async function checkIsAdmin(userId: string | undefined): Promise<boolean> {
   if (!userId) return false
@@ -33,6 +37,16 @@ export async function GET() {
   }
 }
 
+const VALID_VIRTUAL_TYPES = new Set<VirtualHomeSectionType>([
+  "HERO",
+  "VIDEO_GRID",
+  "PRODUCT_GRID",
+  "ACTRESS_GRID",
+  "CTA_BANNER",
+  "COUNTDOWN",
+  "CATEGORY_FEATURED",
+])
+
 // POST - Crear nueva sección (admin)
 export async function POST(request: Request) {
   try {
@@ -43,6 +57,19 @@ export async function POST(request: Request) {
 
     const body = await request.json()
     const { type, title, enabled, order, config } = body
+
+    if (typeof type !== "string" || !VALID_VIRTUAL_TYPES.has(type as VirtualHomeSectionType)) {
+      return NextResponse.json(
+        { error: "Tipo de sección no válido" },
+        { status: 400 }
+      )
+    }
+
+    const defaults = buildNewHomeSectionPayload(type as VirtualHomeSectionType)
+    const mergedConfig =
+      config && typeof config === "object" && !Array.isArray(config)
+        ? { ...defaults.config, ...config }
+        : defaults.config
 
     // Get the next order value if not provided
     let sectionOrder = order
@@ -55,11 +82,11 @@ export async function POST(request: Request) {
 
     const section = await prisma.homeSection.create({
       data: {
-        type,
-        title,
+        type: defaults.type,
+        title: title !== undefined ? title : defaults.title,
         enabled: enabled ?? true,
         order: sectionOrder,
-        config: config ?? {},
+        config: mergedConfig,
       },
     })
 

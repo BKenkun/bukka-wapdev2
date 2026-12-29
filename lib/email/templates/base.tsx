@@ -11,8 +11,24 @@ import {
 } from "@react-email/components"
 import * as React from "react"
 
+import { AsyncLocalStorage } from "node:async_hooks"
 import { resolveLocale, type AppLocale } from "@/lib/i18n/config"
 import { getEmailCopy } from "../i18n"
+
+export interface EmailFooterContextValue {
+  locale?: AppLocale
+  unsubscribeUrl?: string | null
+  preferencesUrl?: string | null
+}
+
+const emailFooterStorage = new AsyncLocalStorage<EmailFooterContextValue>()
+
+export function runWithEmailFooterContext<T>(
+  value: EmailFooterContextValue,
+  fn: () => T
+): T {
+  return emailFooterStorage.run(value, fn)
+}
 
 interface BaseEmailProps {
   preview: string
@@ -35,9 +51,18 @@ export function BaseEmail({
   preferencesUrl,
   locale,
 }: BaseEmailProps) {
-  const effectiveLocale = resolveLocale(locale)
+  const footerCtx = emailFooterStorage.getStore() || {}
+  const effectiveLocale = resolveLocale(locale ?? footerCtx.locale)
+  const resolvedUnsubscribeUrl =
+    unsubscribeUrl !== undefined ? unsubscribeUrl : footerCtx.unsubscribeUrl
+  const resolvedPreferencesUrl =
+    preferencesUrl !== undefined ? preferencesUrl : footerCtx.preferencesUrl
+
   const copy = getEmailCopy(effectiveLocale).base
-  const hasUnsubscribeControls = Boolean(unsubscribeUrl || preferencesUrl)
+  const isNotificationEmail = Boolean(resolvedUnsubscribeUrl)
+  const hasFooterPreferenceLinks = Boolean(
+    resolvedUnsubscribeUrl || resolvedPreferencesUrl
+  )
 
   return (
     <Html lang={effectiveLocale}>
@@ -66,7 +91,7 @@ export function BaseEmail({
           {/* Footer */}
           <Section style={footer}>
             <Text style={footerText}>
-              {hasUnsubscribeControls ? (
+              {isNotificationEmail ? (
                 <>
                   {copy.notificationLine1}
                   <br />
@@ -80,16 +105,16 @@ export function BaseEmail({
                 </>
               )}
             </Text>
-            {hasUnsubscribeControls && (
+            {hasFooterPreferenceLinks && (
               <Text style={footerLinks}>
-                {preferencesUrl && (
-                  <Link href={preferencesUrl} style={footerLinkStrong}>
+                {resolvedPreferencesUrl && (
+                  <Link href={resolvedPreferencesUrl} style={footerLinkStrong}>
                     {copy.managePreferences}
                   </Link>
                 )}
-                {preferencesUrl && unsubscribeUrl ? " · " : ""}
-                {unsubscribeUrl && (
-                  <Link href={unsubscribeUrl} style={footerLink}>
+                {resolvedPreferencesUrl && resolvedUnsubscribeUrl ? " · " : ""}
+                {resolvedUnsubscribeUrl && (
+                  <Link href={resolvedUnsubscribeUrl} style={footerLink}>
                     {copy.unsubscribeOneClick}
                   </Link>
                 )}
