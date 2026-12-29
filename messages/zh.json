@@ -1638,6 +1638,22 @@
     "tabOfficialSelection": "官方精选",
     "tabBrowsePerformers": "浏览演员画廊",
     "searchPerformerPlaceholder": "按名称搜索...",
-    "loadMorePhotos": "加载更多照片"
+    "loadMorePhotos": "加载更多照片",
+    "bannerEyebrow": "数字限量版",
+    "bannerHeadline": "官方 {year} PDF日历 — 官方典藏版或个性定制",
+    "bannerCtaLabel": "打开工作室",
+    "defaultCampaignTitle": "典藏画册日历 {year}",
+    "defaultCampaignSubtitle": "高分辨率数字PDF典藏版。包含封面、12个月份插页和封底，适合屏幕浏览或高清打印。",
+    "shopCardOfficialTitle": "典藏画册日历 {year} (PDF)",
+    "shopCardCustomTitle": "个性定制日历 {year} (PDF)",
+    "shopCardPerformerTitle": "{year} 日历 — {name} (PDF)",
+    "shopCardBadge": "数字PDF {year}"
+  },
+  "referralBanner": {
+    "couponOwner": "{owner} 的优惠码 ({code})",
+    "appliedDiscount": "已生效 — 首笔付款立减 {percent}%。",
+    "appliedGeneric": "已应用于您的订单。",
+    "choosePlan": "选择方案",
+    "dismiss": "关闭"
   }
 }

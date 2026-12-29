@@ -472,3 +472,79 @@ export function sanitizeCalendarCampaignConfig(raw: unknown): CalendarCampaignCo
     updatedAt: typeof obj.updatedAt === "string" ? obj.updatedAt : null,
   }
 }
+
+function normalizeCalendarCopy(value: string | null | undefined): string {
+  return (value || "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+}
+
+export function isDefaultSpanishBannerEyebrow(value: string | null | undefined): boolean {
+  const n = normalizeCalendarCopy(value)
+  return !n || n === "edicion limitada digital"
+}
+
+export function isDefaultSpanishBannerHeadline(
+  value: string | null | undefined,
+  year: number
+): boolean {
+  const n = normalizeCalendarCopy(value)
+  if (!n) return true
+  return (
+    n === `calendario oficial ${year} en pdf — ediciones oficiales o personalizado` ||
+    n === `calendario oficial ${year} en pdf - ediciones oficiales o personalizado` ||
+    /^calendario oficial \d{4} en pdf\s*[—-]\s*ediciones oficiales o personalizado$/.test(n)
+  )
+}
+
+export function isDefaultSpanishBannerCta(value: string | null | undefined): boolean {
+  const n = normalizeCalendarCopy(value)
+  return !n || n === "abrir estudio"
+}
+
+export function isDefaultSpanishCampaignTitle(value: string | null | undefined): boolean {
+  const n = normalizeCalendarCopy(value)
+  return (
+    !n ||
+    /^calendario (editorial|digital|oficial) \d{4}(\s*\(pdf\))?$/.test(n) ||
+    /^calendario personalizado \d{4}(\s*\(pdf\))?$/.test(n)
+  )
+}
+
+export function isDefaultSpanishCampaignSubtitle(value: string | null | undefined): boolean {
+  const n = normalizeCalendarCopy(value)
+  return (
+    !n ||
+    n.startsWith("edicion digital coleccionista en pdf de alta resolucion")
+  )
+}
+
+export interface CalendarCardMeta {
+  year: number
+  mode: "curated" | "performer" | "custom" | "campaign"
+}
+
+export function extractCalendarCardMetaFromProductMeta(
+  metadata: unknown,
+  fallbackYear: number
+): CalendarCardMeta | null {
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return null
+  const meta = metadata as Record<string, unknown>
+  if (meta.digitalType !== "PDF_CALENDAR") return null
+  const rawYear = Number(meta.calendarYear)
+  const year =
+    Number.isInteger(rawYear) && rawYear >= 2025 && rawYear <= 2099
+      ? rawYear
+      : fallbackYear
+  const mode =
+    meta.calendarMode === "curated" ||
+    meta.calendarMode === "performer" ||
+    meta.calendarMode === "custom"
+      ? meta.calendarMode
+      : "campaign"
+  return { year, mode }
+}
+

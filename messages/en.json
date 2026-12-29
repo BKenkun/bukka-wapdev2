@@ -1638,6 +1638,22 @@
     "tabOfficialSelection": "Official Selection",
     "tabBrowsePerformers": "Browse Performers",
     "searchPerformerPlaceholder": "Search performer by name...",
-    "loadMorePhotos": "Load more photos"
+    "loadMorePhotos": "Load more photos",
+    "bannerEyebrow": "Limited Digital Edition",
+    "bannerHeadline": "Official {year} PDF Calendar — Official Editions or Custom",
+    "bannerCtaLabel": "Open studio",
+    "defaultCampaignTitle": "Editorial Calendar {year}",
+    "defaultCampaignSubtitle": "Collector’s high-resolution digital PDF edition. Cover, 12 monthly plates, and back cover ready for screen or print.",
+    "shopCardOfficialTitle": "Editorial Calendar {year} (PDF)",
+    "shopCardCustomTitle": "Custom Calendar {year} (PDF)",
+    "shopCardPerformerTitle": "{year} Calendar — {name} (PDF)",
+    "shopCardBadge": "DIGITAL PDF {year}"
+  },
+  "referralBanner": {
+    "couponOwner": "{owner}’s coupon ({code})",
+    "appliedDiscount": "applied — {percent}% off your first payment.",
+    "appliedGeneric": "applied to your purchase.",
+    "choosePlan": "Choose your plan",
+    "dismiss": "Dismiss"
   }
 }

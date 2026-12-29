@@ -1638,6 +1638,22 @@
     "tabOfficialSelection": "Selezione Ufficiale",
     "tabBrowsePerformers": "Esplora Protagoniste",
     "searchPerformerPlaceholder": "Cerca per nome...",
-    "loadMorePhotos": "Carica altre foto"
+    "loadMorePhotos": "Carica altre foto",
+    "bannerEyebrow": "Edizione Limitata Digitale",
+    "bannerHeadline": "Calendario Ufficiale {year} in PDF — Edizioni Ufficiali o Personalizzato",
+    "bannerCtaLabel": "Apri studio",
+    "defaultCampaignTitle": "Calendario Editoriale {year}",
+    "defaultCampaignSubtitle": "Edizione digitale da collezione in PDF ad alta risoluzione. Copertina, 12 tavole mensili e retro pronti per schermo o stampa.",
+    "shopCardOfficialTitle": "Calendario Editoriale {year} (PDF)",
+    "shopCardCustomTitle": "Calendario Personalizzato {year} (PDF)",
+    "shopCardPerformerTitle": "Calendario {year} — {name} (PDF)",
+    "shopCardBadge": "PDF DIGITALE {year}"
+  },
+  "referralBanner": {
+    "couponOwner": "Coupon di {owner} ({code})",
+    "appliedDiscount": "applicato — {percent}% di sconto sul tuo primo pagamento.",
+    "appliedGeneric": "applicato al tuo acquisto.",
+    "choosePlan": "Scegli il tuo piano",
+    "dismiss": "Chiudi"
   }
 }

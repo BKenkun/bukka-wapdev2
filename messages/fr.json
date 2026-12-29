@@ -1638,6 +1638,22 @@
     "tabOfficialSelection": "Sélection Officielle",
     "tabBrowsePerformers": "Explorer les Modèles",
     "searchPerformerPlaceholder": "Rechercher par nom...",
-    "loadMorePhotos": "Charger plus de photos"
+    "loadMorePhotos": "Charger plus de photos",
+    "bannerEyebrow": "Édition Limitée Numérique",
+    "bannerHeadline": "Calendrier Officiel {year} en PDF — Éditions Officielles ou Personnalisé",
+    "bannerCtaLabel": "Ouvrir le studio",
+    "defaultCampaignTitle": "Calendrier Éditorial {year}",
+    "defaultCampaignSubtitle": "Édition numérique collector en PDF haute résolution. Couverture, 12 planches mensuelles et dos prêts pour écran ou impression.",
+    "shopCardOfficialTitle": "Calendrier Éditorial {year} (PDF)",
+    "shopCardCustomTitle": "Calendrier Personnalisé {year} (PDF)",
+    "shopCardPerformerTitle": "Calendrier {year} — {name} (PDF)",
+    "shopCardBadge": "PDF NUMÉRIQUE {year}"
+  },
+  "referralBanner": {
+    "couponOwner": "Code promo de {owner} ({code})",
+    "appliedDiscount": "appliqué — {percent}% de réduction sur votre premier paiement.",
+    "appliedGeneric": "appliqué à votre achat.",
+    "choosePlan": "Choisir votre offre",
+    "dismiss": "Fermer"
   }
 }

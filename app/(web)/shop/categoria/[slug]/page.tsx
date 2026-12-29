@@ -18,6 +18,11 @@ import {
   getCachedTranslationsBatch,
   pickBatchTranslation,
 } from "@/lib/i18n/content-translation"
+import {
+  extractCalendarCardMetaFromProductMeta,
+  getDefaultCampaignYear,
+} from "@/lib/calendar-config"
+import { buildCalendarStudioUrlFromMeta } from "@/lib/calendar-server"
 
 interface PageProps {
   params: Promise<{ slug: string }>
@@ -294,24 +299,37 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
           {/* Products Grid */}
           {products.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-              {products.map((product) => (
-                <ProductCard
-                  key={product.id}
-                  product={{
-                    id: product.id,
-                    slug: product.slug,
-                    name: product.name,
-                    price: Number(product.price),
-                    compareAtPrice: product.compareAtPrice ? Number(product.compareAtPrice) : null,
-                    images: product.images,
-                    stock: product.stock,
-                    trackInventory: product.trackInventory,
-                    productType: product.productType,
-                    performers: product.performers.map((pp) => pp.performer),
-                    createdAt: product.createdAt?.toISOString(),
-                  }}
-                />
-              ))}
+              {products.map((product) => {
+                const calendarStudioUrl = buildCalendarStudioUrlFromMeta(product.metadata)
+                const calendarCardMeta = calendarStudioUrl
+                  ? extractCalendarCardMetaFromProductMeta(
+                      product.metadata,
+                      getDefaultCampaignYear()
+                    )
+                  : null
+                return (
+                  <ProductCard
+                    key={product.id}
+                    product={{
+                      id: product.id,
+                      slug: product.slug,
+                      name: product.name,
+                      price: Number(product.price),
+                      compareAtPrice: product.compareAtPrice ? Number(product.compareAtPrice) : null,
+                      images: product.images,
+                      stock: product.stock,
+                      trackInventory: product.trackInventory,
+                      productType: product.productType,
+                      performers: product.performers.map((pp) => pp.performer),
+                      createdAt: product.createdAt?.toISOString(),
+                      calendarStudioUrl,
+                      calendarBadgeLabel: calendarCardMeta ? `PDF ${calendarCardMeta.year}` : null,
+                      calendarYear: calendarCardMeta?.year ?? null,
+                      calendarMode: calendarCardMeta?.mode ?? null,
+                    }}
+                  />
+                )
+              })}
             </div>
           ) : (
             <div className="text-center py-20">

@@ -3,7 +3,10 @@ import { prisma } from "@/lib/prisma"
 import { ProductCard, type ProductCardItem } from "@/components/shop/product-card"
 import { ShopSectionRenderer } from "@/components/shop/shop-section-renderer"
 import { CalendarCampaignBanner } from "@/components/calendar/calendar-campaign-banner"
-import { isCampaignCurrentlyActive } from "@/lib/calendar-config"
+import {
+  extractCalendarCardMetaFromProductMeta,
+  isCampaignCurrentlyActive,
+} from "@/lib/calendar-config"
 import {
   buildCalendarStudioUrlFromMeta,
   getActiveCalendarShopCard,
@@ -193,6 +196,9 @@ export default async function TiendaPage({
     const calendarStudioUrl = calendarActive
       ? buildCalendarStudioUrlFromMeta(p.metadata)
       : null
+    const calendarCardMeta = calendarStudioUrl
+      ? extractCalendarCardMetaFromProductMeta(p.metadata, calendarConfig.year)
+      : null
 
     return {
       id: p.id,
@@ -213,7 +219,11 @@ export default async function TiendaPage({
         ? pickBatchTranslation(categoryNameCache, firstCat.id, "name", firstCat.name)
         : null,
       calendarStudioUrl,
-      calendarBadgeLabel: calendarStudioUrl ? `PDF ${calendarConfig.year}` : null,
+      calendarBadgeLabel: calendarStudioUrl
+        ? `PDF ${calendarCardMeta?.year ?? calendarConfig.year}`
+        : null,
+      calendarYear: calendarCardMeta?.year ?? null,
+      calendarMode: calendarCardMeta?.mode ?? null,
     }
   })
 

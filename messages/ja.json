@@ -1638,6 +1638,22 @@
     "tabOfficialSelection": "公式セレクション",
     "tabBrowsePerformers": "モデルから探す",
     "searchPerformerPlaceholder": "モデル名で検索...",
-    "loadMorePhotos": "もっと写真を読み込む"
+    "loadMorePhotos": "もっと写真を読み込む",
+    "bannerEyebrow": "デジタル限定版",
+    "bannerHeadline": "公式 {year} PDFカレンダー — 公式エディションまたはカスタム",
+    "bannerCtaLabel": "スタジオを開く",
+    "defaultCampaignTitle": "エディトリアルカレンダー {year}",
+    "defaultCampaignSubtitle": "高解像度デジタルPDFコレクターズエディション。表紙、12か月のプレート、裏表紙を画面表示や印刷に最適化。",
+    "shopCardOfficialTitle": "エディトリアルカレンダー {year} (PDF)",
+    "shopCardCustomTitle": "カスタムカレンダー {year} (PDF)",
+    "shopCardPerformerTitle": "{year} カレンダー — {name} (PDF)",
+    "shopCardBadge": "デジタルPDF {year}"
+  },
+  "referralBanner": {
+    "couponOwner": "{owner}のクーポン ({code})",
+    "appliedDiscount": "適用済み — 初回のお支払いが {percent}% オフ。",
+    "appliedGeneric": "ご購入に適用されました。",
+    "choosePlan": "プランを選ぶ",
+    "dismiss": "閉じる"
   }
 }

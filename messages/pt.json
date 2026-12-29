@@ -1638,6 +1638,22 @@
     "tabOfficialSelection": "Seleção Oficial",
     "tabBrowsePerformers": "Explorar Atrizes",
     "searchPerformerPlaceholder": "Pesquisar atriz por nome...",
-    "loadMorePhotos": "Carregar mais fotos"
+    "loadMorePhotos": "Carregar mais fotos",
+    "bannerEyebrow": "Edição Limitada Digital",
+    "bannerHeadline": "Calendário Oficial {year} em PDF — Edições Oficiais ou Personalizado",
+    "bannerCtaLabel": "Abrir estúdio",
+    "defaultCampaignTitle": "Calendário Editorial {year}",
+    "defaultCampaignSubtitle": "Edição digital de colecionador em PDF de alta resolução. Capa, 12 lâminas mensais e contracapa prontas para tela ou impressão.",
+    "shopCardOfficialTitle": "Calendário Editorial {year} (PDF)",
+    "shopCardCustomTitle": "Calendário Personalizado {year} (PDF)",
+    "shopCardPerformerTitle": "Calendário {year} — {name} (PDF)",
+    "shopCardBadge": "PDF DIGITAL {year}"
+  },
+  "referralBanner": {
+    "couponOwner": "Cupom de {owner} ({code})",
+    "appliedDiscount": "aplicado — {percent}% de desconto no seu primeiro pagamento.",
+    "appliedGeneric": "aplicado à sua compra.",
+    "choosePlan": "Escolha seu plano",
+    "dismiss": "Fechar"
   }
 }

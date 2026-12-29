@@ -1638,6 +1638,22 @@
     "tabOfficialSelection": "Offizielle Auswahl",
     "tabBrowsePerformers": "Darstellerinnen durchsuchen",
     "searchPerformerPlaceholder": "Nach Namen suchen...",
-    "loadMorePhotos": "Mehr Fotos laden"
+    "loadMorePhotos": "Mehr Fotos laden",
+    "bannerEyebrow": "Limitierte Digitalausgabe",
+    "bannerHeadline": "Offizieller PDF-Kalender {year} — Offizielle Editionen oder Personalisiert",
+    "bannerCtaLabel": "Studio öffnen",
+    "defaultCampaignTitle": "Editorial-Kalender {year}",
+    "defaultCampaignSubtitle": "Hochauflösende digitale Sammlerausgabe als PDF. Cover, 12 Monatsblätter und Rückseite bereit für Bildschirm oder Druck.",
+    "shopCardOfficialTitle": "Editorial-Kalender {year} (PDF)",
+    "shopCardCustomTitle": "Personalisierter Kalender {year} (PDF)",
+    "shopCardPerformerTitle": "Kalender {year} — {name} (PDF)",
+    "shopCardBadge": "DIGITAL-PDF {year}"
+  },
+  "referralBanner": {
+    "couponOwner": "Gutschein von {owner} ({code})",
+    "appliedDiscount": "angewendet — {percent}% Rabatt auf deine erste Zahlung.",
+    "appliedGeneric": "auf deinen Kauf angewendet.",
+    "choosePlan": "Plan wählen",
+    "dismiss": "Schließen"
   }
 }

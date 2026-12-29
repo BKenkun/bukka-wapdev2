@@ -13,7 +13,10 @@ import { ShopReviews } from "./shop-reviews"
 import { ShopFaq } from "./shop-faq"
 import { ProductCard, type ProductCardItem } from "./product-card"
 import { CmsContent } from "@/components/cms-content"
-import { isCampaignCurrentlyActive } from "@/lib/calendar-config"
+import {
+  extractCalendarCardMetaFromProductMeta,
+  isCampaignCurrentlyActive,
+} from "@/lib/calendar-config"
 import {
   buildCalendarStudioUrlFromMeta,
   getActiveCalendarShopCard,
@@ -439,6 +442,9 @@ async function ProductsGridSection({
     const calendarStudioUrl = calendarActive
       ? buildCalendarStudioUrlFromMeta(product.metadata)
       : null
+    const calendarCardMeta = calendarStudioUrl
+      ? extractCalendarCardMetaFromProductMeta(product.metadata, calendarConfig.year)
+      : null
 
     return {
       id: product.id,
@@ -459,7 +465,11 @@ async function ProductsGridSection({
         ? pickBatchTranslation(categoryCache, firstCat.id, "name", firstCat.name)
         : null,
       calendarStudioUrl,
-      calendarBadgeLabel: calendarStudioUrl ? `PDF ${calendarConfig.year}` : null,
+      calendarBadgeLabel: calendarStudioUrl
+        ? `PDF ${calendarCardMeta?.year ?? calendarConfig.year}`
+        : null,
+      calendarYear: calendarCardMeta?.year ?? null,
+      calendarMode: calendarCardMeta?.mode ?? null,
     }
   })
 

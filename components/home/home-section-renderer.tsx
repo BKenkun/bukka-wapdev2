@@ -24,7 +24,10 @@ import {
   isHomeProductGridSection,
   type HomeProductGridConfig,
 } from "@/lib/home-section-utils"
-import { isCampaignCurrentlyActive } from "@/lib/calendar-config"
+import {
+  extractCalendarCardMetaFromProductMeta,
+  isCampaignCurrentlyActive,
+} from "@/lib/calendar-config"
 import {
   buildCalendarStudioUrlFromMeta,
   getCalendarCampaignConfig,
@@ -709,6 +712,9 @@ async function getProductsForSection(
       const calendarStudioUrl = calendarActive
         ? buildCalendarStudioUrlFromMeta(product.metadata)
         : null
+      const calendarCardMeta = calendarStudioUrl
+        ? extractCalendarCardMetaFromProductMeta(product.metadata, calendarConfig.year)
+        : null
 
       return {
         id: product.id,
@@ -729,7 +735,11 @@ async function getProductsForSection(
         releaseDate: getProductReleaseDateIso(product),
         isNew: isProductNew(product, nowMs),
         calendarStudioUrl,
-        calendarBadgeLabel: calendarStudioUrl ? `PDF ${calendarConfig.year}` : null,
+        calendarBadgeLabel: calendarStudioUrl
+          ? `PDF ${calendarCardMeta?.year ?? calendarConfig.year}`
+          : null,
+        calendarYear: calendarCardMeta?.year ?? null,
+        calendarMode: calendarCardMeta?.mode ?? null,
       }
     })
   } catch (error) {

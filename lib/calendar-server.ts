@@ -893,6 +893,8 @@ export interface ActiveCalendarShopCardData {
   isNew: boolean
   calendarStudioUrl: string
   calendarBadgeLabel: string
+  calendarYear: number
+  calendarMode: "curated" | "performer" | "custom" | "campaign"
 }
 
 /**
@@ -955,6 +957,8 @@ export async function getActiveCalendarShopCard(
     isNew: true,
     calendarStudioUrl: "/calendar",
     calendarBadgeLabel: `PDF ${config.year}`,
+    calendarYear: config.year,
+    calendarMode: "campaign",
   }
 }
 

@@ -8,7 +8,8 @@ import { Calendar, ShoppingCart } from "lucide-react"
 import { AddToCartButton } from "@/components/cart/add-to-cart-button"
 import { StarRating } from "@/components/shop/star-rating"
 import { ProductComingSoonCard } from "@/components/shop/product-coming-soon-card"
-import { useTranslations } from "@/components/locale-provider"
+import { useLocale, useTranslations } from "@/components/locale-provider"
+import { isDefaultSpanishCampaignTitle } from "@/lib/calendar-config"
 
 export interface ProductCardItem {
   id: string
@@ -31,6 +32,8 @@ export interface ProductCardItem {
   isNew?: boolean
   calendarStudioUrl?: string | null
   calendarBadgeLabel?: string | null
+  calendarYear?: number | null
+  calendarMode?: "curated" | "performer" | "custom" | "campaign" | null
 }
 
 interface ProductCardProps {
@@ -41,7 +44,9 @@ type BadgeType = "Sale" | "New" | "Calendar" | null
 
 export function ProductCard({ product }: ProductCardProps) {
   const router = useRouter()
+  const { locale } = useLocale()
   const t = useTranslations("shop")
+  const tCalendar = useTranslations("calendar")
   const [liveUnlocked, setLiveUnlocked] = React.useState(false)
 
   React.useEffect(() => {
@@ -105,6 +110,59 @@ export function ProductCard({ product }: ProductCardProps) {
     ? "New"
     : null
 
+  const inferredCalendarYear = React.useMemo(() => {
+    if (product.calendarYear) return product.calendarYear
+    const match = `${product.calendarBadgeLabel || ""} ${product.name}`.match(/\b(20\d{2})\b/)
+    return match ? Number(match[1]) : new Date().getFullYear()
+  }, [product.calendarYear, product.calendarBadgeLabel, product.name])
+
+  const localizedCalendarBadge = isCalendar
+    ? tCalendar("shopCardBadge", { year: inferredCalendarYear })
+    : null
+
+  const displayName = React.useMemo(() => {
+    if (!isCalendar || locale === "es") return product.name
+    const lowerName = product.name.trim().toLowerCase()
+    const isCustomCard =
+      product.calendarMode === "custom" ||
+      lowerName.startsWith("calendario personalizado")
+    if (isCustomCard) {
+      return tCalendar("shopCardCustomTitle", { year: inferredCalendarYear })
+    }
+    if (product.calendarMode === "performer") {
+      const performerName =
+        product.performers?.[0]?.name ||
+        product.name
+          .replace(/^calendario\s+/i, "")
+          .replace(/\s*\(pdf\)\s*$/i, "")
+          .replace(/\b20\d{2}\b/g, "")
+          .replace(/^[\s—–-]+|[\s—–-]+$/g, "")
+          .trim()
+      if (performerName) {
+        return tCalendar("shopCardPerformerTitle", {
+          name: performerName,
+          year: inferredCalendarYear,
+        })
+      }
+    }
+    if (
+      product.calendarMode === "campaign" ||
+      isDefaultSpanishCampaignTitle(product.name) ||
+      lowerName.startsWith("calendario ")
+    ) {
+      return tCalendar("shopCardOfficialTitle", { year: inferredCalendarYear })
+    }
+    return product.name
+  }, [
+    inferredCalendarYear,
+    isCalendar,
+    locale,
+    product.calendarMode,
+    product.name,
+    product.performers,
+    tCalendar,
+  ])
+
   return (
     <div className="group">
       {/* Image Container */}
@@ -126,7 +184,7 @@ export function ProductCard({ product }: ProductCardProps) {
             }}
           >
             {badge === "Calendar"
-              ? product.calendarBadgeLabel || "PDF"
+              ? localizedCalendarBadge || product.calendarBadgeLabel || "PDF"
               : badge === "Sale"
               ? `-${discountPercent}%`
               : t("new")}
@@ -138,7 +196,7 @@ export function ProductCard({ product }: ProductCardProps) {
           {product.images?.[0]?.trim() ? (
             <Image
               src={product.images[0].trim()}
-              alt={product.name}
+              alt={displayName}
               fill
               className="object-cover group-hover:scale-105 transition-transform duration-300"
               sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 25vw"
@@ -164,7 +222,7 @@ export function ProductCard({ product }: ProductCardProps) {
                       fontFamily: "var(--global-font)",
                     }}
                   >
-                    {product.calendarBadgeLabel || "PDF"}
+                    {localizedCalendarBadge || product.calendarBadgeLabel || "PDF"}
                   </span>
                 </>
               ) : (
@@ -187,7 +245,7 @@ export function ProductCard({ product }: ProductCardProps) {
             }}
           >
             <span className="hover:opacity-70 transition-opacity">
-              {product.name}
+              {displayName}
             </span>
           </h3>
         </Link>

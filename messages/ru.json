@@ -1638,6 +1638,22 @@
     "tabOfficialSelection": "Официальная подборка",
     "tabBrowsePerformers": "Галереи актрис",
     "searchPerformerPlaceholder": "Поиск по имени...",
-    "loadMorePhotos": "Загрузить ещё фото"
+    "loadMorePhotos": "Загрузить ещё фото",
+    "bannerEyebrow": "Лимитированное цифровое издание",
+    "bannerHeadline": "Официальный PDF-календарь {year} — Официальные издания или свой вариант",
+    "bannerCtaLabel": "Открыть студию",
+    "defaultCampaignTitle": "Редакционный календарь {year}",
+    "defaultCampaignSubtitle": "Коллекционное цифровое PDF-издание высокого разрешения. Обложка, 12 страниц месяцев и оборот для экрана или печати.",
+    "shopCardOfficialTitle": "Редакционный календарь {year} (PDF)",
+    "shopCardCustomTitle": "Персональный календарь {year} (PDF)",
+    "shopCardPerformerTitle": "Календарь {year} — {name} (PDF)",
+    "shopCardBadge": "ЦИФРОВОЙ PDF {year}"
+  },
+  "referralBanner": {
+    "couponOwner": "Купон от {owner} ({code})",
+    "appliedDiscount": "применён — скидка {percent}% на первый платёж.",
+    "appliedGeneric": "применён к вашей покупке.",
+    "choosePlan": "Выбрать тариф",
+    "dismiss": "Закрыть"
   }
 }

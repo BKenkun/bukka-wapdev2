@@ -17,6 +17,8 @@ import {
 import { useLocale, useTranslations } from "@/components/locale-provider"
 import { CalendarSpreadPreview } from "./calendar-spread-preview"
 import {
+  isDefaultSpanishCampaignSubtitle,
+  isDefaultSpanishCampaignTitle,
   type CalendarLanguage,
   type CalendarMode,
   type CalendarOfficialEdition,
@@ -624,13 +626,17 @@ export function CalendarStudioClient({
                 className="text-3xl sm:text-5xl font-black uppercase tracking-tight mt-3 text-balance"
                 style={{ color: "var(--text-primary, #FFFFFF)" }}
               >
-                {campaign.campaignTitle}
+                {locale !== "es" && isDefaultSpanishCampaignTitle(campaign.campaignTitle)
+                  ? t("defaultCampaignTitle", { year: campaign.year })
+                  : campaign.campaignTitle}
               </h1>
               <p
                 className="text-sm sm:text-base mt-3 leading-relaxed max-w-xl"
                 style={{ color: "var(--text-secondary, #E0E0E0)" }}
               >
-                {campaign.campaignSubtitle}
+                {locale !== "es" && isDefaultSpanishCampaignSubtitle(campaign.campaignSubtitle)
+                  ? t("defaultCampaignSubtitle")
+                  : campaign.campaignSubtitle}
               </p>
             </div>
 

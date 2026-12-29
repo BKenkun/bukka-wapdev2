@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { X, TicketPercent } from "lucide-react"
+import { useTranslations } from "@/components/locale-provider"
 
 const COOKIE_NAME = "ref_code"
 const DISMISS_KEY = "ref_banner_dismissed"
@@ -29,6 +30,7 @@ interface BannerInfo {
  */
 export function ReferralBanner() {
   const pathname = usePathname()
+  const t = useTranslations("referralBanner")
   const [info, setInfo] = useState<BannerInfo | null>(null)
   const [dismissed, setDismissed] = useState(true)
 
@@ -83,6 +85,20 @@ export function ReferralBanner() {
     setDismissed(true)
   }
 
+  const renderDiscountSentence = () => {
+    const percentToken = `${info.discountPercent}%`
+    const fullText = t("appliedDiscount", { percent: info.discountPercent })
+    const idx = fullText.indexOf(percentToken)
+    if (idx === -1) return fullText
+    return (
+      <>
+        {fullText.slice(0, idx)}
+        <span className="font-bold">{percentToken}</span>
+        {fullText.slice(idx + percentToken.length)}
+      </>
+    )
+  }
+
   return (
     <div
       className="w-full px-4 py-2.5 flex items-center justify-center gap-3 text-sm"
@@ -96,28 +112,21 @@ export function ReferralBanner() {
       <TicketPercent className="w-4 h-4 shrink-0" style={{ color: "var(--brand-color)" }} />
       <p className="text-center">
         <span className="font-semibold">
-          {`${info.ownerName}'s coupon`} ({info.code})
+          {t("couponOwner", { owner: info.ownerName, code: info.code })}
         </span>{" "}
-        {info.discountPercent > 0 ? (
-          <>
-            applied — <span className="font-bold">{info.discountPercent}% off</span> your first
-            payment.
-          </>
-        ) : (
-          "applied to your purchase."
-        )}
+        {info.discountPercent > 0 ? renderDiscountSentence() : t("appliedGeneric")}
       </p>
       <Link
         href="/suscripciones"
         className="shrink-0 font-bold uppercase text-xs px-3 py-1.5 hover:opacity-90 transition-opacity"
         style={{ backgroundColor: "var(--brand-color)", color: "#ffffff" }}
       >
-        Choose your plan
+        {t("choosePlan")}
       </Link>
       <button
         type="button"
         onClick={handleDismiss}
-        aria-label="Dismiss"
+        aria-label={t("dismiss")}
         className="shrink-0 p-1 hover:opacity-70 transition-opacity cursor-pointer"
       >
         <X className="w-4 h-4" />
