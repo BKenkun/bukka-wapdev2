@@ -149,8 +149,8 @@ export function CalendarStudioClient({
   })
   const [theme, setTheme] = React.useState<CalendarTheme>(campaign.defaultTheme || "noir")
   const [language, setLanguage] = React.useState<CalendarLanguage>(() =>
-    SUPPORTED_CALENDAR_LANGS.has(siteLocale as CalendarLanguage)
-      ? (siteLocale as CalendarLanguage)
+    SUPPORTED_CALENDAR_LANGS.has(siteLocale.locale as CalendarLanguage)
+      ? (siteLocale.locale as CalendarLanguage)
       : "es"
   )
   const [weekStart, setWeekStart] = React.useState<CalendarWeekStart>("monday")
@@ -626,7 +626,7 @@ export function CalendarStudioClient({
                 className="text-3xl sm:text-5xl font-black uppercase tracking-tight mt-3 text-balance"
                 style={{ color: "var(--text-primary, #FFFFFF)" }}
               >
-                {locale !== "es" && isDefaultSpanishCampaignTitle(campaign.campaignTitle)
+                {siteLocale.locale !== "es" && isDefaultSpanishCampaignTitle(campaign.campaignTitle)
                   ? t("defaultCampaignTitle", { year: campaign.year })
                   : campaign.campaignTitle}
               </h1>
@@ -634,7 +634,7 @@ export function CalendarStudioClient({
                 className="text-sm sm:text-base mt-3 leading-relaxed max-w-xl"
                 style={{ color: "var(--text-secondary, #E0E0E0)" }}
               >
-                {locale !== "es" && isDefaultSpanishCampaignSubtitle(campaign.campaignSubtitle)
+                {siteLocale.locale !== "es" && isDefaultSpanishCampaignSubtitle(campaign.campaignSubtitle)
                   ? t("defaultCampaignSubtitle")
                   : campaign.campaignSubtitle}
               </p>
