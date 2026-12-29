@@ -254,11 +254,12 @@ export default async function HistorialDePagosPage() {
                       src={cal.coverUrl}
                       alt={cal.editionTitle}
                       referrerPolicy="no-referrer"
-                      className="w-16 h-22 object-cover shrink-0 bg-neutral-900"
+                      className="w-16 h-22 object-cover shrink-0"
+                      style={{ backgroundColor: "var(--global-bg, #000000)" }}
                     />
                   )}
                   <div className="min-w-0 flex-1">
-                    <div className="font-semibold text-sm truncate" style={{ color: "var(--text-primary)" }}>
+                    <div className="font-bold text-sm truncate" style={{ color: "var(--text-primary)" }}>
                       {cal.editionTitle} · {cal.year}
                     </div>
                     <div className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
@@ -266,14 +267,22 @@ export default async function HistorialDePagosPage() {
                       {cal.theme === "ivory" ? "Galería Marfil" : "Noir Collector"} · Pedido #{cal.orderNumber}
                     </div>
                     {cal.dedication && (
-                      <div className="text-xs italic mt-1 text-[#FA4860] truncate">
+                      <div
+                        className="text-xs italic mt-1 truncate"
+                        style={{ color: "var(--brand-color, #FA4860)" }}
+                      >
                         “{cal.dedication}”
                       </div>
                     )}
                     <div className="mt-3">
                       <a
                         href={cal.downloadUrl}
-                        className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[#FA4860] text-white hover:bg-[#e03d54] transition-colors"
+                        className="inline-flex items-center gap-2 px-4 py-2 text-xs font-extrabold uppercase tracking-wider transition-opacity hover:opacity-90"
+                        style={{
+                          backgroundColor: "var(--btn-primary-bg, var(--brand-color, #FA4860))",
+                          color: "var(--btn-primary-text, #FFFFFF)",
+                          borderRadius: "var(--btn-primary-radius, 0px)",
+                        }}
                       >
                         Descargar PDF
                       </a>

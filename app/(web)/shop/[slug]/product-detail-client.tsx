@@ -839,7 +839,14 @@ export function ProductDetailClient({
                 {product.calendarStudioUrl && (
                   <Link
                     href={product.calendarStudioUrl}
-                    className="w-full py-4 text-center text-sm font-semibold tracking-wide bg-[#141416] text-white border border-[#FA4860] hover:bg-[#FA4860] transition-colors"
+                    className="w-full py-4 text-center text-sm font-extrabold uppercase tracking-wider border transition-opacity hover:opacity-90"
+                    style={{
+                      backgroundColor: "var(--surface-bg, #1A1A1A)",
+                      color: "var(--text-primary, #FFFFFF)",
+                      borderColor: "var(--brand-color, #FA4860)",
+                      borderRadius: "var(--btn-primary-radius, 0px)",
+                      fontFamily: "var(--global-font)",
+                    }}
                   >
                     {tShop("openCalendarStudio")}
                   </Link>

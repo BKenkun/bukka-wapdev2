@@ -12,6 +12,7 @@ import {
   buildPerformerSlots,
   getCalendarCampaignConfig,
   getCalendarPhotoPool,
+  getCalendarSiteTheme,
   resolveEditionSlots,
 } from "@/lib/calendar-server"
 import { generateCalendarPdf } from "@/lib/calendar-pdf"
@@ -24,7 +25,10 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json().catch(() => ({}))
-    const config = await getCalendarCampaignConfig()
+    const [config, siteTheme] = await Promise.all([
+      getCalendarCampaignConfig(),
+      getCalendarSiteTheme(),
+    ])
     const pool = await getCalendarPhotoPool(config)
 
     const orientation: CalendarOrientation =
@@ -78,9 +82,12 @@ export async function POST(request: NextRequest) {
       selection,
       isAdminPreview: true,
       orderReference: "PREVIEW",
+      siteTheme,
+      brandName: siteTheme.brandName,
     })
 
-    const filename = `Bukkakery-Calendario-${config.year}-${orientation}-${theme}-MUESTRA.pdf`
+    const safeBrand = siteTheme.brandName.replace(/[^a-zA-Z0-9]+/g, "") || "Bukkakery"
+    const filename = `${safeBrand}-Calendario-${config.year}-${orientation}-${theme}-MUESTRA.pdf`
 
     return new NextResponse(new Uint8Array(pdfBuffer), {
       status: 200,

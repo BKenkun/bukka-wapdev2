@@ -66,7 +66,7 @@ export function buildNewHomeSectionPayload(virtualType: VirtualHomeSectionType):
     case "VIDEO_GRID":
       return {
         type: "VIDEO_GRID",
-        title: "Últimos Vídeos",
+        title: "Latest Videos",
         config: {
           source: "latest",
           displayMode: "carousel",
@@ -77,7 +77,7 @@ export function buildNewHomeSectionPayload(virtualType: VirtualHomeSectionType):
     case "PRODUCT_GRID":
       return {
         type: "CATEGORY_FEATURED",
-        title: "Tienda Oficial",
+        title: "Official Shop",
         config: {
           componentType: "PRODUCT_GRID",
           source: "latest",
@@ -93,7 +93,7 @@ export function buildNewHomeSectionPayload(virtualType: VirtualHomeSectionType):
     case "ACTRESS_GRID":
       return {
         type: "ACTRESS_GRID",
-        title: "Modelos",
+        title: "Performers",
         config: {
           source: "latest",
           limit: 10,
@@ -102,18 +102,18 @@ export function buildNewHomeSectionPayload(virtualType: VirtualHomeSectionType):
     case "CTA_BANNER":
       return {
         type: "CTA_BANNER",
-        title: "Banner Promocional",
+        title: "Discover More",
         config: {
-          title: "DESCUBRE MÁS",
+          title: "DISCOVER MORE",
           subtitle: "",
-          ctaText: "VER AHORA",
+          ctaText: "SHOP NOW",
           ctaUrl: "/shop",
         },
       }
     case "COUNTDOWN":
       return {
         type: "COUNTDOWN",
-        title: "Próximo Estreno",
+        title: "Upcoming Release",
         config: {
           mode: "auto",
           newReleaseWindowDays: 4,
@@ -123,7 +123,7 @@ export function buildNewHomeSectionPayload(virtualType: VirtualHomeSectionType):
     default:
       return {
         type: "CATEGORY_FEATURED",
-        title: "Categoría Destacada",
+        title: "Featured Category",
         config: {
           categorySlug: "",
           displayMode: "grid",

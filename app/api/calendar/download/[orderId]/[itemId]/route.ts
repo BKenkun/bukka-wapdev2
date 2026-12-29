@@ -3,13 +3,49 @@ import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import { extractCalendarOrderConfig } from "@/lib/calendar-config"
 import {
-  getPrivateCalendarPdf,
-  putPrivateCalendarPdf,
+  computeCalendarPdfCacheKey,
+  getCalendarSiteTheme,
+  getSignedPrivateCalendarPdfUrl,
+  hasPrivateCalendarPdf,
+  isR2Configured,
   verifyCalendarDownloadToken,
 } from "@/lib/calendar-server"
-import { generateCalendarPdf } from "@/lib/calendar-pdf"
+import { generateAndCacheCalendarPdf } from "@/lib/calendar-pdf-cache"
 
 export const dynamic = "force-dynamic"
+
+function bumpDownloadStatsAsync(
+  orderItemId: string,
+  prevVariantSnapshot: unknown,
+  selection: ReturnType<typeof extractCalendarOrderConfig>,
+  r2Key: string | null,
+  justGenerated: boolean
+) {
+  if (!selection) return
+  const prevSnap =
+    prevVariantSnapshot &&
+    typeof prevVariantSnapshot === "object" &&
+    !Array.isArray(prevVariantSnapshot)
+      ? (prevVariantSnapshot as Record<string, unknown>)
+      : {}
+
+  void prisma.orderItem
+    .update({
+      where: { id: orderItemId },
+      data: {
+        variantSnapshot: {
+          ...prevSnap,
+          calendarConfig: {
+            ...selection,
+            pdfR2Key: r2Key || selection.pdfR2Key || null,
+            ...(justGenerated ? { generatedAt: new Date().toISOString() } : {}),
+            downloadCount: (selection.downloadCount || 0) + 1,
+          },
+        } as unknown as object,
+      },
+    })
+    .catch(() => {})
+}
 
 export async function GET(
   request: NextRequest,
@@ -80,64 +116,7 @@ export async function GET(
       )
     }
 
-    const r2Key = selection.pdfR2Key || `private-calendars/${orderId}/${itemId}.pdf`
-    let pdfBuffer = await getPrivateCalendarPdf(r2Key)
-
-    if (!pdfBuffer) {
-      pdfBuffer = await generateCalendarPdf({
-        selection,
-        orderReference: orderItem.order.orderNumber,
-      })
-
-      const cached = await putPrivateCalendarPdf(r2Key, pdfBuffer)
-      const prevSnap =
-        orderItem.variantSnapshot &&
-        typeof orderItem.variantSnapshot === "object" &&
-        !Array.isArray(orderItem.variantSnapshot)
-          ? (orderItem.variantSnapshot as Record<string, unknown>)
-          : {}
-
-      await prisma.orderItem
-        .update({
-          where: { id: orderItem.id },
-          data: {
-            variantSnapshot: {
-              ...prevSnap,
-              calendarConfig: {
-                ...selection,
-                pdfR2Key: cached ? r2Key : selection.pdfR2Key || null,
-                generatedAt: new Date().toISOString(),
-                downloadCount: (selection.downloadCount || 0) + 1,
-              },
-            } as unknown as object,
-          },
-        })
-        .catch(() => {})
-    } else {
-      // Increment download count quietly
-      const prevSnap =
-        orderItem.variantSnapshot &&
-        typeof orderItem.variantSnapshot === "object" &&
-        !Array.isArray(orderItem.variantSnapshot)
-          ? (orderItem.variantSnapshot as Record<string, unknown>)
-          : {}
-
-      await prisma.orderItem
-        .update({
-          where: { id: orderItem.id },
-          data: {
-            variantSnapshot: {
-              ...prevSnap,
-              calendarConfig: {
-                ...selection,
-                downloadCount: (selection.downloadCount || 0) + 1,
-              },
-            } as unknown as object,
-          },
-        })
-        .catch(() => {})
-    }
-
+    const siteTheme = await getCalendarSiteTheme()
     const safeSlug = selection.editionTitle
       .toLowerCase()
       .normalize("NFD")
@@ -145,10 +124,61 @@ export async function GET(
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "")
       .slice(0, 48)
+    const safeBrand = siteTheme.brandName.replace(/[^a-zA-Z0-9]+/g, "") || "Bukkakery"
+    const filename = `${safeBrand}-${safeSlug || "calendario"}-${selection.year}-${selection.orientation}.pdf`
 
-    const filename = `Bukkakery-${safeSlug || "calendario"}-${selection.year}-${selection.orientation}.pdf`
+    const computed = computeCalendarPdfCacheKey({
+      selection,
+      siteTheme,
+      orderId,
+      itemId,
+    })
+    const r2Key = selection.pdfR2Key || computed.key
 
-    return new NextResponse(new Uint8Array(pdfBuffer), {
+    // Fast path: if already cached in R2, redirect directly to a short-lived signed R2 URL
+    // (0ms Node.js PDF buffer allocation, instant streaming from Cloudflare edge!)
+    if (isR2Configured() && (await hasPrivateCalendarPdf(r2Key))) {
+      const signedUrl = await getSignedPrivateCalendarPdfUrl(r2Key, filename, 120)
+      if (signedUrl) {
+        bumpDownloadStatsAsync(orderItem.id, orderItem.variantSnapshot, selection, r2Key, false)
+        return NextResponse.redirect(signedUrl, {
+          status: 302,
+          headers: {
+            "Cache-Control": "private, no-store",
+          },
+        })
+      }
+    }
+
+    // Generate once (deduplicated in-flight across concurrent clicks) and upload to R2
+    const result = await generateAndCacheCalendarPdf({
+      r2Key,
+      selection,
+      orderReference: computed.isShared ? null : orderItem.order.orderNumber,
+      siteTheme,
+    })
+
+    bumpDownloadStatsAsync(
+      orderItem.id,
+      orderItem.variantSnapshot,
+      selection,
+      result.cachedToR2 ? r2Key : null,
+      true
+    )
+
+    if (result.cachedToR2) {
+      const signedUrl = await getSignedPrivateCalendarPdfUrl(r2Key, filename, 120)
+      if (signedUrl) {
+        return NextResponse.redirect(signedUrl, {
+          status: 302,
+          headers: {
+            "Cache-Control": "private, no-store",
+          },
+        })
+      }
+    }
+
+    return new NextResponse(new Uint8Array(result.buffer), {
       status: 200,
       headers: {
         "Content-Type": "application/pdf",

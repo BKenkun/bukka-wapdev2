@@ -1,4 +1,3 @@
-import { Cormorant_Garamond } from "next/font/google"
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import {
@@ -10,19 +9,13 @@ import {
   buildAllStarsSlots,
   getCalendarCampaignConfig,
   getCalendarPhotoPool,
+  getCalendarSiteTheme,
   resolveEditionSlots,
 } from "@/lib/calendar-server"
 import {
   CalendarStudioClient,
   type StudioCampaignPayload,
 } from "@/components/calendar/calendar-studio-client"
-
-const editorialSerif = Cormorant_Garamond({
-  subsets: ["latin"],
-  weight: ["400", "600", "700"],
-  style: ["normal", "italic"],
-  display: "swap",
-})
 
 export const dynamic = "force-dynamic"
 
@@ -37,10 +30,11 @@ export default async function CalendarStudioPage({
 }: {
   searchParams: Promise<CalendarPageSearchParams>
 }) {
-  const [params, config, session] = await Promise.all([
+  const [params, config, session, siteTheme] = await Promise.all([
     searchParams,
     getCalendarCampaignConfig(),
     auth(),
+    getCalendarSiteTheme(),
   ])
 
   let vipDiscountPercent = 0
@@ -97,6 +91,13 @@ export default async function CalendarStudioPage({
         }
       })
 
+    // Keep initial RSC payload lean (max 13 photos per performer for instant edition preview;
+    // full galleries load on demand in the photo picker via /api/calendar/photos)
+    const leanPerformers = pool.performers.map((perf) => ({
+      ...perf,
+      photos: perf.photos.slice(0, 13),
+    }))
+
     payload = {
       active: true,
       campaign: {
@@ -117,7 +118,7 @@ export default async function CalendarStudioPage({
       vipDiscountPercent,
       editions: resolvedEditions,
       curatedPhotos: pool.curatedPhotos,
-      performers: pool.performers,
+      performers: leanPerformers,
       defaultAllStarsSlots,
     }
   }
@@ -133,7 +134,7 @@ export default async function CalendarStudioPage({
       initialMode={initialMode}
       initialEditionId={params.edition || null}
       initialPerformerId={params.performer || null}
-      serifClassName={editorialSerif.className}
+      siteTheme={siteTheme}
     />
   )
 }

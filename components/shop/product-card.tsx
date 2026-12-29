@@ -4,7 +4,7 @@ import * as React from "react"
 import Image from "next/image"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ShoppingCart } from "lucide-react"
+import { Calendar, ShoppingCart } from "lucide-react"
 import { AddToCartButton } from "@/components/cart/add-to-cart-button"
 import { StarRating } from "@/components/shop/star-rating"
 import { ProductComingSoonCard } from "@/components/shop/product-coming-soon-card"
@@ -29,13 +29,15 @@ export interface ProductCardItem {
   comingSoon?: boolean
   releaseDate?: string | null
   isNew?: boolean
+  calendarStudioUrl?: string | null
+  calendarBadgeLabel?: string | null
 }
 
 interface ProductCardProps {
   product: ProductCardItem
 }
 
-type BadgeType = "Sale" | "New" | null
+type BadgeType = "Sale" | "New" | "Calendar" | null
 
 export function ProductCard({ product }: ProductCardProps) {
   const router = useRouter()
@@ -92,8 +94,16 @@ export function ProductCard({ product }: ProductCardProps) {
     )
   }
 
+  const isCalendar = Boolean(product.calendarStudioUrl)
+  const cardHref = product.calendarStudioUrl || `/shop/${product.slug}`
   const isNew = computedNew || liveUnlocked
-  const badge: BadgeType = hasDiscount ? "Sale" : isNew ? "New" : null
+  const badge: BadgeType = isCalendar
+    ? "Calendar"
+    : hasDiscount
+    ? "Sale"
+    : isNew
+    ? "New"
+    : null
 
   return (
     <div className="group">
@@ -105,19 +115,26 @@ export function ProductCard({ product }: ProductCardProps) {
         {/* Single subtle tag */}
         {badge && (
           <div
-            className="absolute top-3 left-3 z-10 text-xs font-bold px-3 py-1.5 text-white"
+            className="absolute top-3 left-3 z-10 text-xs font-bold px-3 py-1.5 text-white uppercase tracking-wider"
             style={{
               backgroundColor:
-                badge === "Sale" ? "var(--brand-color, #E03E54)" : "#000",
+                badge === "Sale" || badge === "Calendar"
+                  ? "var(--brand-color, #E03E54)"
+                  : "#000",
               border: badge === "New" ? "1px solid rgba(255,255,255,0.3)" : "none",
+              fontFamily: "var(--global-font)",
             }}
           >
-            {badge === "Sale" ? `-${discountPercent}%` : t("new")}
+            {badge === "Calendar"
+              ? product.calendarBadgeLabel || "PDF"
+              : badge === "Sale"
+              ? `-${discountPercent}%`
+              : t("new")}
           </div>
         )}
 
         {/* Product Image */}
-        <Link href={`/shop/${product.slug}`} className="block aspect-[4/5] relative">
+        <Link href={cardHref} className="block aspect-[4/5] relative">
           {product.images?.[0]?.trim() ? (
             <Image
               src={product.images[0].trim()}
@@ -127,8 +144,32 @@ export function ProductCard({ product }: ProductCardProps) {
               sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 25vw"
             />
           ) : (
-            <div className="absolute inset-0 flex items-center justify-center">
-              <div className="w-[60%] h-[50%] bg-gray-300/50" />
+            <div
+              className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center"
+              style={{
+                backgroundColor: "var(--surface-bg, #1A1A1A)",
+                border: "1px solid var(--border-color, #262626)",
+              }}
+            >
+              {isCalendar ? (
+                <>
+                  <Calendar
+                    className="w-10 h-10"
+                    style={{ color: "var(--brand-color, #FA4860)" }}
+                  />
+                  <span
+                    className="text-xs font-extrabold uppercase tracking-widest"
+                    style={{
+                      color: "var(--text-primary, #FFFFFF)",
+                      fontFamily: "var(--global-font)",
+                    }}
+                  >
+                    {product.calendarBadgeLabel || "PDF"}
+                  </span>
+                </>
+              ) : (
+                <div className="w-[60%] h-[50%] bg-gray-300/50" />
+              )}
             </div>
           )}
         </Link>
@@ -137,7 +178,7 @@ export function ProductCard({ product }: ProductCardProps) {
       {/* Product Info */}
       <div className="px-1">
         {/* Name */}
-        <Link href={`/shop/${product.slug}`}>
+        <Link href={cardHref}>
           <h3
             className="font-bold mb-1 line-clamp-1 transition-colors"
             style={{
@@ -191,8 +232,22 @@ export function ProductCard({ product }: ProductCardProps) {
           )}
         </div>
 
-        {/* Add to Cart / Select Variants */}
-        {product.productType === "VARIABLE" ? (
+        {/* Primary CTA: Calendar Studio / Select Variants / Add to Cart */}
+        {isCalendar && product.calendarStudioUrl ? (
+          <Link
+            href={product.calendarStudioUrl}
+            className="w-full flex items-center justify-center gap-2 py-3 font-bold text-sm transition-opacity hover:opacity-90"
+            style={{
+              backgroundColor: "var(--btn-primary-bg, var(--brand-color, #E03E54))",
+              color: "var(--btn-primary-text, #FFFFFF)",
+              borderRadius: "var(--btn-primary-radius, 0px)",
+              fontFamily: "var(--global-font)",
+            }}
+          >
+            <Calendar className="w-4 h-4 shrink-0" />
+            <span className="truncate">{t("customizeCalendar")}</span>
+          </Link>
+        ) : product.productType === "VARIABLE" ? (
           <Link
             href={`/shop/${product.slug}`}
             className="w-full flex items-center justify-center gap-2 py-3 font-bold text-white text-sm transition-opacity hover:opacity-90"

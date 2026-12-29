@@ -24,6 +24,12 @@ import {
   isHomeProductGridSection,
   type HomeProductGridConfig,
 } from "@/lib/home-section-utils"
+import { isCampaignCurrentlyActive } from "@/lib/calendar-config"
+import {
+  buildCalendarStudioUrlFromMeta,
+  getCalendarCampaignConfig,
+  isPdfCalendarProductMetadata,
+} from "@/lib/calendar-server"
 import {
   getPublicVideoPoolWhere,
   getUpcomingWindowVideosWhere,
@@ -666,6 +672,12 @@ async function getProductsForSection(
       }
     }
 
+    const calendarConfig = await getCalendarCampaignConfig()
+    const calendarActive = isCampaignCurrentlyActive(calendarConfig)
+    if (!calendarActive) {
+      selected = selected.filter((p) => !isPdfCalendarProductMetadata(p.metadata))
+    }
+
     if (selected.length === 0) return []
 
     const categoryIds = Array.from(
@@ -694,6 +706,9 @@ async function getProductsForSection(
           ? product.variants.reduce((sum, v) => sum + v.stock, 0)
           : product.stock
       const firstCategory = product.ProductToCategory[0]?.ShopCategory
+      const calendarStudioUrl = calendarActive
+        ? buildCalendarStudioUrlFromMeta(product.metadata)
+        : null
 
       return {
         id: product.id,
@@ -713,6 +728,8 @@ async function getProductsForSection(
         comingSoon: isProductScheduled(product, nowMs),
         releaseDate: getProductReleaseDateIso(product),
         isNew: isProductNew(product, nowMs),
+        calendarStudioUrl,
+        calendarBadgeLabel: calendarStudioUrl ? `PDF ${calendarConfig.year}` : null,
       }
     })
   } catch (error) {

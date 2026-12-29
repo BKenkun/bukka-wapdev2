@@ -702,7 +702,8 @@
     "notifyProductConfirm": "発売開始時にメールでお知らせします",
     "upcomingReleaseTitle": "近日発売",
     "availableOnDate": "{date} 発売予定",
-    "releaseCountdownNotice": "カウントダウン終了後に自動的に購入可能になります。通知をオンにすると発売と同時にメールでお知らせします。"
+    "releaseCountdownNotice": "カウントダウン終了後に自動的に購入可能になります。通知をオンにすると発売と同時にメールでお知らせします。",
+    "customizeCalendar": "カレンダーを作成"
   },
   "forum": {
     "communityForum": "コミュニティフォーラム",
@@ -1636,6 +1637,7 @@
     "clearSlot": "選択を解除",
     "tabOfficialSelection": "公式セレクション",
     "tabBrowsePerformers": "モデルから探す",
-    "searchPerformerPlaceholder": "モデル名で検索..."
+    "searchPerformerPlaceholder": "モデル名で検索...",
+    "loadMorePhotos": "もっと写真を読み込む"
   }
 }

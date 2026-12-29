@@ -1,8 +1,15 @@
 import Link from "next/link"
 import { prisma } from "@/lib/prisma"
-import { ProductCard } from "@/components/shop/product-card"
+import { ProductCard, type ProductCardItem } from "@/components/shop/product-card"
 import { ShopSectionRenderer } from "@/components/shop/shop-section-renderer"
 import { CalendarCampaignBanner } from "@/components/calendar/calendar-campaign-banner"
+import { isCampaignCurrentlyActive } from "@/lib/calendar-config"
+import {
+  buildCalendarStudioUrlFromMeta,
+  getActiveCalendarShopCard,
+  getCalendarCampaignConfig,
+  isPdfCalendarProductMetadata,
+} from "@/lib/calendar-server"
 import { getRequestLocale, getTranslations } from "@/lib/i18n/server"
 import { formatLocaleNumber } from "@/lib/i18n/format"
 import { getCachedTranslationsBatch, pickBatchTranslation } from "@/lib/i18n/content-translation"
@@ -68,7 +75,7 @@ export default async function TiendaPage({
   const nowMs = Date.now()
   const includeUpcomingOnPage = page === 1 && (sortOption === "newest" || sortOption === "popular")
 
-  const [sections, productsRaw, upcomingDraftsRaw, totalCount, locale] = await Promise.all([
+  const [sections, productsRaw, upcomingDraftsRaw, totalCount, locale, calendarConfig] = await Promise.all([
     getShopSections(),
     prisma.product.findMany({
       where: { status: "ACTIVE" },
@@ -129,7 +136,13 @@ export default async function TiendaPage({
       : Promise.resolve([]),
     prisma.product.count({ where: { status: "ACTIVE" } }),
     getRequestLocale(),
+    getCalendarCampaignConfig(),
   ])
+
+  const calendarActive = isCampaignCurrentlyActive(calendarConfig)
+  const visibleProductsRaw = calendarActive
+    ? productsRaw
+    : productsRaw.filter((p) => !isPdfCalendarProductMetadata(p.metadata))
 
   const upcomingProductsRaw = upcomingDraftsRaw
     .filter((p) => isProductInUpcomingPool(p, nowMs))
@@ -139,7 +152,7 @@ export default async function TiendaPage({
       return aTime - bTime
     })
 
-  const combinedRaw = [...upcomingProductsRaw, ...productsRaw]
+  const combinedRaw = [...upcomingProductsRaw, ...visibleProductsRaw]
   const categoryIds = Array.from(
     new Set(
       combinedRaw
@@ -171,26 +184,50 @@ export default async function TiendaPage({
       )
     : null
 
-  const products = combinedRaw.map((p) => {
+  const productCards: ProductCardItem[] = combinedRaw.map((p) => {
     const effectiveStock = p.productType === "VARIABLE"
       ? p.variants.reduce((sum, v) => sum + v.stock, 0)
       : p.stock
     const comingSoon = isProductInUpcomingPool(p, nowMs)
     const firstCat = p.ProductToCategory[0]?.ShopCategory
+    const calendarStudioUrl = calendarActive
+      ? buildCalendarStudioUrlFromMeta(p.metadata)
+      : null
 
     return {
-      ...p,
+      id: p.id,
+      slug: p.slug,
       name: pickBatchTranslation(productNameCache, p.id, "name", p.name),
+      price: Number(p.price),
+      compareAtPrice: p.compareAtPrice ? Number(p.compareAtPrice) : null,
+      images: p.images,
       stock: effectiveStock,
+      trackInventory: p.trackInventory,
+      productType: p.productType,
+      performers: p.performers.map((pp) => pp.performer),
+      createdAt: p.createdAt?.toISOString(),
       comingSoon,
       releaseDate: getProductReleaseDateIso(p),
       isNew: !comingSoon && isProductNew(p, nowMs),
       category: firstCat
         ? pickBatchTranslation(categoryNameCache, firstCat.id, "name", firstCat.name)
         : null,
+      calendarStudioUrl,
+      calendarBadgeLabel: calendarStudioUrl ? `PDF ${calendarConfig.year}` : null,
     }
   })
 
+  // Guarantee an active Calendar product card in /shop whenever the campaign is active
+  let injectedCalendarCard = false
+  if (calendarActive && page === 1 && !productCards.some((card) => Boolean(card.calendarStudioUrl))) {
+    const activeCalendarCard = await getActiveCalendarShopCard(calendarConfig)
+    if (activeCalendarCard) {
+      productCards.unshift(activeCalendarCard)
+      injectedCalendarCard = true
+    }
+  }
+
+  const displayTotalCount = injectedCalendarCard ? totalCount + 1 : totalCount
   const totalPages = Math.ceil(totalCount / pageSize)
 
   const buildUrl = (newPage: number) => {
@@ -259,9 +296,9 @@ export default async function TiendaPage({
                 style={{ color: "var(--text-muted, #6b7280)", fontFamily: "var(--global-font)" }}
               >
                 {t("showingRange", {
-                  start: totalCount > 0 ? skip + 1 : 0,
-                  end: Math.min(skip + pageSize, totalCount),
-                  total: formatLocaleNumber(totalCount, locale),
+                  start: displayTotalCount > 0 ? skip + 1 : 0,
+                  end: Math.min(skip + Math.max(pageSize, productCards.length), displayTotalCount),
+                  total: formatLocaleNumber(displayTotalCount, locale),
                 })}
               </p>
             </div>
@@ -299,29 +336,10 @@ export default async function TiendaPage({
             </div>
           </div>
 
-          {products.length > 0 ? (
+          {productCards.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-              {products.map((product) => (
-                <ProductCard
-                  key={product.id}
-                  product={{
-                    id: product.id,
-                    slug: product.slug,
-                    name: product.name,
-                    price: Number(product.price),
-                    compareAtPrice: product.compareAtPrice ? Number(product.compareAtPrice) : null,
-                    images: product.images,
-                    stock: product.stock,
-                    trackInventory: product.trackInventory,
-                    productType: product.productType,
-                    performers: product.performers.map((pp) => pp.performer),
-                    createdAt: product.createdAt?.toISOString(),
-                    comingSoon: product.comingSoon,
-                    releaseDate: product.releaseDate,
-                    isNew: product.isNew,
-                    category: product.category,
-                  }}
-                />
+              {productCards.map((product) => (
+                <ProductCard key={product.id} product={product} />
               ))}
             </div>
           ) : (

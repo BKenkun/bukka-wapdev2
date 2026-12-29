@@ -702,7 +702,8 @@
     "notifyProductConfirm": "Wir benachrichtigen dich per E-Mail, sobald es verfügbar ist",
     "upcomingReleaseTitle": "Bevorstehender Release",
     "availableOnDate": "Verfügbar am {date}",
-    "releaseCountdownNotice": "Dieses Produkt wird automatisch freigeschaltet, sobald der Countdown endet. Aktiviere die Erinnerung für eine E-Mail zum Start."
+    "releaseCountdownNotice": "Dieses Produkt wird automatisch freigeschaltet, sobald der Countdown endet. Aktiviere die Erinnerung für eine E-Mail zum Start.",
+    "customizeCalendar": "Kalender gestalten"
   },
   "forum": {
     "communityForum": "Community-Forum",
@@ -1636,6 +1637,7 @@
     "clearSlot": "Platz leeren",
     "tabOfficialSelection": "Offizielle Auswahl",
     "tabBrowsePerformers": "Darstellerinnen durchsuchen",
-    "searchPerformerPlaceholder": "Nach Namen suchen..."
+    "searchPerformerPlaceholder": "Nach Namen suchen...",
+    "loadMorePhotos": "Mehr Fotos laden"
   }
 }

@@ -14,7 +14,7 @@ import {
   Wand2,
   X,
 } from "lucide-react"
-import { useTranslations } from "@/components/locale-provider"
+import { useLocale, useTranslations } from "@/components/locale-provider"
 import { CalendarSpreadPreview } from "./calendar-spread-preview"
 import {
   type CalendarLanguage,
@@ -28,6 +28,11 @@ import {
   type CalendarWeekStart,
 } from "@/lib/calendar-config"
 import { getMonthName } from "@/lib/calendar-grid"
+import {
+  DEFAULT_CALENDAR_SITE_THEME,
+  resolveCalendarSheetPalette,
+  type CalendarSiteTheme,
+} from "@/lib/calendar-theme"
 
 export interface StudioCampaignPayload {
   active: boolean
@@ -58,8 +63,10 @@ interface CalendarStudioClientProps {
   initialMode?: CalendarMode
   initialEditionId?: string | null
   initialPerformerId?: string | null
-  serifClassName: string
+  siteTheme?: CalendarSiteTheme
 }
+
+const SUPPORTED_CALENDAR_LANGS = new Set<CalendarLanguage>(["es", "en", "fr", "de", "pt", "it"])
 
 function buildClientPerformerSlots(performer: CalendarPerformerPool): CalendarSlotItem[] {
   if (!performer.photos.length) return []
@@ -81,13 +88,23 @@ export function CalendarStudioClient({
   initialMode,
   initialEditionId,
   initialPerformerId,
-  serifClassName,
+  siteTheme = DEFAULT_CALENDAR_SITE_THEME,
 }: CalendarStudioClientProps) {
   const t = useTranslations("calendar")
+  const siteLocale = useLocale()
   const router = useRouter()
 
   const { active, campaign, vipDiscountPercent, editions, curatedPhotos, performers, defaultAllStarsSlots } =
     initialData
+
+  const noirSwatch = React.useMemo(
+    () => resolveCalendarSheetPalette("noir", siteTheme),
+    [siteTheme]
+  )
+  const ivorySwatch = React.useMemo(
+    () => resolveCalendarSheetPalette("ivory", siteTheme),
+    [siteTheme]
+  )
 
   const curatedEditions = React.useMemo(
     () => editions.filter((e) => e.mode === "curated"),
@@ -129,9 +146,14 @@ export function CalendarStudioClient({
     return "horizontal"
   })
   const [theme, setTheme] = React.useState<CalendarTheme>(campaign.defaultTheme || "noir")
-  const [language, setLanguage] = React.useState<CalendarLanguage>("es")
+  const [language, setLanguage] = React.useState<CalendarLanguage>(() =>
+    SUPPORTED_CALENDAR_LANGS.has(siteLocale as CalendarLanguage)
+      ? (siteLocale as CalendarLanguage)
+      : "es"
+  )
   const [weekStart, setWeekStart] = React.useState<CalendarWeekStart>("monday")
   const [dedication, setDedication] = React.useState("")
+  const deferredDedication = React.useDeferredValue(dedication)
   const [activePage, setActivePage] = React.useState(0)
 
   // Customizer 13-slot state (initialized with All-Stars so user sees a complete luxury spread immediately and can swap any slot)
@@ -143,16 +165,152 @@ export function CalendarStudioClient({
     return arr
   })
 
-  // Photo picker modal state for Custom mode
+  // Auto-save & restore draft in localStorage (skipping override when explicit URL params are present)
+  const draftStorageKey = `bukkakery_calendar_draft_v1_${campaign.year}`
+  const draftHydratedRef = React.useRef(false)
+  React.useEffect(() => {
+    if (!active || draftHydratedRef.current) return
+    draftHydratedRef.current = true
+    if (initialMode || initialEditionId || initialPerformerId) return
+    try {
+      const raw = window.localStorage.getItem(draftStorageKey)
+      if (!raw) return
+      const saved = JSON.parse(raw) as Record<string, unknown>
+      if (saved.mode === "curated" || saved.mode === "performer" || saved.mode === "custom") {
+        setMode(saved.mode)
+      }
+      if (typeof saved.selectedEditionId === "string" && editions.some((e) => e.id === saved.selectedEditionId)) {
+        setSelectedEditionId(saved.selectedEditionId)
+      }
+      if (typeof saved.selectedPerformerId === "string" && performers.some((p) => p.id === saved.selectedPerformerId)) {
+        setSelectedPerformerId(saved.selectedPerformerId)
+      }
+      if (saved.orientation === "vertical" && campaign.allowVertical) setOrientation("vertical")
+      if (saved.orientation === "horizontal" && campaign.allowHorizontal) setOrientation("horizontal")
+      if (saved.theme === "noir" || saved.theme === "ivory") setTheme(saved.theme)
+      if (typeof saved.language === "string" && SUPPORTED_CALENDAR_LANGS.has(saved.language as CalendarLanguage)) {
+        setLanguage(saved.language as CalendarLanguage)
+      }
+      if (saved.weekStart === "monday" || saved.weekStart === "sunday") setWeekStart(saved.weekStart)
+      if (typeof saved.dedication === "string") setDedication(saved.dedication.slice(0, 80))
+      if (Array.isArray(saved.customSlots) && saved.customSlots.length === 13) {
+        const restored = saved.customSlots.map((item, idx) => {
+          if (!item || typeof item !== "object") return null
+          const s = item as Record<string, unknown>
+          if (typeof s.photoId !== "string" || typeof s.imageUrl !== "string") return null
+          return {
+            slot: idx,
+            photoId: s.photoId,
+            imageUrl: s.imageUrl,
+            performerId: typeof s.performerId === "string" ? s.performerId : null,
+            performerName: typeof s.performerName === "string" ? s.performerName : null,
+            caption: typeof s.caption === "string" ? s.caption : null,
+          } satisfies CalendarSlotItem
+        })
+        if (restored.some(Boolean)) setCustomSlots(restored)
+      }
+    } catch {
+      // ignore corrupted draft
+    }
+  }, [active, campaign.allowHorizontal, campaign.allowVertical, draftStorageKey, editions, initialEditionId, initialMode, initialPerformerId, performers])
+
+  React.useEffect(() => {
+    if (!active || !draftHydratedRef.current) return
+    const timer = window.setTimeout(() => {
+      try {
+        window.localStorage.setItem(
+          draftStorageKey,
+          JSON.stringify({
+            mode,
+            selectedEditionId,
+            selectedPerformerId,
+            orientation,
+            theme,
+            language,
+            weekStart,
+            dedication,
+            customSlots,
+          })
+        )
+      } catch {
+        // ignore quota errors
+      }
+    }, 350)
+    return () => window.clearTimeout(timer)
+  }, [active, draftStorageKey, mode, selectedEditionId, selectedPerformerId, orientation, theme, language, weekStart, dedication, customSlots])
+
+  // Photo picker modal state for Custom mode (paginated + on-demand performer gallery cache)
   const [pickerSlot, setPickerSlot] = React.useState<number | null>(null)
   const [pickerTab, setPickerTab] = React.useState<"curated" | "performers">("curated")
   const [pickerPerformerId, setPickerPerformerId] = React.useState<string>(
     performers[0]?.id || ""
   )
   const [pickerSearch, setPickerSearch] = React.useState("")
+  const [curatedVisibleCount, setCuratedVisibleCount] = React.useState(24)
+  const [performerVisibleCount, setPerformerVisibleCount] = React.useState(24)
+  const [loadedPerformerGalleries, setLoadedPerformerGalleries] = React.useState<
+    Record<string, CalendarPhotoCandidate[]>
+  >({})
+  const [loadingPerformerGallery, setLoadingPerformerGallery] = React.useState(false)
   const [swapFromSlot, setSwapFromSlot] = React.useState<number | null>(null)
+  const [draggingSlot, setDraggingSlot] = React.useState<number | null>(null)
+  const [dragOverSlot, setDragOverSlot] = React.useState<number | null>(null)
 
   const [submitting, setSubmitting] = React.useState<"cart" | "buy" | null>(null)
+
+  const handleSelectSlotToEdit = React.useCallback((slotIdx: number) => {
+    setCuratedVisibleCount(24)
+    setPerformerVisibleCount(24)
+    setPickerSlot(slotIdx)
+  }, [])
+
+  const previewLabels = React.useMemo(
+    () => ({
+      cover: t("coverLabel"),
+      backCover: t("backCoverLabel"),
+      singleView: t("singleView"),
+      gridView: t("gridView"),
+      watermark: t("previewWatermarkNotice"),
+      changePhoto: t("changePhoto"),
+      emptySlot: t("emptySlot"),
+      pageOf: t("pageOf"),
+    }),
+    [t]
+  )
+
+  // Reset pagination when searching or changing performer inside picker
+  React.useEffect(() => {
+    setCuratedVisibleCount(24)
+    setPerformerVisibleCount(24)
+  }, [pickerSearch, pickerPerformerId, pickerTab])
+
+  // Load full performer gallery on demand when selecting a performer with > initial 13 photos
+  React.useEffect(() => {
+    if (pickerSlot === null || pickerTab !== "performers" || !pickerPerformerId) return
+    const perf = performers.find((p) => p.id === pickerPerformerId)
+    if (!perf || perf.photoCount <= perf.photos.length) return
+    if (loadedPerformerGalleries[pickerPerformerId]) return
+
+    let cancelled = false
+    setLoadingPerformerGallery(true)
+    fetch(`/api/calendar/photos?performerId=${encodeURIComponent(pickerPerformerId)}&offset=0&limit=60`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled && data && Array.isArray(data.photos)) {
+          setLoadedPerformerGalleries((prev) => ({
+            ...prev,
+            [pickerPerformerId]: data.photos,
+          }))
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoadingPerformerGallery(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [pickerSlot, pickerTab, pickerPerformerId, performers, loadedPerformerGalleries])
 
   // Derive active slots, edition title, and pricing for current mode
   const activeEdition = React.useMemo(() => {
@@ -320,6 +478,11 @@ export function CalendarStudioClient({
         return
       }
 
+      try {
+        window.localStorage.removeItem(draftStorageKey)
+      } catch {
+        // ignore
+      }
       window.dispatchEvent(new CustomEvent("cart-updated"))
       if (action === "buy") {
         router.push("/checkout")
@@ -333,32 +496,77 @@ export function CalendarStudioClient({
     }
   }
 
+  const inputStyle: React.CSSProperties = {
+    backgroundColor: "var(--form-input-bg, var(--global-bg, #000000))",
+    color: "var(--form-input-text, var(--text-primary, #FFFFFF))",
+    borderColor: "var(--form-input-border, var(--border-color, #262626))",
+    borderRadius: "var(--form-input-radius, 0px)",
+    fontFamily: "var(--global-font)",
+  }
+
+  const primaryBtnStyle: React.CSSProperties = {
+    backgroundColor: "var(--btn-primary-bg, var(--brand-color, #FA4860))",
+    color: "var(--btn-primary-text, #FFFFFF)",
+    borderRadius: "var(--btn-primary-radius, 0px)",
+    fontFamily: "var(--global-font)",
+  }
+
+  const secondaryBtnStyle: React.CSSProperties = {
+    backgroundColor: "var(--btn-secondary-bg, transparent)",
+    color: "var(--btn-secondary-text, var(--text-primary, #FFFFFF))",
+    borderColor: "var(--btn-secondary-border, var(--border-color, #262626))",
+    borderRadius: "var(--btn-secondary-radius, 0px)",
+    fontFamily: "var(--global-font)",
+  }
+
   // Closed Campaign Screen
   if (!active) {
     return (
-      <main className="min-h-[70vh] bg-[#0E0E10] text-[#F5F3EF] flex items-center justify-center px-4 py-20">
-        <div className="max-w-xl w-full text-center border border-white/10 p-10 sm:p-14 bg-[#141416]">
-          <p className="text-xs tracking-[0.2em] uppercase text-neutral-400">
+      <main
+        className="min-h-[70vh] flex items-center justify-center px-4 py-20"
+        style={{
+          backgroundColor: "var(--global-bg, #000000)",
+          color: "var(--text-primary, #FFFFFF)",
+          fontFamily: "var(--global-font)",
+        }}
+      >
+        <div
+          className="max-w-xl w-full text-center border p-10 sm:p-14"
+          style={{
+            backgroundColor: "var(--surface-bg, #1A1A1A)",
+            borderColor: "var(--border-color, #262626)",
+          }}
+        >
+          <p
+            className="text-xs font-bold tracking-[0.2em] uppercase"
+            style={{ color: "var(--brand-color, #FA4860)" }}
+          >
             {t("closedEyebrow")} · {campaign.year}
           </p>
           <h1
-            className={`${serifClassName} text-3xl sm:text-5xl font-semibold mt-4 text-balance`}
+            className="text-3xl sm:text-4xl font-black uppercase tracking-tight mt-4 text-balance"
+            style={{ color: "var(--text-primary, #FFFFFF)" }}
           >
             {t("closedTitle")}
           </h1>
-          <p className="text-sm sm:text-base text-neutral-400 mt-4 leading-relaxed">
+          <p
+            className="text-sm sm:text-base mt-4 leading-relaxed"
+            style={{ color: "var(--text-muted, #999999)" }}
+          >
             {t("closedDescription")}
           </p>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             <Link
               href="/shop"
-              className="px-6 py-3 text-sm font-medium bg-[#FA4860] text-white hover:bg-[#e03d54] transition-colors"
+              className="px-6 py-3 text-xs font-extrabold uppercase tracking-wider transition-opacity hover:opacity-90"
+              style={primaryBtnStyle}
             >
               {t("visitShop")}
             </Link>
             <Link
               href="/my-account/payment-history"
-              className="px-6 py-3 text-sm font-medium border border-white/20 text-white hover:border-white/50 transition-colors"
+              className="px-6 py-3 text-xs font-bold uppercase tracking-wider border transition-opacity hover:opacity-80"
+              style={secondaryBtnStyle}
             >
               {t("viewMyDownloads")}
             </Link>
@@ -384,14 +592,27 @@ export function CalendarStudioClient({
   )
 
   return (
-    <main className="min-h-screen bg-[#0E0E10] text-[#F5F3EF]">
-      {/* Editorial Header */}
-      <section className="border-b border-white/10">
+    <main
+      className="min-h-screen"
+      style={{
+        backgroundColor: "var(--global-bg, #000000)",
+        color: "var(--text-primary, #FFFFFF)",
+        fontFamily: "var(--global-font)",
+      }}
+    >
+      {/* Editorial Header aligned to live site typography & theme tokens */}
+      <section
+        className="border-b"
+        style={{ borderColor: "var(--border-color, #262626)" }}
+      >
         <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-10 py-10 sm:py-12">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
             <div className="max-w-2xl">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-400 tracking-wide">
-                <span>{campaign.year}</span>
+              <div
+                className="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-wider"
+                style={{ color: "var(--text-muted, #999999)" }}
+              >
+                <span style={{ color: "var(--brand-color, #FA4860)" }}>{campaign.year}</span>
                 <span aria-hidden="true">·</span>
                 <span>{t("specFormat")}</span>
                 <span aria-hidden="true">·</span>
@@ -400,26 +621,50 @@ export function CalendarStudioClient({
                 <span>{t("specInstant")}</span>
               </div>
               <h1
-                className={`${serifClassName} text-3xl sm:text-5xl font-semibold tracking-tight mt-3 text-balance text-white`}
+                className="text-3xl sm:text-5xl font-black uppercase tracking-tight mt-3 text-balance"
+                style={{ color: "var(--text-primary, #FFFFFF)" }}
               >
                 {campaign.campaignTitle}
               </h1>
-              <p className="text-sm sm:text-base text-neutral-400 mt-3 leading-relaxed max-w-xl">
+              <p
+                className="text-sm sm:text-base mt-3 leading-relaxed max-w-xl"
+                style={{ color: "var(--text-secondary, #E0E0E0)" }}
+              >
                 {campaign.campaignSubtitle}
               </p>
             </div>
 
-            <div className="flex items-center gap-6 text-xs text-neutral-400 shrink-0">
+            <div className="flex items-center gap-6 text-xs shrink-0">
               <div>
-                <div className="text-neutral-500">{t("officialFrom")}</div>
-                <div className="text-lg font-semibold text-white tabular-nums mt-0.5">
+                <div
+                  className="uppercase tracking-wider font-semibold"
+                  style={{ color: "var(--text-muted, #999999)" }}
+                >
+                  {t("officialFrom")}
+                </div>
+                <div
+                  className="text-xl font-black tabular-nums mt-0.5"
+                  style={{ color: "var(--text-primary, #FFFFFF)" }}
+                >
                   {campaign.basePrice.toFixed(2)}€
                 </div>
               </div>
-              <div className="h-8 w-px bg-white/10" aria-hidden="true" />
+              <div
+                className="h-8 w-px"
+                style={{ backgroundColor: "var(--border-color, #262626)" }}
+                aria-hidden="true"
+              />
               <div>
-                <div className="text-neutral-500">{t("customEditionLabel")}</div>
-                <div className="text-lg font-semibold text-white tabular-nums mt-0.5">
+                <div
+                  className="uppercase tracking-wider font-semibold"
+                  style={{ color: "var(--text-muted, #999999)" }}
+                >
+                  {t("customEditionLabel")}
+                </div>
+                <div
+                  className="text-xl font-black tabular-nums mt-0.5"
+                  style={{ color: "var(--brand-color, #FA4860)" }}
+                >
                   {campaign.customPrice.toFixed(2)}€
                 </div>
               </div>
@@ -432,7 +677,13 @@ export function CalendarStudioClient({
       <section className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-10 py-8 lg:py-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
           {/* LEFT 7 COLS — LIVE PROOFING TABLE */}
-          <div className="lg:col-span-7 bg-[#141416] border border-white/10 p-5 sm:p-7">
+          <div
+            className="lg:col-span-7 border p-5 sm:p-7"
+            style={{
+              backgroundColor: "var(--surface-bg, #1A1A1A)",
+              borderColor: "var(--border-color, #262626)",
+            }}
+          >
             <CalendarSpreadPreview
               year={campaign.year}
               editionTitle={displayTitle}
@@ -440,54 +691,70 @@ export function CalendarStudioClient({
               theme={theme}
               language={language}
               weekStart={weekStart}
-              dedication={dedication}
+              dedication={deferredDedication}
               slots={displaySlots}
               activePage={activePage}
               onChangePage={setActivePage}
               isCustomMode={mode === "custom"}
-              onSelectSlotToEdit={(slotIdx) => setPickerSlot(slotIdx)}
-              serifClassName={serifClassName}
-              labels={{
-                cover: t("coverLabel"),
-                backCover: t("backCoverLabel"),
-                singleView: t("singleView"),
-                gridView: t("gridView"),
-                watermark: t("previewWatermarkNotice"),
-                changePhoto: t("changePhoto"),
-                emptySlot: t("emptySlot"),
-                pageOf: t("pageOf"),
-              }}
+              onSelectSlotToEdit={handleSelectSlotToEdit}
+              siteTheme={siteTheme}
+              labels={previewLabels}
             />
           </div>
 
           {/* RIGHT 5 COLS — CONTIGUOUS STUDIO & PURCHASE MODULE */}
-          <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-6 bg-[#141416] border border-white/10 p-5 sm:p-7">
+          <div
+            className="lg:col-span-5 lg:sticky lg:top-24 space-y-6 border p-5 sm:p-7"
+            style={{
+              backgroundColor: "var(--surface-bg, #1A1A1A)",
+              borderColor: "var(--border-color, #262626)",
+            }}
+          >
             {/* Step 1: Modality */}
             <div>
-              <div className="text-xs font-medium text-neutral-400 tracking-wide mb-2.5">
-                01. {t("stepModality")}
+              <div
+                className="text-xs font-bold uppercase tracking-wider mb-2.5 flex items-center gap-2"
+                style={{ color: "var(--text-muted, #999999)" }}
+              >
+                <span className="tabular-nums" style={{ color: "var(--brand-color, #FA4860)" }}>
+                  01.
+                </span>
+                <span>{t("stepModality")}</span>
               </div>
-              <div className="grid grid-cols-3 gap-1 p-1 bg-white/[0.04] border border-white/10">
+              <div
+                className="grid grid-cols-3 gap-1 p-1 border"
+                style={{
+                  backgroundColor: "var(--global-bg, #000000)",
+                  borderColor: "var(--border-color, #262626)",
+                }}
+              >
                 {(
                   [
                     { id: "curated", label: t("modeCurated") },
                     { id: "performer", label: t("modePerformer") },
                     { id: "custom", label: t("modeCustom") },
                   ] as const
-                ).map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setMode(item.id)}
-                    className={`px-2 py-2.5 text-xs font-medium transition-colors whitespace-nowrap truncate cursor-pointer ${
-                      mode === item.id
-                        ? "bg-white text-neutral-950"
-                        : "text-neutral-400 hover:text-white"
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
+                ).map((item) => {
+                  const isActive = mode === item.id
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setMode(item.id)}
+                      className="px-2 py-2.5 text-xs font-bold uppercase tracking-wide transition-colors whitespace-nowrap truncate cursor-pointer"
+                      style={{
+                        backgroundColor: isActive
+                          ? "var(--brand-color, #FA4860)"
+                          : "transparent",
+                        color: isActive
+                          ? "var(--btn-primary-text, #FFFFFF)"
+                          : "var(--text-muted, #999999)",
+                      }}
+                    >
+                      {item.label}
+                    </button>
+                  )
+                })}
               </div>
 
               {/* Modality sub-controls */}
@@ -501,36 +768,57 @@ export function CalendarStudioClient({
                           key={ed.id}
                           type="button"
                           onClick={() => setSelectedEditionId(ed.id)}
-                          className={`w-full flex items-center gap-3 p-2.5 text-left border transition-colors cursor-pointer ${
-                            isSel
-                              ? "border-[#FA4860] bg-white/[0.05]"
-                              : "border-white/10 hover:border-white/30"
-                          }`}
+                          className="w-full flex items-center gap-3 p-2.5 text-left border transition-colors cursor-pointer"
+                          style={{
+                            borderColor: isSel
+                              ? "var(--brand-color, #FA4860)"
+                              : "var(--border-color, #262626)",
+                            backgroundColor: isSel
+                              ? "var(--global-bg, #000000)"
+                              : "transparent",
+                          }}
                         >
                           {ed.coverImageUrl && (
                             <img
                               src={ed.coverImageUrl}
                               alt={ed.title}
                               referrerPolicy="no-referrer"
-                              className="w-11 h-14 object-cover shrink-0 bg-neutral-900"
+                              className="w-11 h-14 object-cover shrink-0"
+                              style={{ backgroundColor: "var(--global-bg, #000000)" }}
                             />
                           )}
                           <div className="min-w-0 flex-1">
-                            <div className="text-sm font-medium text-white truncate">
+                            <div
+                              className="text-sm font-bold truncate"
+                              style={{ color: "var(--text-primary, #FFFFFF)" }}
+                            >
                               {ed.title}
                             </div>
-                            <div className="text-xs text-neutral-400 truncate mt-0.5">
+                            <div
+                              className="text-xs truncate mt-0.5"
+                              style={{ color: "var(--text-muted, #999999)" }}
+                            >
                               {ed.subtitle || t("allStarsDefaultSubtitle")}
                             </div>
                           </div>
-                          <div className="text-sm font-semibold text-white tabular-nums shrink-0">
+                          <div
+                            className="text-sm font-extrabold tabular-nums shrink-0"
+                            style={{ color: "var(--text-primary, #FFFFFF)" }}
+                          >
                             {ed.price.toFixed(2)}€
                           </div>
                         </button>
                       )
                     })
                   ) : (
-                    <div className="p-3 border border-white/10 bg-white/[0.02] text-xs text-neutral-300">
+                    <div
+                      className="p-3 border text-xs"
+                      style={{
+                        borderColor: "var(--border-color, #262626)",
+                        backgroundColor: "var(--global-bg, #000000)",
+                        color: "var(--text-secondary, #E0E0E0)",
+                      }}
+                    >
                       {t("allStarsAutoIncluded")}
                     </div>
                   )}
@@ -539,7 +827,10 @@ export function CalendarStudioClient({
 
               {mode === "performer" && (
                 <div className="mt-4 space-y-2.5">
-                  <label className="block text-xs text-neutral-400">
+                  <label
+                    className="block text-xs font-semibold"
+                    style={{ color: "var(--text-muted, #999999)" }}
+                  >
                     {t("selectPerformerLabel")}
                   </label>
                   <div className="grid grid-cols-2 gap-2 max-h-52 overflow-y-auto pr-1">
@@ -550,27 +841,41 @@ export function CalendarStudioClient({
                           key={perf.id}
                           type="button"
                           onClick={() => setSelectedPerformerId(perf.id)}
-                          className={`flex items-center gap-2.5 p-2 text-left border transition-colors cursor-pointer ${
-                            isSel
-                              ? "border-[#FA4860] bg-white/[0.06]"
-                              : "border-white/10 hover:border-white/30"
-                          }`}
+                          className="flex items-center gap-2.5 p-2 text-left border transition-colors cursor-pointer"
+                          style={{
+                            borderColor: isSel
+                              ? "var(--brand-color, #FA4860)"
+                              : "var(--border-color, #262626)",
+                            backgroundColor: isSel
+                              ? "var(--global-bg, #000000)"
+                              : "transparent",
+                          }}
                         >
                           {perf.profileImage ? (
                             <img
                               src={perf.profileImage}
                               alt={perf.name}
                               referrerPolicy="no-referrer"
-                              className="w-9 h-9 object-cover shrink-0 bg-neutral-900"
+                              className="w-9 h-9 object-cover shrink-0"
+                              style={{ backgroundColor: "var(--global-bg, #000000)" }}
                             />
                           ) : (
-                            <div className="w-9 h-9 bg-neutral-800 shrink-0" />
+                            <div
+                              className="w-9 h-9 shrink-0"
+                              style={{ backgroundColor: "var(--border-color, #262626)" }}
+                            />
                           )}
                           <div className="min-w-0">
-                            <div className="text-xs font-medium text-white truncate">
+                            <div
+                              className="text-xs font-bold truncate"
+                              style={{ color: "var(--text-primary, #FFFFFF)" }}
+                            >
                               {perf.name}
                             </div>
-                            <div className="text-[11px] text-neutral-400 tabular-nums">
+                            <div
+                              className="text-[11px] tabular-nums"
+                              style={{ color: "var(--text-muted, #999999)" }}
+                            >
                               {perf.photoCount} {t("photosCount")}
                             </div>
                           </div>
@@ -582,58 +887,110 @@ export function CalendarStudioClient({
               )}
 
               {mode === "custom" && (
-                <div className="mt-4 space-y-3 border-t border-white/10 pt-3.5">
+                <div
+                  className="mt-4 space-y-3 border-t pt-3.5"
+                  style={{ borderColor: "var(--border-color, #262626)" }}
+                >
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-neutral-300 tabular-nums">
+                    <span
+                      className="font-semibold tabular-nums"
+                      style={{ color: "var(--text-secondary, #E0E0E0)" }}
+                    >
                       {filledCustomCount} / 13 {t("platesSelected")}
                     </span>
                     <button
                       type="button"
                       onClick={handleAutoFillCustom}
-                      className="flex items-center gap-1.5 text-xs font-medium text-[#FA4860] hover:underline cursor-pointer"
+                      className="flex items-center gap-1.5 text-xs font-bold hover:underline cursor-pointer"
+                      style={{ color: "var(--brand-color, #FA4860)" }}
                     >
                       <Wand2 className="w-3.5 h-3.5" />
                       <span>{t("autoFillMissing")}</span>
                     </button>
                   </div>
 
-                  {/* Compact 13-slot interactive strip to edit or swap months */}
+                  {/* Compact 13-slot interactive strip with click-to-edit AND drag-and-drop reorder */}
                   <div className="grid grid-cols-5 sm:grid-cols-7 gap-1.5">
                     {Array.from({ length: 13 }, (_, idx) => {
                       const slot = customSlots[idx]
                       const short = idx === 0 ? "POR" : String(idx).padStart(2, "0")
                       const isSwapping = swapFromSlot === idx
+                      const isSelected = activePage === idx
+                      const isDropTarget = dragOverSlot === idx && draggingSlot !== null && draggingSlot !== idx
                       return (
                         <button
                           key={idx}
                           type="button"
+                          draggable
+                          onDragStart={(e) => {
+                            setDraggingSlot(idx)
+                            e.dataTransfer.effectAllowed = "move"
+                            e.dataTransfer.setData("text/plain", String(idx))
+                          }}
+                          onDragOver={(e) => {
+                            e.preventDefault()
+                            e.dataTransfer.dropEffect = "move"
+                            if (dragOverSlot !== idx) setDragOverSlot(idx)
+                          }}
+                          onDragLeave={() => {
+                            if (dragOverSlot === idx) setDragOverSlot(null)
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault()
+                            const from = draggingSlot ?? Number.parseInt(e.dataTransfer.getData("text/plain"), 10)
+                            setDraggingSlot(null)
+                            setDragOverSlot(null)
+                            if (Number.isFinite(from) && from !== idx && from >= 0 && from <= 12) {
+                              handleSwapSlots(from, idx)
+                            }
+                          }}
+                          onDragEnd={() => {
+                            setDraggingSlot(null)
+                            setDragOverSlot(null)
+                          }}
                           onClick={() => {
                             if (swapFromSlot !== null && swapFromSlot !== idx) {
                               handleSwapSlots(swapFromSlot, idx)
                             } else {
                               setActivePage(idx)
-                              setPickerSlot(idx)
+                              handleSelectSlotToEdit(idx)
                             }
                           }}
-                          className={`relative aspect-[3/4] overflow-hidden border transition-colors cursor-pointer group ${
-                            isSwapping
-                              ? "border-amber-400 ring-1 ring-amber-400"
-                              : activePage === idx
-                              ? "border-[#FA4860]"
-                              : "border-white/15 hover:border-white/40"
+                          className={`relative aspect-[3/4] overflow-hidden border transition-all cursor-grab active:cursor-grabbing group ${
+                            draggingSlot === idx ? "opacity-50 scale-95" : ""
                           }`}
+                          style={{
+                            borderColor: isDropTarget
+                              ? "var(--brand-color, #FA4860)"
+                              : isSwapping
+                              ? "#D97706"
+                              : isSelected
+                              ? "var(--brand-color, #FA4860)"
+                              : "var(--border-color, #262626)",
+                            boxShadow: isDropTarget
+                              ? "0 0 0 2px var(--brand-color, #FA4860)"
+                              : isSwapping
+                              ? "0 0 0 1px #D97706"
+                              : "none",
+                          }}
                         >
                           {slot?.imageUrl ? (
                             <img
                               src={slot.imageUrl}
                               alt={short}
                               referrerPolicy="no-referrer"
+                              loading="lazy"
+                              decoding="async"
+                              draggable={false}
                               className="w-full h-full object-cover"
                             />
                           ) : (
-                            <div className="w-full h-full bg-neutral-900" />
+                            <div
+                              className="w-full h-full"
+                              style={{ backgroundColor: "var(--global-bg, #000000)" }}
+                            />
                           )}
-                          <span className="absolute inset-x-0 bottom-0 bg-black/75 text-[9px] font-semibold text-white text-center py-0.5 tabular-nums">
+                          <span className="absolute inset-x-0 bottom-0 bg-black/75 text-[9px] font-bold text-white text-center py-0.5 tabular-nums">
                             {short}
                           </span>
                         </button>
@@ -641,7 +998,10 @@ export function CalendarStudioClient({
                     })}
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-neutral-400">
+                  <div
+                    className="flex items-center justify-between gap-2 text-[11px]"
+                    style={{ color: "var(--text-muted, #999999)" }}
+                  >
                     <span>
                       {swapFromSlot !== null
                         ? t("swapTargetHint").replace(
@@ -658,7 +1018,8 @@ export function CalendarStudioClient({
                         onClick={() =>
                           setSwapFromSlot(swapFromSlot === activePage ? null : activePage)
                         }
-                        className="flex items-center gap-1 text-neutral-300 hover:text-white shrink-0 cursor-pointer"
+                        className="flex items-center gap-1 font-semibold hover:opacity-80 shrink-0 cursor-pointer"
+                        style={{ color: "var(--text-primary, #FFFFFF)" }}
                       >
                         <ArrowLeftRight className="w-3 h-3" />
                         <span>{swapFromSlot !== null ? t("cancelSwap") : t("swapMonth")}</span>
@@ -670,9 +1031,18 @@ export function CalendarStudioClient({
             </div>
 
             {/* Step 2: Format & Editorial Finish */}
-            <div className="pt-5 border-t border-white/10 space-y-4">
-              <div className="text-xs font-medium text-neutral-400 tracking-wide">
-                02. {t("stepFormatAndStyle")}
+            <div
+              className="pt-5 border-t space-y-4"
+              style={{ borderColor: "var(--border-color, #262626)" }}
+            >
+              <div
+                className="text-xs font-bold uppercase tracking-wider flex items-center gap-2"
+                style={{ color: "var(--text-muted, #999999)" }}
+              >
+                <span className="tabular-nums" style={{ color: "var(--brand-color, #FA4860)" }}>
+                  02.
+                </span>
+                <span>{t("stepFormatAndStyle")}</span>
               </div>
 
               {/* Orientation */}
@@ -691,54 +1061,119 @@ export function CalendarStudioClient({
                         sub: t("formatHorizontalSub"),
                       },
                     ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setOrientation(opt.id)}
-                      className={`p-3 text-left border transition-colors cursor-pointer ${
-                        orientation === opt.id
-                          ? "border-[#FA4860] bg-white/[0.06]"
-                          : "border-white/10 hover:border-white/30"
-                      }`}
-                    >
-                      <div className="text-xs font-semibold text-white">{opt.title}</div>
-                      <div className="text-[11px] text-neutral-400 mt-0.5">{opt.sub}</div>
-                    </button>
-                  ))}
+                  ).map((opt) => {
+                    const isSel = orientation === opt.id
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setOrientation(opt.id)}
+                        className="p-3 text-left border transition-colors cursor-pointer"
+                        style={{
+                          borderColor: isSel
+                            ? "var(--brand-color, #FA4860)"
+                            : "var(--border-color, #262626)",
+                          backgroundColor: isSel
+                            ? "var(--global-bg, #000000)"
+                            : "transparent",
+                        }}
+                      >
+                        <div
+                          className="text-xs font-bold"
+                          style={{ color: "var(--text-primary, #FFFFFF)" }}
+                        >
+                          {opt.title}
+                        </div>
+                        <div
+                          className="text-[11px] mt-0.5"
+                          style={{ color: "var(--text-muted, #999999)" }}
+                        >
+                          {opt.sub}
+                        </div>
+                      </button>
+                    )
+                  })}
                 </div>
               )}
 
-              {/* Theme (Noir Collector vs Galería Marfil) */}
+              {/* Theme (Noir Collector vs Galería Marfil) — live palette swatches */}
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => setTheme("noir")}
-                  className={`flex items-center gap-2.5 p-2.5 border text-left transition-colors cursor-pointer ${
-                    theme === "noir"
-                      ? "border-[#FA4860] bg-white/[0.06]"
-                      : "border-white/10 hover:border-white/30"
-                  }`}
+                  className="flex items-center gap-2.5 p-2.5 border text-left transition-colors cursor-pointer"
+                  style={{
+                    borderColor:
+                      theme === "noir"
+                        ? "var(--brand-color, #FA4860)"
+                        : "var(--border-color, #262626)",
+                    backgroundColor:
+                      theme === "noir" ? "var(--global-bg, #000000)" : "transparent",
+                  }}
                 >
-                  <span className="w-5 h-5 bg-[#111113] border border-white/30 shrink-0" />
+                  <span
+                    className="w-5 h-5 border shrink-0 relative overflow-hidden"
+                    style={{
+                      backgroundColor: noirSwatch.bg,
+                      borderColor: noirSwatch.hairline,
+                    }}
+                  >
+                    <span
+                      className="absolute inset-x-0 top-0 h-1"
+                      style={{ backgroundColor: noirSwatch.accent }}
+                    />
+                  </span>
                   <div className="min-w-0">
-                    <div className="text-xs font-medium text-white truncate">Noir Collector</div>
-                    <div className="text-[10px] text-neutral-400 truncate">{t("themeNoirSub")}</div>
+                    <div
+                      className="text-xs font-bold truncate"
+                      style={{ color: "var(--text-primary, #FFFFFF)" }}
+                    >
+                      Noir Collector
+                    </div>
+                    <div
+                      className="text-[10px] truncate"
+                      style={{ color: "var(--text-muted, #999999)" }}
+                    >
+                      {t("themeNoirSub")}
+                    </div>
                   </div>
                 </button>
                 <button
                   type="button"
                   onClick={() => setTheme("ivory")}
-                  className={`flex items-center gap-2.5 p-2.5 border text-left transition-colors cursor-pointer ${
-                    theme === "ivory"
-                      ? "border-[#FA4860] bg-white/[0.06]"
-                      : "border-white/10 hover:border-white/30"
-                  }`}
+                  className="flex items-center gap-2.5 p-2.5 border text-left transition-colors cursor-pointer"
+                  style={{
+                    borderColor:
+                      theme === "ivory"
+                        ? "var(--brand-color, #FA4860)"
+                        : "var(--border-color, #262626)",
+                    backgroundColor:
+                      theme === "ivory" ? "var(--global-bg, #000000)" : "transparent",
+                  }}
                 >
-                  <span className="w-5 h-5 bg-[#FAF8F4] border border-neutral-400 shrink-0" />
+                  <span
+                    className="w-5 h-5 border shrink-0 relative overflow-hidden"
+                    style={{
+                      backgroundColor: ivorySwatch.bg,
+                      borderColor: ivorySwatch.hairline,
+                    }}
+                  >
+                    <span
+                      className="absolute inset-x-0 top-0 h-1"
+                      style={{ backgroundColor: ivorySwatch.accent }}
+                    />
+                  </span>
                   <div className="min-w-0">
-                    <div className="text-xs font-medium text-white truncate">Galería Marfil</div>
-                    <div className="text-[10px] text-neutral-400 truncate">
+                    <div
+                      className="text-xs font-bold truncate"
+                      style={{ color: "var(--text-primary, #FFFFFF)" }}
+                    >
+                      Galería Marfil
+                    </div>
+                    <div
+                      className="text-[10px] truncate"
+                      style={{ color: "var(--text-muted, #999999)" }}
+                    >
                       {t("themeIvorySub")}
                     </div>
                   </div>
@@ -748,13 +1183,17 @@ export function CalendarStudioClient({
               {/* Language & Week Start */}
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block text-[11px] text-neutral-400 mb-1">
+                  <label
+                    className="block text-[11px] font-semibold mb-1"
+                    style={{ color: "var(--text-muted, #999999)" }}
+                  >
                     {t("calendarLanguage")}
                   </label>
                   <select
                     value={language}
                     onChange={(e) => setLanguage(e.target.value as CalendarLanguage)}
-                    className="w-full h-9 px-2.5 text-xs bg-[#0E0E10] text-white border border-white/15 focus:outline-none focus:border-[#FA4860]"
+                    className="w-full h-9 px-2.5 text-xs border focus:outline-none"
+                    style={inputStyle}
                   >
                     <option value="es">Español</option>
                     <option value="en">English</option>
@@ -765,13 +1204,17 @@ export function CalendarStudioClient({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] text-neutral-400 mb-1">
+                  <label
+                    className="block text-[11px] font-semibold mb-1"
+                    style={{ color: "var(--text-muted, #999999)" }}
+                  >
                     {t("weekStartLabel")}
                   </label>
                   <select
                     value={weekStart}
                     onChange={(e) => setWeekStart(e.target.value as CalendarWeekStart)}
-                    className="w-full h-9 px-2.5 text-xs bg-[#0E0E10] text-white border border-white/15 focus:outline-none focus:border-[#FA4860]"
+                    className="w-full h-9 px-2.5 text-xs border focus:outline-none"
+                    style={inputStyle}
                   >
                     <option value="monday">{t("weekMonday")}</option>
                     <option value="sunday">{t("weekSunday")}</option>
@@ -782,8 +1225,16 @@ export function CalendarStudioClient({
               {/* Cover Dedication */}
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="text-[11px] text-neutral-400">{t("dedicationLabel")}</label>
-                  <span className="text-[10px] text-neutral-500 tabular-nums">
+                  <label
+                    className="text-[11px] font-semibold"
+                    style={{ color: "var(--text-muted, #999999)" }}
+                  >
+                    {t("dedicationLabel")}
+                  </label>
+                  <span
+                    className="text-[10px] tabular-nums"
+                    style={{ color: "var(--text-muted, #999999)" }}
+                  >
                     {dedication.length}/80
                   </span>
                 </div>
@@ -798,39 +1249,65 @@ export function CalendarStudioClient({
                     }
                   }}
                   placeholder={t("dedicationPlaceholder")}
-                  className="w-full h-9 px-3 text-xs bg-[#0E0E10] text-white placeholder:text-neutral-600 border border-white/15 focus:outline-none focus:border-[#FA4860]"
+                  className="w-full h-9 px-3 text-xs border focus:outline-none"
+                  style={inputStyle}
                 />
               </div>
             </div>
 
             {/* Step 3: Pricing & Contiguous Purchase CTA */}
-            <div className="pt-5 border-t border-white/10 space-y-4">
+            <div
+              className="pt-5 border-t space-y-4"
+              style={{ borderColor: "var(--border-color, #262626)" }}
+            >
               <div className="space-y-1.5 text-xs">
-                <div className="flex items-center justify-between text-neutral-300">
+                <div
+                  className="flex items-center justify-between"
+                  style={{ color: "var(--text-secondary, #E0E0E0)" }}
+                >
                   <span>{t("baseEditionPrice")}</span>
-                  <span className="tabular-nums">{pricing.base.toFixed(2)}€</span>
+                  <span className="tabular-nums font-medium">{pricing.base.toFixed(2)}€</span>
                 </div>
                 {mode === "custom" && pricing.supplement > 0 && (
-                  <div className="flex items-center justify-between text-neutral-300">
+                  <div
+                    className="flex items-center justify-between"
+                    style={{ color: "var(--text-secondary, #E0E0E0)" }}
+                  >
                     <span>{t("customSupplementLabel")}</span>
-                    <span className="tabular-nums">+{pricing.supplement.toFixed(2)}€</span>
+                    <span className="tabular-nums font-medium">
+                      +{pricing.supplement.toFixed(2)}€
+                    </span>
                   </div>
                 )}
                 {pricing.vipSaving > 0 && (
-                  <div className="flex items-center justify-between text-emerald-400">
+                  <div className="flex items-center justify-between text-emerald-500 font-semibold">
                     <span>
                       {t("vipDiscountApplied")} (-{vipDiscountPercent}%)
                     </span>
                     <span className="tabular-nums">-{pricing.vipSaving.toFixed(2)}€</span>
                   </div>
                 )}
-                <div className="flex items-center justify-between text-neutral-400">
+                <div
+                  className="flex items-center justify-between"
+                  style={{ color: "var(--text-muted, #999999)" }}
+                >
                   <span>{t("shippingLabel")}</span>
                   <span>{t("instantDigitalFree")}</span>
                 </div>
-                <div className="flex items-baseline justify-between pt-2.5 border-t border-white/10">
-                  <span className="text-sm font-semibold text-white">{t("totalLabel")}</span>
-                  <span className="text-2xl font-bold text-white tabular-nums">
+                <div
+                  className="flex items-baseline justify-between pt-2.5 border-t"
+                  style={{ borderColor: "var(--border-color, #262626)" }}
+                >
+                  <span
+                    className="text-sm font-bold uppercase tracking-wide"
+                    style={{ color: "var(--text-primary, #FFFFFF)" }}
+                  >
+                    {t("totalLabel")}
+                  </span>
+                  <span
+                    className="text-2xl font-black tabular-nums"
+                    style={{ color: "var(--text-primary, #FFFFFF)" }}
+                  >
                     {pricing.finalPrice.toFixed(2)}€
                   </span>
                 </div>
@@ -841,7 +1318,8 @@ export function CalendarStudioClient({
                   type="button"
                   disabled={submitting !== null || (mode === "custom" && filledCustomCount < 13)}
                   onClick={() => handleSubmit("buy")}
-                  className="w-full h-12 flex items-center justify-center gap-2 text-sm font-semibold bg-[#FA4860] text-white hover:bg-[#e03d54] disabled:opacity-50 transition-colors cursor-pointer"
+                  className="w-full h-12 flex items-center justify-center gap-2 text-xs sm:text-sm font-extrabold uppercase tracking-wider disabled:opacity-50 transition-opacity hover:opacity-90 cursor-pointer"
+                  style={primaryBtnStyle}
                 >
                   {submitting === "buy" ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -854,7 +1332,8 @@ export function CalendarStudioClient({
                   type="button"
                   disabled={submitting !== null || (mode === "custom" && filledCustomCount < 13)}
                   onClick={() => handleSubmit("cart")}
-                  className="w-full h-11 flex items-center justify-center gap-2 text-xs font-medium border border-white/20 text-white hover:border-white/50 disabled:opacity-50 transition-colors cursor-pointer"
+                  className="w-full h-11 flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-wider border disabled:opacity-50 transition-opacity hover:opacity-80 cursor-pointer"
+                  style={secondaryBtnStyle}
                 >
                   {submitting === "cart" ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -865,7 +1344,10 @@ export function CalendarStudioClient({
                 </button>
               </div>
 
-              <p className="text-[11px] text-neutral-500 leading-relaxed">
+              <p
+                className="text-[11px] leading-relaxed"
+                style={{ color: "var(--text-muted, #999999)" }}
+              >
                 {t("deliveryGuarantee")}
               </p>
             </div>
@@ -880,13 +1362,26 @@ export function CalendarStudioClient({
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-4xl max-h-[86vh] bg-[#141416] border border-white/15 flex flex-col overflow-hidden">
+          <div
+            className="w-full max-w-4xl max-h-[86vh] border flex flex-col overflow-hidden"
+            style={{
+              backgroundColor: "var(--surface-bg, #1A1A1A)",
+              borderColor: "var(--border-color, #262626)",
+              color: "var(--text-primary, #FFFFFF)",
+            }}
+          >
             {/* Modal Header */}
-            <div className="flex items-center justify-between gap-4 px-5 py-4 border-b border-white/10">
+            <div
+              className="flex items-center justify-between gap-4 px-5 py-4 border-b"
+              style={{ borderColor: "var(--border-color, #262626)" }}
+            >
               <div>
-                <h2 className="text-base font-semibold text-white">
+                <h2
+                  className="text-base font-extrabold uppercase tracking-tight"
+                  style={{ color: "var(--text-primary, #FFFFFF)" }}
+                >
                   {t("choosePhotoFor")}{" "}
-                  <span className="text-[#FA4860]">
+                  <span style={{ color: "var(--brand-color, #FA4860)" }}>
                     {pickerSlot === 0
                       ? t("coverLabel")
                       : `${String(pickerSlot).padStart(2, "0")} · ${getMonthName(
@@ -895,7 +1390,12 @@ export function CalendarStudioClient({
                         )}`}
                   </span>
                 </h2>
-                <p className="text-xs text-neutral-400 mt-0.5">{t("photoPickerHint")}</p>
+                <p
+                  className="text-xs mt-0.5"
+                  style={{ color: "var(--text-muted, #999999)" }}
+                >
+                  {t("photoPickerHint")}
+                </p>
               </div>
               <div className="flex items-center gap-2">
                 {customSlots[pickerSlot] && (
@@ -905,7 +1405,11 @@ export function CalendarStudioClient({
                       handleClearCustomSlot(pickerSlot)
                       setPickerSlot(null)
                     }}
-                    className="px-3 py-1.5 text-xs text-neutral-400 hover:text-white border border-white/10 cursor-pointer"
+                    className="px-3 py-1.5 text-xs font-semibold border transition-opacity hover:opacity-80 cursor-pointer"
+                    style={{
+                      borderColor: "var(--border-color, #262626)",
+                      color: "var(--text-secondary, #E0E0E0)",
+                    }}
                   >
                     {t("clearSlot")}
                   </button>
@@ -914,7 +1418,11 @@ export function CalendarStudioClient({
                   type="button"
                   onClick={() => setPickerSlot(null)}
                   aria-label="Cerrar"
-                  className="w-9 h-9 flex items-center justify-center border border-white/15 text-neutral-300 hover:text-white cursor-pointer"
+                  className="w-9 h-9 flex items-center justify-center border transition-opacity hover:opacity-80 cursor-pointer"
+                  style={{
+                    borderColor: "var(--border-color, #262626)",
+                    color: "var(--text-primary, #FFFFFF)",
+                  }}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -922,81 +1430,129 @@ export function CalendarStudioClient({
             </div>
 
             {/* Tabs & Search */}
-            <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-b border-white/10 bg-[#0E0E10]">
-              <div className="flex items-center gap-1 p-0.5 bg-white/5 border border-white/10">
+            <div
+              className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-b"
+              style={{
+                backgroundColor: "var(--global-bg, #000000)",
+                borderColor: "var(--border-color, #262626)",
+              }}
+            >
+              <div
+                className="flex items-center gap-1 p-0.5 border"
+                style={{
+                  backgroundColor: "var(--surface-bg, #1A1A1A)",
+                  borderColor: "var(--border-color, #262626)",
+                }}
+              >
                 <button
                   type="button"
                   onClick={() => setPickerTab("curated")}
-                  className={`px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                    pickerTab === "curated"
-                      ? "bg-white text-neutral-950"
-                      : "text-neutral-400 hover:text-white"
-                  }`}
+                  className="px-3.5 py-1.5 text-xs font-bold uppercase tracking-wide transition-colors cursor-pointer"
+                  style={{
+                    backgroundColor:
+                      pickerTab === "curated" ? "var(--brand-color, #FA4860)" : "transparent",
+                    color:
+                      pickerTab === "curated"
+                        ? "var(--btn-primary-text, #FFFFFF)"
+                        : "var(--text-muted, #999999)",
+                  }}
                 >
                   {t("tabOfficialSelection")} ({curatedPhotos.length})
                 </button>
                 <button
                   type="button"
                   onClick={() => setPickerTab("performers")}
-                  className={`px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                    pickerTab === "performers"
-                      ? "bg-white text-neutral-950"
-                      : "text-neutral-400 hover:text-white"
-                  }`}
+                  className="px-3.5 py-1.5 text-xs font-bold uppercase tracking-wide transition-colors cursor-pointer"
+                  style={{
+                    backgroundColor:
+                      pickerTab === "performers" ? "var(--brand-color, #FA4860)" : "transparent",
+                    color:
+                      pickerTab === "performers"
+                        ? "var(--btn-primary-text, #FFFFFF)"
+                        : "var(--text-muted, #999999)",
+                  }}
                 >
                   {t("tabBrowsePerformers")} ({performers.length})
                 </button>
               </div>
 
               <div className="relative flex-1 min-w-[200px] max-w-xs">
-                <Search className="w-3.5 h-3.5 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search
+                  className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2"
+                  style={{ color: "var(--text-muted, #999999)" }}
+                />
                 <input
                   type="text"
                   value={pickerSearch}
                   onChange={(e) => setPickerSearch(e.target.value)}
                   placeholder={t("searchPerformerPlaceholder")}
-                  className="w-full h-9 pl-8 pr-3 text-xs bg-[#141416] text-white placeholder:text-neutral-500 border border-white/15 focus:outline-none focus:border-[#FA4860]"
+                  className="w-full h-9 pl-8 pr-3 text-xs border focus:outline-none"
+                  style={inputStyle}
                 />
               </div>
             </div>
 
-            {/* Modal Content */}
+            {/* Modal Content (paginated 24 at a time + lazy image decoding) */}
             <div className="flex-1 overflow-y-auto p-5">
               {pickerTab === "curated" ? (
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                  {filteredCuratedPhotos.map((photo) => {
-                    const isCurrent = customSlots[pickerSlot]?.photoId === photo.id
-                    return (
-                      <button
-                        key={photo.id}
-                        type="button"
-                        onClick={() => handleAssignPhotoToSlot(pickerSlot, photo)}
-                        className={`group relative aspect-[3/4] overflow-hidden border text-left cursor-pointer ${
-                          isCurrent
-                            ? "border-[#FA4860] ring-1 ring-[#FA4860]"
-                            : "border-white/10 hover:border-white/40"
-                        }`}
-                      >
-                        <img
-                          src={photo.imageUrl}
-                          alt={photo.performerName}
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
-                        />
-                        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent p-2.5 pt-8">
-                          <div className="text-xs font-medium text-white truncate">
-                            {photo.performerName}
+                <>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                    {filteredCuratedPhotos.slice(0, curatedVisibleCount).map((photo) => {
+                      const isCurrent = customSlots[pickerSlot]?.photoId === photo.id
+                      return (
+                        <button
+                          key={photo.id}
+                          type="button"
+                          onClick={() => handleAssignPhotoToSlot(pickerSlot, photo)}
+                          className="group relative aspect-[3/4] overflow-hidden border text-left cursor-pointer"
+                          style={{
+                            borderColor: isCurrent
+                              ? "var(--brand-color, #FA4860)"
+                              : "var(--border-color, #262626)",
+                            boxShadow: isCurrent ? "0 0 0 1px var(--brand-color, #FA4860)" : "none",
+                          }}
+                        >
+                          <img
+                            src={photo.imageUrl}
+                            alt={photo.performerName}
+                            referrerPolicy="no-referrer"
+                            loading="lazy"
+                            decoding="async"
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                          />
+                          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent p-2.5 pt-8">
+                            <div className="text-xs font-bold text-white truncate">
+                              {photo.performerName}
+                            </div>
                           </div>
-                        </div>
-                        {isCurrent && (
-                          <span className="absolute top-2 right-2 w-6 h-6 bg-[#FA4860] text-white flex items-center justify-center">
-                            <Check className="w-3.5 h-3.5" />
-                          </span>
-                        )}
+                          {isCurrent && (
+                            <span
+                              className="absolute top-2 right-2 w-6 h-6 flex items-center justify-center"
+                              style={{
+                                backgroundColor: "var(--brand-color, #FA4860)",
+                                color: "var(--btn-primary-text, #FFFFFF)",
+                              }}
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </span>
+                          )}
+                        </button>
+                      )
+                    })}
+                  </div>
+                  {filteredCuratedPhotos.length > curatedVisibleCount && (
+                    <div className="mt-5 flex justify-center">
+                      <button
+                        type="button"
+                        onClick={() => setCuratedVisibleCount((c) => c + 24)}
+                        className="px-5 py-2.5 text-xs font-bold uppercase tracking-wider border transition-opacity hover:opacity-80 cursor-pointer"
+                        style={secondaryBtnStyle}
+                      >
+                        {t("loadMorePhotos")} ({filteredCuratedPhotos.length - curatedVisibleCount})
                       </button>
-                    )
-                  })}
-                </div>
+                    </div>
+                  )}
+                </>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
                   <div className="md:col-span-4 space-y-1.5 max-h-[54vh] overflow-y-auto pr-1">
@@ -1007,27 +1563,43 @@ export function CalendarStudioClient({
                           key={perf.id}
                           type="button"
                           onClick={() => setPickerPerformerId(perf.id)}
-                          className={`w-full flex items-center gap-2.5 p-2 text-left border transition-colors cursor-pointer ${
-                            activePerf
-                              ? "border-[#FA4860] bg-white/[0.06]"
-                              : "border-white/10 hover:border-white/30"
-                          }`}
+                          className="w-full flex items-center gap-2.5 p-2 text-left border transition-colors cursor-pointer"
+                          style={{
+                            borderColor: activePerf
+                              ? "var(--brand-color, #FA4860)"
+                              : "var(--border-color, #262626)",
+                            backgroundColor: activePerf
+                              ? "var(--global-bg, #000000)"
+                              : "transparent",
+                          }}
                         >
                           {perf.profileImage ? (
                             <img
                               src={perf.profileImage}
                               alt={perf.name}
                               referrerPolicy="no-referrer"
-                              className="w-9 h-9 object-cover shrink-0 bg-neutral-900"
+                              loading="lazy"
+                              decoding="async"
+                              className="w-9 h-9 object-cover shrink-0"
+                              style={{ backgroundColor: "var(--global-bg, #000000)" }}
                             />
                           ) : (
-                            <div className="w-9 h-9 bg-neutral-800 shrink-0" />
+                            <div
+                              className="w-9 h-9 shrink-0"
+                              style={{ backgroundColor: "var(--border-color, #262626)" }}
+                            />
                           )}
                           <div className="min-w-0">
-                            <div className="text-xs font-medium text-white truncate">
+                            <div
+                              className="text-xs font-bold truncate"
+                              style={{ color: "var(--text-primary, #FFFFFF)" }}
+                            >
                               {perf.name}
                             </div>
-                            <div className="text-[11px] text-neutral-400 tabular-nums">
+                            <div
+                              className="text-[11px] tabular-nums"
+                              style={{ color: "var(--text-muted, #999999)" }}
+                            >
                               {perf.photoCount} {t("photosCount")}
                             </div>
                           </div>
@@ -1035,34 +1607,77 @@ export function CalendarStudioClient({
                       )
                     })}
                   </div>
-                  <div className="md:col-span-8 grid grid-cols-2 sm:grid-cols-3 gap-3 content-start">
-                    {(activePickerPerformer?.photos || []).map((photo) => {
-                      const isCurrent = customSlots[pickerSlot]?.photoId === photo.id
+                  <div className="md:col-span-8">
+                    {(() => {
+                      const activePerfId = activePickerPerformer?.id || ""
+                      const activePhotos =
+                        (activePerfId && loadedPerformerGalleries[activePerfId]) ||
+                        activePickerPerformer?.photos ||
+                        []
                       return (
-                        <button
-                          key={photo.id}
-                          type="button"
-                          onClick={() => handleAssignPhotoToSlot(pickerSlot, photo)}
-                          className={`group relative aspect-[3/4] overflow-hidden border cursor-pointer ${
-                            isCurrent
-                              ? "border-[#FA4860] ring-1 ring-[#FA4860]"
-                              : "border-white/10 hover:border-white/40"
-                          }`}
-                        >
-                          <img
-                            src={photo.imageUrl}
-                            alt={photo.performerName}
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
-                          />
-                          {isCurrent && (
-                            <span className="absolute top-2 right-2 w-6 h-6 bg-[#FA4860] text-white flex items-center justify-center">
-                              <Check className="w-3.5 h-3.5" />
-                            </span>
+                        <>
+                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 content-start">
+                            {activePhotos.slice(0, performerVisibleCount).map((photo) => {
+                              const isCurrent = customSlots[pickerSlot]?.photoId === photo.id
+                              return (
+                                <button
+                                  key={photo.id}
+                                  type="button"
+                                  onClick={() => handleAssignPhotoToSlot(pickerSlot, photo)}
+                                  className="group relative aspect-[3/4] overflow-hidden border cursor-pointer"
+                                  style={{
+                                    borderColor: isCurrent
+                                      ? "var(--brand-color, #FA4860)"
+                                      : "var(--border-color, #262626)",
+                                    boxShadow: isCurrent ? "0 0 0 1px var(--brand-color, #FA4860)" : "none",
+                                  }}
+                                >
+                                  <img
+                                    src={photo.imageUrl}
+                                    alt={photo.performerName}
+                                    referrerPolicy="no-referrer"
+                                    loading="lazy"
+                                    decoding="async"
+                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                                  />
+                                  {isCurrent && (
+                                    <span
+                                      className="absolute top-2 right-2 w-6 h-6 flex items-center justify-center"
+                                      style={{
+                                        backgroundColor: "var(--brand-color, #FA4860)",
+                                        color: "var(--btn-primary-text, #FFFFFF)",
+                                      }}
+                                    >
+                                      <Check className="w-3.5 h-3.5" />
+                                    </span>
+                                  )}
+                                </button>
+                              )
+                            })}
+                          </div>
+                          {loadingPerformerGallery && (
+                            <div
+                              className="mt-4 flex items-center justify-center gap-2 text-xs"
+                              style={{ color: "var(--text-muted, #999999)" }}
+                            >
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            </div>
                           )}
-                        </button>
+                          {activePhotos.length > performerVisibleCount && (
+                            <div className="mt-5 flex justify-center">
+                              <button
+                                type="button"
+                                onClick={() => setPerformerVisibleCount((c) => c + 24)}
+                                className="px-5 py-2.5 text-xs font-bold uppercase tracking-wider border transition-opacity hover:opacity-80 cursor-pointer"
+                                style={secondaryBtnStyle}
+                              >
+                                {t("loadMorePhotos")} ({activePhotos.length - performerVisibleCount})
+                              </button>
+                            </div>
+                          )}
+                        </>
                       )
-                    })}
+                    })()}
                   </div>
                 </div>
               )}

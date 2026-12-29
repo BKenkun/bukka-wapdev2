@@ -1,5 +1,11 @@
-import { createHmac, timingSafeEqual } from "crypto"
-import { S3Client, GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3"
+import { createHash, createHmac, timingSafeEqual } from "crypto"
+import {
+  S3Client,
+  GetObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+} from "@aws-sdk/client-s3"
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner"
 import { prisma } from "@/lib/prisma"
 import {
   DEFAULT_CALENDAR_CAMPAIGN_CONFIG,
@@ -15,6 +21,12 @@ import {
   type CalendarPhotoCandidate,
   type CalendarSlotItem,
 } from "./calendar-config"
+import {
+  DEFAULT_CALENDAR_SITE_THEME,
+  isHexLight,
+  normalizeHexColor,
+  type CalendarSiteTheme,
+} from "./calendar-theme"
 
 export const CALENDAR_CAMPAIGN_SETTINGS_KEY = "digital_calendar_campaign"
 const CALENDAR_DRAFT_KEY_PREFIX = "calendar_draft:"
@@ -28,24 +40,76 @@ function getSigningSecret(): string {
   )
 }
 
+let cachedR2: { client: S3Client; bucket: string; endpoint: string } | null = null
+
 function getR2Client(): { client: S3Client; bucket: string } | null {
-  if (
-    !process.env.R2_ENDPOINT ||
-    !process.env.R2_ACCESS_KEY_ID ||
-    !process.env.R2_SECRET_ACCESS_KEY
-  ) {
+  const endpoint = process.env.R2_ENDPOINT
+  const accessKeyId = process.env.R2_ACCESS_KEY_ID
+  const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY
+  if (!endpoint || !accessKeyId || !secretAccessKey) {
     return null
   }
-  return {
+  const bucket = process.env.R2_BUCKET || "bukkakery"
+  if (cachedR2 && cachedR2.endpoint === endpoint && cachedR2.bucket === bucket) {
+    return cachedR2
+  }
+  cachedR2 = {
     client: new S3Client({
       region: "auto",
-      endpoint: process.env.R2_ENDPOINT,
-      credentials: {
-        accessKeyId: process.env.R2_ACCESS_KEY_ID,
-        secretAccessKey: process.env.R2_SECRET_ACCESS_KEY,
-      },
+      endpoint,
+      credentials: { accessKeyId, secretAccessKey },
     }),
-    bucket: process.env.R2_BUCKET || "bukkakery",
+    bucket,
+    endpoint,
+  }
+  return cachedR2
+}
+
+export function isR2Configured(): boolean {
+  return getR2Client() !== null
+}
+
+/**
+ * If an image URL belongs to our configured R2 public domain, reads it directly
+ * from R2 via the S3 API (faster and avoids extra public CDN roundtrips on EC2).
+ */
+export async function getR2ObjectBufferByPublicUrl(url: string): Promise<Buffer | null> {
+  const r2 = getR2Client()
+  const publicBase = (process.env.R2_PUBLIC_URL || "").trim().replace(/\/$/, "")
+  if (!r2 || !publicBase || !url.startsWith(publicBase + "/")) {
+    return null
+  }
+  const rawKey = url.slice(publicBase.length + 1).split("?")[0]
+  if (!rawKey) return null
+  try {
+    const key = decodeURIComponent(rawKey)
+    const res = await r2.client.send(
+      new GetObjectCommand({
+        Bucket: r2.bucket,
+        Key: key,
+      })
+    )
+    if (!res.Body) return null
+    const bytes = await res.Body.transformToByteArray()
+    return Buffer.from(bytes)
+  } catch {
+    return null
+  }
+}
+
+export async function hasPrivateCalendarPdf(key: string): Promise<boolean> {
+  const r2 = getR2Client()
+  if (!r2 || !key) return false
+  try {
+    await r2.client.send(
+      new HeadObjectCommand({
+        Bucket: r2.bucket,
+        Key: key,
+      })
+    )
+    return true
+  } catch {
+    return false
   }
 }
 
@@ -84,6 +148,76 @@ export async function putPrivateCalendarPdf(key: string, pdfBuffer: Buffer): Pro
   } catch (err) {
     console.error("[Calendar] Failed caching PDF to R2:", err)
     return false
+  }
+}
+
+/**
+ * Generates a short-lived signed R2 download URL so cached PDFs stream directly
+ * from Cloudflare R2 to the user without consuming Node.js RAM or bandwidth.
+ */
+export async function getSignedPrivateCalendarPdfUrl(
+  key: string,
+  filename: string,
+  expiresInSeconds = 120
+): Promise<string | null> {
+  const r2 = getR2Client()
+  if (!r2 || !key) return null
+  try {
+    const safeFilename = filename.replace(/[^a-zA-Z0-9._-]/g, "-")
+    const command = new GetObjectCommand({
+      Bucket: r2.bucket,
+      Key: key,
+      ResponseContentType: "application/pdf",
+      ResponseContentDisposition: `attachment; filename="${safeFilename}"`,
+    })
+    return await getSignedUrl(r2.client, command, { expiresIn: expiresInSeconds })
+  } catch (err) {
+    console.warn("[Calendar] Failed creating signed R2 download URL:", err)
+    return null
+  }
+}
+
+/**
+ * Computes the R2 cache key for a calendar order item:
+ * - Official/performer editions WITHOUT a personal dedication share a deterministic
+ *   content-addressed key across buyers (generated once, instant for every next buyer).
+ * - Custom calendars or items with a dedication use a per-order-item key.
+ */
+export function computeCalendarPdfCacheKey(params: {
+  selection: CalendarOrderSelection
+  siteTheme: CalendarSiteTheme
+  orderId: string
+  itemId: string
+}): { key: string; isShared: boolean } {
+  const { selection, siteTheme, orderId, itemId } = params
+  const hasDedication = Boolean(selection.dedication && selection.dedication.trim())
+  const isShareable = selection.mode !== "custom" && !hasDedication
+
+  if (isShareable) {
+    const fingerprint = JSON.stringify({
+      v: 3,
+      year: selection.year,
+      mode: selection.mode,
+      editionId: selection.editionId,
+      editionTitle: selection.editionTitle,
+      orientation: selection.orientation,
+      theme: selection.theme,
+      language: selection.language,
+      weekStart: selection.weekStart,
+      slots: selection.slots.map((s) => [s.slot, s.imageUrl, s.performerName || ""]),
+      brandName: siteTheme.brandName,
+      brandColor: siteTheme.brandColor,
+      backgroundColor: siteTheme.backgroundColor,
+      surfaceBg: siteTheme.surfaceBg,
+      fontFamily: siteTheme.fontFamily,
+    })
+    const hash = createHash("sha256").update(fingerprint).digest("hex").slice(0, 28)
+    return { key: `private-calendars/v3/shared/${hash}.pdf`, isShared: true }
+  }
+
+  return {
+    key: `private-calendars/v3/orders/${orderId}/${itemId}.pdf`,
+    isShared: false,
   }
 }
 
@@ -716,3 +850,201 @@ export async function resolveDefaultCalendarSelectionForProduct(
     customSupplement: pricing.customSupplement,
   }
 }
+
+export function isPdfCalendarProductMetadata(metadata: unknown): boolean {
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return false
+  const meta = metadata as Record<string, unknown>
+  return meta.digitalType === "PDF_CALENDAR"
+}
+
+export function buildCalendarStudioUrlFromMeta(metadata: unknown): string | null {
+  if (!isPdfCalendarProductMetadata(metadata)) return null
+  const meta = metadata as Record<string, unknown>
+  const params = new URLSearchParams()
+  if (
+    meta.calendarMode === "curated" ||
+    meta.calendarMode === "performer" ||
+    meta.calendarMode === "custom"
+  ) {
+    params.set("mode", meta.calendarMode)
+  }
+  if (typeof meta.calendarEditionId === "string" && meta.calendarEditionId.trim()) {
+    params.set("edition", meta.calendarEditionId.trim())
+  }
+  if (typeof meta.performerId === "string" && meta.performerId.trim()) {
+    params.set("performer", meta.performerId.trim())
+  }
+  const qs = params.toString()
+  return qs ? `/calendar?${qs}` : "/calendar"
+}
+
+export interface ActiveCalendarShopCardData {
+  id: string
+  slug: string
+  name: string
+  price: number
+  compareAtPrice: null
+  images: string[]
+  stock: number
+  trackInventory: boolean
+  productType: "SIMPLE"
+  performers: { name: string; slug: string }[]
+  category: string
+  isNew: boolean
+  calendarStudioUrl: string
+  calendarBadgeLabel: string
+}
+
+/**
+ * Builds a storefront ProductCard item for the active Calendar campaign so /shop
+ * always displays a live Calendar product card while the campaign is active
+ * (even if synced catalog products haven't been saved or live on a later page).
+ */
+export async function getActiveCalendarShopCard(
+  existingConfig?: CalendarCampaignConfig
+): Promise<ActiveCalendarShopCardData | null> {
+  const config = existingConfig ?? (await getCalendarCampaignConfig())
+  if (!isCampaignCurrentlyActive(config)) return null
+
+  const enabledEditions = config.editions.filter((ed) => ed.enabled)
+  const editionPrices = enabledEditions.map(
+    (ed) => computeCalendarUnitPrice(config, ed.mode, ed).total
+  )
+  const minPrice =
+    editionPrices.length > 0 ? Math.min(config.basePrice, ...editionPrices) : config.basePrice
+
+  const candidateCovers: string[] = []
+  for (const ed of enabledEditions) {
+    if (isSafeCalendarImageUrl(ed.coverImageUrl)) {
+      candidateCovers.push(ed.coverImageUrl.trim())
+    }
+    for (const s of ed.slots) {
+      if (isSafeCalendarImageUrl(s.imageUrl)) {
+        candidateCovers.push(s.imageUrl.trim())
+        break
+      }
+    }
+    if (candidateCovers.length >= 2) break
+  }
+
+  if (candidateCovers.length === 0) {
+    try {
+      const pool = await getCalendarPhotoPool(config)
+      const fallback =
+        pool.curatedPhotos[0]?.imageUrl || pool.allPhotos[0]?.imageUrl || null
+      if (fallback && isSafeCalendarImageUrl(fallback)) {
+        candidateCovers.push(fallback.trim())
+      }
+    } catch {
+      // ignore fallback pool errors
+    }
+  }
+
+  return {
+    id: config.customProductId || `calendar-campaign-${config.year}`,
+    slug: `calendario-${config.year}`,
+    name: config.campaignTitle || `Calendario Digital ${config.year}`,
+    price: minPrice,
+    compareAtPrice: null,
+    images: Array.from(new Set(candidateCovers)).slice(0, 2),
+    stock: 999,
+    trackInventory: false,
+    productType: "SIMPLE",
+    performers: [],
+    category: `PDF ${config.year}`,
+    isNew: true,
+    calendarStudioUrl: "/calendar",
+    calendarBadgeLabel: `PDF ${config.year}`,
+  }
+}
+
+/**
+ * Loads the live active site design theme & brand name from `SiteSettings`
+ * so the Calendar Studio, live preview, and downloaded PDF match the site's current theme.
+ */
+export async function getCalendarSiteTheme(): Promise<CalendarSiteTheme> {
+  try {
+    const rows = await prisma.siteSettings.findMany({
+      where: {
+        key: { in: ["design_theme", "general_settings"] },
+      },
+      select: { key: true, value: true },
+    })
+
+    const map = new Map<string, Record<string, unknown>>()
+    for (const row of rows) {
+      if (row.value && typeof row.value === "object" && !Array.isArray(row.value)) {
+        map.set(row.key, row.value as Record<string, unknown>)
+      }
+    }
+
+    const design = map.get("design_theme") || {}
+    const global =
+      design.global && typeof design.global === "object" && !Array.isArray(design.global)
+        ? (design.global as Record<string, unknown>)
+        : {}
+    const sectionHeaders =
+      design.sectionHeaders &&
+      typeof design.sectionHeaders === "object" &&
+      !Array.isArray(design.sectionHeaders)
+        ? (design.sectionHeaders as Record<string, unknown>)
+        : {}
+    const buttons =
+      design.buttons && typeof design.buttons === "object" && !Array.isArray(design.buttons)
+        ? (design.buttons as Record<string, unknown>)
+        : {}
+    const primaryBtn =
+      buttons.primary && typeof buttons.primary === "object" && !Array.isArray(buttons.primary)
+        ? (buttons.primary as Record<string, unknown>)
+        : {}
+
+    const general = map.get("general_settings") || {}
+    const site =
+      general.site && typeof general.site === "object" && !Array.isArray(general.site)
+        ? (general.site as Record<string, unknown>)
+        : {}
+
+    const rawBrandName =
+      typeof site.name === "string" && site.name.trim()
+        ? site.name.trim()
+        : DEFAULT_CALENDAR_SITE_THEME.brandName
+
+    const backgroundColor = normalizeHexColor(
+      global.backgroundColor,
+      DEFAULT_CALENDAR_SITE_THEME.backgroundColor
+    )
+    const radiusParsed = Number.parseInt(String(primaryBtn.borderRadius ?? "0"), 10)
+
+    return {
+      brandName: rawBrandName,
+      fontFamily:
+        typeof global.fontFamily === "string" && global.fontFamily.trim()
+          ? global.fontFamily.trim()
+          : DEFAULT_CALENDAR_SITE_THEME.fontFamily,
+      brandColor: normalizeHexColor(global.brandColor, DEFAULT_CALENDAR_SITE_THEME.brandColor),
+      brandColorHover: normalizeHexColor(
+        global.brandColorHover,
+        DEFAULT_CALENDAR_SITE_THEME.brandColorHover
+      ),
+      accentColor: normalizeHexColor(global.accentColor, DEFAULT_CALENDAR_SITE_THEME.accentColor),
+      backgroundColor,
+      surfaceBg: normalizeHexColor(global.surfaceBg, DEFAULT_CALENDAR_SITE_THEME.surfaceBg),
+      borderColor: normalizeHexColor(global.borderColor, DEFAULT_CALENDAR_SITE_THEME.borderColor),
+      textPrimary: normalizeHexColor(global.textPrimary, DEFAULT_CALENDAR_SITE_THEME.textPrimary),
+      textSecondary: normalizeHexColor(
+        global.textSecondary,
+        DEFAULT_CALENDAR_SITE_THEME.textSecondary
+      ),
+      textMuted: normalizeHexColor(global.textMuted, DEFAULT_CALENDAR_SITE_THEME.textMuted),
+      sectionHeaderLineColor: normalizeHexColor(
+        sectionHeaders.lineColor,
+        DEFAULT_CALENDAR_SITE_THEME.sectionHeaderLineColor
+      ),
+      buttonRadiusPx: Number.isFinite(radiusParsed) ? Math.max(0, Math.min(24, radiusParsed)) : 0,
+      isLightSiteTheme: isHexLight(backgroundColor),
+    }
+  } catch {
+    return DEFAULT_CALENDAR_SITE_THEME
+  }
+}
+

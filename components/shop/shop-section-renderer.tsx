@@ -11,8 +11,15 @@ import { ShopTrustIcons } from "./shop-trust-icons"
 import { ShopFeaturedCollections } from "./shop-featured-collections"
 import { ShopReviews } from "./shop-reviews"
 import { ShopFaq } from "./shop-faq"
-import { ProductCard } from "./product-card"
+import { ProductCard, type ProductCardItem } from "./product-card"
 import { CmsContent } from "@/components/cms-content"
+import { isCampaignCurrentlyActive } from "@/lib/calendar-config"
+import {
+  buildCalendarStudioUrlFromMeta,
+  getActiveCalendarShopCard,
+  getCalendarCampaignConfig,
+  isPdfCalendarProductMetadata,
+} from "@/lib/calendar-server"
 import Link from "next/link"
 import Image from "next/image"
 import { ArrowRight } from "lucide-react"
@@ -337,7 +344,7 @@ async function ProductsGridSection({
   const nowMs = Date.now()
   const includeUpcoming = sort === "newest" || sort === "popular"
 
-  const [activeProducts, upcomingDrafts] = await Promise.all([
+  const [activeProducts, upcomingDrafts, calendarConfig] = await Promise.all([
     prisma.product.findMany({
       where: { status: "ACTIVE" },
       take: limit,
@@ -386,7 +393,13 @@ async function ProductsGridSection({
           },
         })
       : Promise.resolve([]),
+    getCalendarCampaignConfig(),
   ])
+
+  const calendarActive = isCampaignCurrentlyActive(calendarConfig)
+  const visibleActiveProducts = calendarActive
+    ? activeProducts
+    : activeProducts.filter((p) => !isPdfCalendarProductMetadata(p.metadata))
 
   const upcomingProducts = upcomingDrafts
     .filter((p) => isProductInUpcomingPool(p, nowMs))
@@ -396,7 +409,7 @@ async function ProductsGridSection({
       return aTime - bTime
     })
 
-  const products = [...upcomingProducts, ...activeProducts].slice(0, limit)
+  const products = [...upcomingProducts, ...visibleActiveProducts].slice(0, limit)
   const categoryIds = Array.from(
     new Set(
       products
@@ -417,6 +430,49 @@ async function ProductsGridSection({
       : Promise.resolve(new Map()),
   ])
 
+  const productCards: ProductCardItem[] = products.map((product) => {
+    const effectiveStock = product.productType === "VARIABLE"
+      ? product.variants.reduce((sum, v) => sum + v.stock, 0)
+      : product.stock
+    const comingSoon = isProductInUpcomingPool(product, nowMs)
+    const firstCat = product.ProductToCategory[0]?.ShopCategory
+    const calendarStudioUrl = calendarActive
+      ? buildCalendarStudioUrlFromMeta(product.metadata)
+      : null
+
+    return {
+      id: product.id,
+      slug: product.slug,
+      name: pickBatchTranslation(productCache, product.id, "name", product.name),
+      price: Number(product.price),
+      compareAtPrice: product.compareAtPrice ? Number(product.compareAtPrice) : null,
+      images: product.images,
+      stock: effectiveStock,
+      trackInventory: product.trackInventory,
+      productType: product.productType,
+      performers: product.performers.map((pp) => pp.performer),
+      createdAt: product.createdAt?.toISOString(),
+      comingSoon,
+      releaseDate: getProductReleaseDateIso(product),
+      isNew: !comingSoon && isProductNew(product, nowMs),
+      category: firstCat
+        ? pickBatchTranslation(categoryCache, firstCat.id, "name", firstCat.name)
+        : null,
+      calendarStudioUrl,
+      calendarBadgeLabel: calendarStudioUrl ? `PDF ${calendarConfig.year}` : null,
+    }
+  })
+
+  if (calendarActive && !productCards.some((card) => Boolean(card.calendarStudioUrl))) {
+    const activeCalendarCard = await getActiveCalendarShopCard(calendarConfig)
+    if (activeCalendarCard) {
+      productCards.unshift(activeCalendarCard)
+      if (productCards.length > limit) {
+        productCards.pop()
+      }
+    }
+  }
+
   const colsClass = columns === 2
     ? "grid-cols-1 md:grid-cols-2"
     : columns === 3
@@ -436,40 +492,11 @@ async function ProductsGridSection({
             </h2>
           </div>
         )}
-        {products.length > 0 ? (
+        {productCards.length > 0 ? (
           <div className={`grid ${colsClass} gap-8`}>
-            {products.map((product) => {
-              const effectiveStock = product.productType === "VARIABLE"
-                ? product.variants.reduce((sum, v) => sum + v.stock, 0)
-                : product.stock
-              const comingSoon = isProductInUpcomingPool(product, nowMs)
-              const firstCat = product.ProductToCategory[0]?.ShopCategory
-
-              return (
-                <ProductCard
-                  key={product.id}
-                  product={{
-                    id: product.id,
-                    slug: product.slug,
-                    name: pickBatchTranslation(productCache, product.id, "name", product.name),
-                    price: Number(product.price),
-                    compareAtPrice: product.compareAtPrice ? Number(product.compareAtPrice) : null,
-                    images: product.images,
-                    stock: effectiveStock,
-                    trackInventory: product.trackInventory,
-                    productType: product.productType,
-                    performers: product.performers.map((pp) => pp.performer),
-                    createdAt: product.createdAt?.toISOString(),
-                    comingSoon,
-                    releaseDate: getProductReleaseDateIso(product),
-                    isNew: !comingSoon && isProductNew(product, nowMs),
-                    category: firstCat
-                      ? pickBatchTranslation(categoryCache, firstCat.id, "name", firstCat.name)
-                      : null,
-                  }}
-                />
-              )
-            })}
+            {productCards.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
           </div>
         ) : (
           <div className="text-center py-12">

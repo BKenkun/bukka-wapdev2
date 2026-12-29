@@ -1808,6 +1808,45 @@ const RAW_DICTIONARY: Array<[string, LocaleTranslationMap]> = [
       ru: "Издание",
     },
   ],
+  [
+    "Official Shop",
+    {
+      es: "Tienda Oficial",
+      fr: "Boutique Officielle",
+      de: "Offizieller Shop",
+      pt: "Loja Oficial",
+      it: "Negozio Ufficiale",
+      ja: "公式ショップ",
+      zh: "官方商店",
+      ru: "Официальный магазин",
+    },
+  ],
+  [
+    "Featured Category",
+    {
+      es: "Categoría Destacada",
+      fr: "Catégorie en Vedette",
+      de: "Ausgewählte Kategorie",
+      pt: "Categoria em Destaque",
+      it: "Categoria in Evidenza",
+      ja: "注目カテゴリー",
+      zh: "精选分类",
+      ru: "Избранная категория",
+    },
+  ],
+  [
+    "Upcoming Release",
+    {
+      es: "Próximo Estreno",
+      fr: "Prochaine Sortie",
+      de: "Bevorstehende Veröffentlichung",
+      pt: "Próximo Lançamento",
+      it: "Prossima Uscita",
+      ja: "次回リリース",
+      zh: "即将发布",
+      ru: "Скоро выйдет",
+    },
+  ],
 ]
 
 const LOOKUP_MAP = new Map<string, LocaleTranslationMap>(

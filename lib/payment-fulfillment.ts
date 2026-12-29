@@ -15,6 +15,7 @@ import {
   isDigitalProductMetadata,
 } from "@/lib/calendar-config"
 import { signCalendarDownloadToken } from "@/lib/calendar-server"
+import { pregenerateOrderCalendarPdfs } from "@/lib/calendar-pdf-cache"
 import { createAdminNotification } from "@/lib/admin-notifications"
 import { formatPaymentGatewayLabel, type PaymentProcessor } from "@/lib/payment-settings"
 import {
@@ -400,6 +401,16 @@ export async function fulfillOrderPaid(params: {
     }).filter((x): x is NonNullable<typeof x> => Boolean(x))
 
     if (calendarDeliveryItems.length > 0) {
+      // Pre-generate and cache the PDF(s) in R2 in the background so download is instant
+      void pregenerateOrderCalendarPdfs({
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        items: order.OrderItem.map((i) => ({
+          id: i.id,
+          variantSnapshot: i.variantSnapshot,
+        })),
+      })
+
       await sendEmail({
         to: userEmail,
         subject: `Tu Calendario Digital PDF está listo · Pedido #${order.orderNumber}`,

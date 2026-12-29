@@ -702,7 +702,8 @@
     "notifyProductConfirm": "Мы напишем вам на почту, как только товар поступит в продажу",
     "upcomingReleaseTitle": "Скоро в продаже",
     "availableOnDate": "Доступно {date}",
-    "releaseCountdownNotice": "Товар станет доступен автоматически по окончании обратного отсчёта. Включите уведомление, чтобы получить письмо в момент старта продаж."
+    "releaseCountdownNotice": "Товар станет доступен автоматически по окончании обратного отсчёта. Включите уведомление, чтобы получить письмо в момент старта продаж.",
+    "customizeCalendar": "Настроить календарь"
   },
   "forum": {
     "communityForum": "Форум сообщества",
@@ -1636,6 +1637,7 @@
     "clearSlot": "Очистить слот",
     "tabOfficialSelection": "Официальная подборка",
     "tabBrowsePerformers": "Галереи актрис",
-    "searchPerformerPlaceholder": "Поиск по имени..."
+    "searchPerformerPlaceholder": "Поиск по имени...",
+    "loadMorePhotos": "Загрузить ещё фото"
   }
 }

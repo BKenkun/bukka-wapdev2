@@ -702,7 +702,8 @@
     "notifyProductConfirm": "We will email you as soon as it drops",
     "upcomingReleaseTitle": "Upcoming Drop",
     "availableOnDate": "Available on {date}",
-    "releaseCountdownNotice": "This product will unlock automatically when the countdown ends. Turn on reminders to get an email the moment it goes live."
+    "releaseCountdownNotice": "This product will unlock automatically when the countdown ends. Turn on reminders to get an email the moment it goes live.",
+    "customizeCalendar": "Customize Calendar"
   },
   "forum": {
     "communityForum": "Community Forum",
@@ -1636,6 +1637,7 @@
     "clearSlot": "Clear slot",
     "tabOfficialSelection": "Official Selection",
     "tabBrowsePerformers": "Browse Performers",
-    "searchPerformerPlaceholder": "Search performer by name..."
+    "searchPerformerPlaceholder": "Search performer by name...",
+    "loadMorePhotos": "Load more photos"
   }
 }

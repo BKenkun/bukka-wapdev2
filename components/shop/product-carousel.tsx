@@ -2,12 +2,14 @@
 
 import { useRef, useState, useEffect, useCallback } from "react"
 import { ProductCard, type ProductCardItem } from "@/components/shop/product-card"
+import { useTranslations } from "@/components/locale-provider"
 
 interface ProductCarouselProps {
   products: ProductCardItem[]
 }
 
 export function ProductCarousel({ products }: ProductCarouselProps) {
+  const tCommon = useTranslations("common")
   const scrollRef = useRef<HTMLDivElement>(null)
   const [isDragging, setIsDragging] = useState(false)
   const hasDragged = useRef(false)
@@ -136,7 +138,7 @@ export function ProductCarousel({ products }: ProductCarouselProps) {
               e.currentTarget.style.backgroundColor =
                 "var(--carousel-arrow-bg, #1A1A1A)"
             }}
-            aria-label="Previous products"
+            aria-label={tCommon("previous")}
           >
             <svg
               className="w-5 h-5 sm:w-6 sm:h-6"
@@ -166,7 +168,7 @@ export function ProductCarousel({ products }: ProductCarouselProps) {
               e.currentTarget.style.backgroundColor =
                 "var(--carousel-arrow-bg, #1A1A1A)"
             }}
-            aria-label="Next products"
+            aria-label={tCommon("next")}
           >
             <svg
               className="w-5 h-5 sm:w-6 sm:h-6"

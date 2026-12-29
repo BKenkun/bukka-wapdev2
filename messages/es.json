@@ -702,7 +702,8 @@
     "notifyProductConfirm": "Te avisaremos por email cuando esté disponible",
     "upcomingReleaseTitle": "Próximo Lanzamiento",
     "availableOnDate": "Disponible el {date}",
-    "releaseCountdownNotice": "Este producto se activará automáticamente al finalizar la cuenta atrás. Activa el aviso para recibir un email en cuanto salga a la venta."
+    "releaseCountdownNotice": "Este producto se activará automáticamente al finalizar la cuenta atrás. Activa el aviso para recibir un email en cuanto salga a la venta.",
+    "customizeCalendar": "Personalizar calendario"
   },
   "forum": {
     "communityForum": "Foro de la comunidad",
@@ -1636,6 +1637,7 @@
     "clearSlot": "Vaciar espacio",
     "tabOfficialSelection": "Selección Oficial",
     "tabBrowsePerformers": "Explorar Actrices",
-    "searchPerformerPlaceholder": "Buscar actriz por nombre..."
+    "searchPerformerPlaceholder": "Buscar actriz por nombre...",
+    "loadMorePhotos": "Cargar más fotos"
   }
 }

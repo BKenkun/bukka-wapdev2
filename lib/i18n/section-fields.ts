@@ -24,6 +24,7 @@ const HOME_CONFIG_TEXT_FIELDS: Record<string, TranslatableFieldSpec> = {
   "config.primaryCtaText": { format: "plain", maxLength: 160 },
   "config.secondaryCtaText": { format: "plain", maxLength: 160 },
   "config.buttonText": { format: "plain", maxLength: 160 },
+  "config.viewAllLabel": { format: "plain", maxLength: 160 },
   "config.customEyebrow": { format: "plain", maxLength: 200 },
   "config.customTitle": { format: "plain", maxLength: 300 },
   "config.customSubtitle": { format: "plain", maxLength: 600 },

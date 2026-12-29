@@ -702,7 +702,8 @@
     "notifyProductConfirm": "上架后我们将第一时间通过邮件通知您",
     "upcomingReleaseTitle": "即将发售",
     "availableOnDate": "将于 {date} 发售",
-    "releaseCountdownNotice": "倒计时结束后该商品将自动开放购买。开启提醒即可在开售瞬间收到邮件通知。"
+    "releaseCountdownNotice": "倒计时结束后该商品将自动开放购买。开启提醒即可在开售瞬间收到邮件通知。",
+    "customizeCalendar": "定制日历"
   },
   "forum": {
     "communityForum": "社区论坛",
@@ -1636,6 +1637,7 @@
     "clearSlot": "清空此页",
     "tabOfficialSelection": "官方精选",
     "tabBrowsePerformers": "浏览演员画廊",
-    "searchPerformerPlaceholder": "按名称搜索..."
+    "searchPerformerPlaceholder": "按名称搜索...",
+    "loadMorePhotos": "加载更多照片"
   }
 }

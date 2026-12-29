@@ -702,7 +702,8 @@
     "notifyProductConfirm": "Ti avviseremo via e-mail non appena sarà disponibile",
     "upcomingReleaseTitle": "Prossimo Lancio",
     "availableOnDate": "Disponibile il {date}",
-    "releaseCountdownNotice": "Questo prodotto si sbloccherà automaticamente allo scadere del conto alla rovescia. Attiva il promemoria per ricevere un'e-mail al lancio."
+    "releaseCountdownNotice": "Questo prodotto si sbloccherà automaticamente allo scadere del conto alla rovescia. Attiva il promemoria per ricevere un'e-mail al lancio.",
+    "customizeCalendar": "Personalizza calendario"
   },
   "forum": {
     "communityForum": "Forum della community",
@@ -1636,6 +1637,7 @@
     "clearSlot": "Svuota spazio",
     "tabOfficialSelection": "Selezione Ufficiale",
     "tabBrowsePerformers": "Esplora Protagoniste",
-    "searchPerformerPlaceholder": "Cerca per nome..."
+    "searchPerformerPlaceholder": "Cerca per nome...",
+    "loadMorePhotos": "Carica altre foto"
   }
 }
